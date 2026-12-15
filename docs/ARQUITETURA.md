@@ -1,0 +1,220 @@
+# Arquitetura do CheckIn
+
+App para registrar check-ins em atividades pessoais (academia, corrida, beber
+água, estudar para concurso...). Uso pessoal ou de poucas pessoas.
+
+**Princípio-guia: simplicidade.** Roda local com um comando, gera um único
+binário (com assets e migrações embutidos) e tem deploy barato (Docker em VPS ou
+Fly.io). Toda decisão abaixo foi tomada para manter isso verdadeiro.
+
+## Stack
+
+| Camada | Escolha | Por quê |
+|---|---|---|
+| Linguagem | Go 1.27 | Binário único, stdlib forte, sem runtime externo |
+| HTTP | `net/http` (padrões `GET /atividades/{id}` do Go 1.22+) | Dispensa framework de rotas |
+| Templates | Templ | Componentes HTML tipados e compilados; erro de template vira erro de compilação |
+| Interatividade | htmx 2.0.x | Troca de fragmentos HTML; sem build de JS |
+| Estado local de UI | Alpine.js **só se precisar** (ainda não usado) | — |
+| CSS | Tailwind v4, CLI standalone | Sem Node |
+| Banco | SQLite via `modernc.org/sqlite` (Go puro, sem CGO), WAL | Zero infraestrutura; backup é copiar um arquivo |
+| Acesso a dados | sqlc | SQL escrito à mão → Go tipado |
+| Migrações | goose (SQL versionado, embutido via `embed`) | Aplicadas sozinhas na subida |
+| Validação | Funções próprias em `internal/domain` | Regras testáveis sem HTTP/SQL |
+| Autenticação | Cookie assinado (HMAC) + Google OIDC | Sem tabela de sessões; sem senhas para guardar |
+| CSRF | `http.CrossOriginProtection` (stdlib, Go 1.25+) + `SameSite=Lax` | Sem tokens nos formulários |
+| Logs | `log/slog` (JSON em produção, texto em dev) | stdlib |
+| Testes | `testing` + `httptest`, SQLite em memória | Testes de integração rápidos e reais |
+| Dev | air + `templ generate --watch` + `tailwindcss --watch` | `make dev` |
+| Lint | gofmt, go vet, golangci-lint v2 | — |
+| Deploy | Dockerfile multi-stage → distroless (≈16 MB) | — |
+
+### Por que htmx 2 e não 4?
+
+O htmx 4 já é estável, mas muda bastante coisa (fetch no lugar de XHR, herança
+de atributos explícita, eventos renomeados). O 2.0.x segue mantido e é o que o
+ecossistema e os exemplos usam. Migrar depois é localizado: `static/js/htmx.min.js`,
+`views.htmxConfig` e `static/js/app.js`.
+
+## Camadas
+
+```
+cmd/app/main.go            → wiring: config, DB, migrações, auth, rotas, servidor, shutdown
+internal/config/           → variáveis de ambiente + validação (recusa produção sem auth)
+internal/domain/           → regras de negócio PURAS (sem http, sem SQL) — foco dos testes
+internal/store/            → repositórios: convertem sqlc ⇄ domínio; transações aqui
+internal/store/queries/    → SQL das queries (entrada do sqlc)
+internal/store/db/         → código GERADO pelo sqlc (não editar)
+internal/store/migrations/ → SQL do goose, embutido no binário
+internal/web/web.go        → roteador + cadeia de middlewares
+internal/web/handlers/     → handlers HTTP: parse → valida → domain → store → render
+internal/web/views/        → componentes Templ (páginas, layout, fragmentos htmx)
+internal/web/middleware/   → log, recover, cabeçalhos de segurança, CSRF, auth
+internal/auth/             → sessão (cookie HMAC), OIDC Google, usuário no contexto
+static/                    → CSS gerado, htmx, app.js, ícone (embed) + URLs com hash
+```
+
+Regras de dependência (de fora para dentro):
+
+```
+cmd/app → web → handlers → store → db
+                   │  │       └──→ domain
+                   │  └→ views → domain
+                   └→ auth → domain
+```
+
+`domain` não importa nada do projeto. `store` não conhece HTTP. `handlers` não
+escreve SQL.
+
+## Fluxo de uma requisição
+
+**Leitura** — o handler `GET` consulta o store e renderiza a página Templ completa.
+
+**Escrita** — formulário normal (`method="post"`) com `hx-post` por cima:
+
+1. Handler lê o form (`EntradaAtividade`, só strings).
+2. `domain.ValidarAtividade` normaliza e valida → `DadosAtividade` ou `ErrosValidacao` (por campo).
+3. Store grava (em transação quando há mais de um passo, ex. conferir limite + inserir).
+   Violações detectadas no banco (nome duplicado) voltam como `*domain.ErroRegra`,
+   e `domain.ComoErrosValidacao` as converte para o mesmo formato dos erros de formulário.
+4. Resposta:
+   - **htmx** (`HX-Request: true`): só o fragmento — linha da lista, formulário,
+     ou formulário limpo + lista via `hx-swap-oob`.
+   - **sem htmx**: redirect **303** (sucesso) ou a página inteira com erros.
+   - **erro de validação**: status **422** nos dois casos. O htmx 2 não troca
+     conteúdo em 4xx por padrão; `views.htmxConfig` (meta `htmx-config`) libera o 422.
+
+Todas as respostas HTML levam `Vary: HX-Request`.
+
+**Não existe API JSON.** O servidor devolve HTML. JSON só em endpoints
+específicos (hoje: `/health`; no futuro: export, integrações).
+
+### Rotas
+
+| Método | Caminho | O quê |
+|---|---|---|
+| GET | `/health` | JSON com status do banco, versão e commit |
+| GET | `/static/...` | Assets embutidos (`?v=<hash>` → cache de 1 ano, `immutable`) |
+| GET | `/entrar` | Página de login |
+| GET | `/auth/google`, `/auth/google/callback` | Fluxo OIDC (só com Google configurado) |
+| POST | `/sair` | Encerra a sessão |
+| GET | `/` | → `/atividades` |
+| GET/POST | `/atividades` | Lista / cria |
+| GET | `/atividades/{id}` | Fragmento da linha (cancelar edição) |
+| GET | `/atividades/{id}/editar` | Form inline (htmx) ou página (sem JS) |
+| POST | `/atividades/{id}` | Atualiza |
+| POST | `/atividades/{id}/excluir` | Exclui |
+
+Só `GET` e `POST`, para que tudo funcione também sem JavaScript.
+
+## Convenções
+
+- **IDs** `INTEGER PRIMARY KEY AUTOINCREMENT`.
+- **Timestamps técnicos** (`criado_em`, `atualizado_em`) em UTC, epoch ms (`INTEGER`),
+  preenchidos pelo Go (relógio injetável no store), não por `DEFAULT` do SQL.
+- **Datas de calendário** como `TEXT YYYY-MM-DD` no fuso `America/Sao_Paulo`
+  (`domain.DataCalendario`). O fuso é embutido (`time/tzdata`), então funciona
+  em imagens sem `/usr/share/zoneinfo`.
+- **Dinheiro** em centavos (`INTEGER`).
+- **Enums** como `TEXT` em `SNAKE_CASE` com `CHECK` no banco e rótulo pt-BR no
+  domínio (`Frequencia.Rotulo()`).
+- **Idioma**: código, nomes de domínio, mensagens e logs em português.
+- **Dados por usuário**: toda query de atividade filtra por `usuario_id`; acessar
+  o id de outro usuário dá 404, não 403 (não revela que existe).
+- **Código gerado é commitado** (`*_templ.go`, `internal/store/db`, `static/css/app.css`),
+  para que `go build` funcione num clone limpo só com Go. O CI roda
+  `make verificar-gerado` e falha se estiver desatualizado.
+- **Comentários nos arquivos de `internal/store/queries` sem acentos**: o sqlc
+  1.31 calcula posições em bytes e corrompe a query quando há UTF-8 multibyte
+  nos comentários.
+
+## Segurança
+
+- **Sessão**: cookie `checkin_sessao` = `base64(JSON{exp, uid, email, nome}).base64(HMAC-SHA256)`.
+  O nome do cookie entra no MAC (um valor assinado para um cookie não vale em
+  outro). A validade (30 dias) fica dentro do conteúdo assinado. Sem estado no servidor.
+  Para derrubar todas as sessões, troque `AUTH_SECRET`.
+- **Cookies**: `HttpOnly`, `SameSite=Lax`, `Secure` quando `BASE_URL` é `https://`.
+- **CSRF**: `http.CrossOriginProtection` recusa com 403 qualquer método não seguro
+  cujo `Sec-Fetch-Site`/`Origin` indique outra origem. Todos os navegadores
+  atuais enviam esses cabeçalhos. Requisições sem eles (curl, scripts) passam,
+  mas não carregam o cookie da vítima.
+- **Login com Google**: Authorization Code + PKCE (S256), `state` e `nonce`
+  num cookie assinado de 10 minutos, ID token verificado pelo `go-oidc`. Exige
+  `email_verified`. `ALLOWED_EMAILS` restringe quem entra (vazio = qualquer conta,
+  com aviso no log; por isso existe o limite de 100 atividades por usuário).
+- **Produção recusa iniciar sem auth**: com `APP_ENV=production`, sem
+  `GOOGLE_CLIENT_ID` o processo sai com erro, a menos que `ALLOW_NO_AUTH=true`
+  (ex.: atrás de uma VPN ou de um proxy com autenticação própria). Também
+  exige `AUTH_SECRET` com 32+ caracteres quando o Google está ativo.
+- **Modo sem auth** (dev, ou `ALLOW_NO_AUTH=true`): um usuário local
+  (`local@checkin.local`) é criado na subida e usado em todas as requisições.
+- **Cabeçalhos**: CSP restrita a `'self'` (sem scripts/estilos inline — por isso
+  `includeIndicatorStyles: false` no htmx e o JS próprio em `static/js/app.js`),
+  `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, HSTS sob HTTPS.
+
+## Banco
+
+- `store.Abrir` liga `foreign_keys`, `busy_timeout=5000`, `journal_mode=WAL`,
+  `synchronous=NORMAL` e `_txlock=immediate` (transações pegam o lock de escrita
+  logo no `BEGIN`, evitando `SQLITE_BUSY` ao promover leitura para escrita).
+- Migrações rodam na subida (`store.Migrar`), via `goose.Provider` sobre o
+  `embed.FS`. Novas: `make migracao nome=descricao` (versão = timestamp UTC).
+- Nos testes, `store.Memoria` abre `:memory:` com uma única conexão que nunca
+  expira (cada conexão teria um banco diferente).
+- Backup: com o app parado, copie o `.db`; com ele rodando,
+  `sqlite3 checkin.db ".backup backup.db"` (ou Litestream, se um dia precisar).
+
+## Testes
+
+- `internal/domain`: tabelas de casos para validação e regras (o foco).
+- `internal/auth`: assinatura, adulteração e expiração do cookie.
+- `internal/config`: combinações proibidas em produção.
+- `internal/web/handlers`: o `http.Handler` completo (roteador + middlewares)
+  com `httptest` e SQLite em memória, cobrindo htmx vs. sem htmx, 422, OOB,
+  CSRF, isolamento entre usuários e redirect de login.
+
+`make test` roda tudo com `-race`.
+
+## Ferramentas
+
+Versões fixadas no `Makefile` e instaladas em `./bin` com a versão no nome
+(mudar a versão faz o `make` instalar a nova). O `templ` é dependência de
+ferramenta do `go.mod` (`go tool templ`), para que gerador e runtime tenham
+sempre a mesma versão.
+
+| Comando | O quê |
+|---|---|
+| `make dev` | templ watch + tailwind watch + air (hot reload) |
+| `make generate` | templ + sqlc + CSS minificado |
+| `make test` | testes com race detector |
+| `make lint` | gofmt + go vet + golangci-lint |
+| `make build` | gera e compila `./bin/checkin` com versão/commit via `-ldflags` |
+| `make docker` | imagem Docker |
+
+## Deploy
+
+**Docker/VPS**: a imagem final é `distroless/static` (sem shell), roda como
+`nonroot`, expõe `:8080` e guarda o banco no volume `/data`.
+
+```sh
+docker run -d --name checkin -p 8080:8080 -v checkin-dados:/data \
+  -e BASE_URL=https://checkin.exemplo.com \
+  -e AUTH_SECRET="$(openssl rand -base64 32)" \
+  -e GOOGLE_CLIENT_ID=... -e GOOGLE_CLIENT_SECRET=... \
+  -e ALLOWED_EMAILS=voce@gmail.com \
+  checkin:<versao>
+```
+
+Coloque um proxy com TLS na frente (Caddy é o mais simples). Gere o
+`AUTH_SECRET` uma vez e guarde: trocá-lo desloga todo mundo.
+
+**Fly.io**: a mesma imagem; crie um volume e monte em `/data`, defina os
+segredos com `fly secrets set` e use `/health` como health check. Uma única
+máquina (SQLite não é compartilhado entre instâncias).
+
+## Próximos passos
+
+- Tabela `checkins (id, atividade_id, data TEXT YYYY-MM-DD, criado_em)` e o
+  botão de check-in do dia na lista, com progresso da meta no período.
+- Export JSON/CSV dos check-ins.

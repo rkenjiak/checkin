@@ -1,0 +1,82 @@
+name: Release
+
+# Ao entrar código na main (merge de release/* ou hotfix/*), lê a última versão
+# do CHANGELOG.md. Se a tag vX.Y.Z ainda não existe: cria a tag e o GitHub
+# Release (notas = seção do CHANGELOG, binários anexados) e faz o back-merge
+# main → develop.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: versão do CHANGELOG
+        id: versao
+        run: |
+          if ! versao=$(go run ./tools/changelog versao 2>/dev/null); then
+            echo "Nenhuma versão no CHANGELOG; nada a publicar."
+            echo "publicar=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if git rev-parse -q --verify "refs/tags/v$versao" >/dev/null; then
+            echo "Tag v$versao já existe; nada a publicar."
+            echo "publicar=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "versao=$versao" >> "$GITHUB_OUTPUT"
+          echo "publicar=true" >> "$GITHUB_OUTPUT"
+
+      - name: testes
+        if: steps.versao.outputs.publicar == 'true'
+        run: go test -count=1 ./...
+
+      - name: binários
+        if: steps.versao.outputs.publicar == 'true'
+        env:
+          VERSAO: v${{ steps.versao.outputs.versao }}
+        run: |
+          mkdir -p dist
+          for alvo in linux/amd64 linux/arm64; do
+            os=${alvo%/*}; arq=${alvo#*/}
+            CGO_ENABLED=0 GOOS=$os GOARCH=$arq go build -trimpath \
+              -ldflags "-s -w -X main.versao=$VERSAO -X main.commit=${GITHUB_SHA::7}" \
+              -o "dist/checkin-$VERSAO-$os-$arq" ./cmd/app
+          done
+          (cd dist && sha256sum checkin-* > SHA256SUMS)
+
+      - name: GitHub Release
+        if: steps.versao.outputs.publicar == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSAO: ${{ steps.versao.outputs.versao }}
+        run: |
+          go run ./tools/changelog notas "$VERSAO" > notas.md
+          gh release create "v$VERSAO" dist/* \
+            --target "$GITHUB_SHA" --title "v$VERSAO" --notes-file notas.md
+
+      - name: back-merge main → develop
+        if: steps.versao.outputs.publicar == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch develop
+          if git merge --no-ff origin/main -m "chore: sincroniza main (v${{ steps.versao.outputs.versao }}) com develop"; then
+            git push origin develop
+          else
+            echo "::warning::Conflito no back-merge. Faça à mão: git switch develop && git merge origin/main"
+            git merge --abort
+          fi

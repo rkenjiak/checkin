@@ -1,0 +1,234 @@
+package views
+
+import (
+	"fmt"
+
+	"checkin/internal/domain"
+)
+
+// IDs usados como alvo do htmx.
+const (
+	idFormNova = "form-nova-atividade"
+	idLista    = "lista-atividades"
+)
+
+templ PaginaAtividades(p Pagina, form FormAtividade, atividades []domain.Atividade) {
+	@Base(p) {
+		<div class="space-y-8">
+			<section aria-labelledby="titulo-nova" class="rounded-xl border border-stone-200 bg-white p-6 shadow-xs">
+				<h1 id="titulo-nova" class="text-lg font-semibold">Nova atividade</h1>
+				<p class="mt-1 text-sm text-stone-600">O que você quer acompanhar? Academia, corrida, beber água, estudar…</p>
+				@FormNovaAtividade(form)
+			</section>
+			<section aria-labelledby="titulo-lista">
+				<h2 id="titulo-lista" class="mb-3 text-lg font-semibold">Suas atividades</h2>
+				@ListaAtividades(atividades, false)
+			</section>
+		</div>
+	}
+}
+
+// FormNovaAtividade troca a si mesmo (hx-target="this") com a resposta do POST.
+templ FormNovaAtividade(form FormAtividade) {
+	<form
+		id={ idFormNova }
+		method="post"
+		action="/atividades"
+		hx-post="/atividades"
+		hx-target="this"
+		hx-swap="outerHTML"
+		class="mt-5"
+		novalidate
+	>
+		@camposAtividade(form)
+		<div class="mt-5 flex justify-end">
+			<button type="submit" class="botao botao-primario">Adicionar</button>
+		</div>
+	</form>
+}
+
+templ camposAtividade(form FormAtividade) {
+	if msg := form.Erros[domain.CampoGeral]; msg != "" {
+		<p role="alert" class="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{ msg }</p>
+	}
+	<div class="grid gap-4 sm:grid-cols-6">
+		<div class="sm:col-span-6">
+			<label for={ form.idCampo("nome") } class="rotulo">Nome</label>
+			<input
+				id={ form.idCampo("nome") }
+				name="nome"
+				type="text"
+				value={ form.Nome }
+				maxlength={ fmt.Sprint(domain.TamanhoMaxNome) }
+				required
+				placeholder="Ex.: Academia"
+				class="campo"
+				if form.Erros["nome"] != "" {
+					aria-invalid="true"
+					aria-describedby={ form.idCampo("nome-erro") }
+				}
+			/>
+			@erroCampo(form, "nome")
+		</div>
+		<div class="sm:col-span-3">
+			<label for={ form.idCampo("frequencia") } class="rotulo">Frequência</label>
+			<select
+				id={ form.idCampo("frequencia") }
+				name="frequencia"
+				class="campo"
+				if form.Erros["frequencia"] != "" {
+					aria-invalid="true"
+					aria-describedby={ form.idCampo("frequencia-erro") }
+				}
+			>
+				for _, f := range domain.Frequencias {
+					<option value={ string(f) } selected?={ string(f) == form.Frequencia }>{ f.Rotulo() }</option>
+				}
+			</select>
+			@erroCampo(form, "frequencia")
+		</div>
+		<div class="sm:col-span-3">
+			<label for={ form.idCampo("meta") } class="rotulo">Meta (vezes por período)</label>
+			<input
+				id={ form.idCampo("meta") }
+				name="meta"
+				type="number"
+				inputmode="numeric"
+				min={ fmt.Sprint(domain.MetaMin) }
+				max={ fmt.Sprint(domain.MetaMax) }
+				value={ form.Meta }
+				required
+				class="campo"
+				if form.Erros["meta"] != "" {
+					aria-invalid="true"
+					aria-describedby={ form.idCampo("meta-erro") }
+				}
+			/>
+			@erroCampo(form, "meta")
+		</div>
+		<div class="sm:col-span-6">
+			<label for={ form.idCampo("descricao") } class="rotulo">
+				Descrição <span class="font-normal text-stone-500">(opcional)</span>
+			</label>
+			<textarea
+				id={ form.idCampo("descricao") }
+				name="descricao"
+				rows="2"
+				maxlength={ fmt.Sprint(domain.TamanhoMaxDescricao) }
+				class="campo"
+				if form.Erros["descricao"] != "" {
+					aria-invalid="true"
+					aria-describedby={ form.idCampo("descricao-erro") }
+				}
+			>{ form.Descricao }</textarea>
+			@erroCampo(form, "descricao")
+		</div>
+	</div>
+}
+
+templ erroCampo(form FormAtividade, campo string) {
+	if msg := form.Erros[campo]; msg != "" {
+		<p id={ form.idCampo(campo + "-erro") } class="erro-campo">{ msg }</p>
+	}
+}
+
+// ListaAtividades com oob=true é enviada junto de outra resposta e o htmx a
+// troca pelo id (hx-swap-oob), mantendo a lista em dia após criar/excluir.
+templ ListaAtividades(atividades []domain.Atividade, oob bool) {
+	<div
+		id={ idLista }
+		if oob {
+			hx-swap-oob="true"
+		}
+	>
+		if len(atividades) == 0 {
+			<p class="rounded-xl border border-dashed border-stone-300 px-6 py-10 text-center text-sm text-stone-500">
+				Nenhuma atividade ainda. Crie a primeira acima.
+			</p>
+		} else {
+			<ul class="divide-y divide-stone-200 overflow-hidden rounded-xl border border-stone-200 bg-white shadow-xs">
+				for _, a := range atividades {
+					@LinhaAtividade(a)
+				}
+			</ul>
+		}
+	</div>
+}
+
+templ LinhaAtividade(a domain.Atividade) {
+	<li id={ idLinha(a.ID) } class="flex flex-wrap items-start justify-between gap-3 px-5 py-4">
+		<div class="min-w-0 flex-1">
+			<div class="flex flex-wrap items-center gap-2">
+				<h3 class="font-medium">{ a.Nome }</h3>
+				<span class="rounded-full bg-marca-50 px-2 py-0.5 text-xs font-medium text-marca-700">
+					{ a.ResumoMeta() }
+				</span>
+			</div>
+			if a.Descricao != "" {
+				<p class="mt-1 text-sm break-words text-stone-600">{ a.Descricao }</p>
+			}
+			<p class="mt-1 text-xs text-stone-400">Criada em { domain.FormatarDataBR(a.CriadoEm) }</p>
+		</div>
+		<div class="flex items-center gap-1">
+			<a
+				href={ templ.SafeURL(urlAtividade(a.ID) + "/editar") }
+				hx-get={ urlAtividade(a.ID) + "/editar" }
+				hx-target="closest li"
+				hx-swap="outerHTML"
+				class="botao botao-secundario px-3 py-1.5"
+			>Editar</a>
+			<form
+				method="post"
+				action={ templ.SafeURL(urlAtividade(a.ID) + "/excluir") }
+				hx-post={ urlAtividade(a.ID) + "/excluir" }
+				hx-target="closest li"
+				hx-swap="outerHTML swap:150ms"
+				hx-confirm={ fmt.Sprintf("Excluir a atividade “%s”?", a.Nome) }
+			>
+				<button type="submit" class="botao botao-perigo px-3 py-1.5">Excluir</button>
+			</form>
+		</div>
+	</li>
+}
+
+// LinhaEdicao substitui a linha da atividade por um formulário de edição inline.
+templ LinhaEdicao(form FormAtividade) {
+	<li id={ idLinha(form.ID) } class="bg-marca-50/40 px-5 py-4">
+		<form
+			method="post"
+			action={ templ.SafeURL(form.acao()) }
+			hx-post={ form.acao() }
+			hx-target="closest li"
+			hx-swap="outerHTML"
+			novalidate
+		>
+			@camposAtividade(form)
+			<div class="mt-4 flex justify-end gap-2">
+				<a
+					href="/atividades"
+					hx-get={ form.acao() }
+					hx-target="closest li"
+					hx-swap="outerHTML"
+					class="botao botao-secundario"
+				>Cancelar</a>
+				<button type="submit" class="botao botao-primario">Salvar</button>
+			</div>
+		</form>
+	</li>
+}
+
+// PaginaEditarAtividade é usada quando o navegador está sem JavaScript.
+templ PaginaEditarAtividade(p Pagina, form FormAtividade) {
+	@Base(p) {
+		<section class="rounded-xl border border-stone-200 bg-white p-6 shadow-xs">
+			<h1 class="text-lg font-semibold">Editar atividade</h1>
+			<form method="post" action={ templ.SafeURL(form.acao()) } class="mt-5" novalidate>
+				@camposAtividade(form)
+				<div class="mt-5 flex justify-end gap-2">
+					<a href="/atividades" class="botao botao-secundario">Cancelar</a>
+					<button type="submit" class="botao botao-primario">Salvar</button>
+				</div>
+			</form>
+		</section>
+	}
+}

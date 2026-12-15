@@ -1,0 +1,23 @@
+# Hot reload do servidor Go. `make dev` roda em paralelo:
+#   templ generate --watch   (.templ  → *_templ.go)
+#   tailwindcss --watch      (classes → static/css/app.css)
+#   air                      (qualquer .go/.css/.js → recompila e reinicia)
+root = "."
+tmp_dir = "tmp"
+
+[build]
+  cmd = "go build -o ./tmp/checkin ./cmd/app"
+  entrypoint = ["./tmp/checkin"]
+  include_ext = ["go", "css", "js", "sql"]
+  exclude_dir = ["bin", "tmp", "data", "docs", "node_modules", ".git"]
+  exclude_file = ["static/css/tailwind.css"]
+  delay = 200
+  stop_on_error = true
+  send_interrupt = true
+  kill_delay = "2s"
+
+[log]
+  main_only = true
+
+[misc]
+  clean_on_exit = true

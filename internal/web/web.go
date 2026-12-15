@@ -1,0 +1,69 @@
+// Package web monta o roteador (net/http, padrões do Go 1.22+) e a cadeia de
+// middlewares.
+package web
+
+import (
+	"log/slog"
+	"net/http"
+
+	"checkin/internal/auth"
+	"checkin/internal/domain"
+	"checkin/internal/store"
+	"checkin/internal/web/handlers"
+	mw "checkin/internal/web/middleware"
+	"checkin/static"
+)
+
+// Deps são as dependências do servidor web.
+type Deps struct {
+	Store   *store.Store
+	Sessoes *auth.Sessoes
+	Google  *auth.Google // nil = login com Google desligado
+	// UsuarioLocal != nil liga o modo sem autenticação (todas as requisições
+	// usam esse usuário). Só é permitido em dev ou com ALLOW_NO_AUTH=true.
+	UsuarioLocal *domain.Usuario
+	HTTPS        bool
+	Log          *slog.Logger
+	Versao       string
+	Commit       string
+}
+
+// Handler devolve o http.Handler completo do app.
+func Handler(d Deps) http.Handler {
+	h := handlers.Novo(handlers.Deps{
+		Store: d.Store, Sessoes: d.Sessoes, SemAuth: d.UsuarioLocal != nil,
+		Log: d.Log, Versao: d.Versao, Commit: d.Commit,
+	})
+	protegido := mw.RequerUsuario(d.Sessoes, d.UsuarioLocal)
+	p := func(f http.HandlerFunc) http.Handler { return protegido(f) }
+
+	mux := http.NewServeMux()
+
+	// Públicas
+	mux.HandleFunc("GET /health", h.Health)
+	mux.Handle("GET /static/", static.Handler())
+	mux.HandleFunc("GET "+auth.CaminhoLogin, h.Entrar)
+	mux.HandleFunc("POST /sair", h.Sair)
+	if d.Google != nil {
+		mux.HandleFunc("GET "+auth.CaminhoGoogle, d.Google.Entrar)
+		mux.HandleFunc("GET "+auth.CaminhoCallback, d.Google.Callback)
+	}
+
+	// Protegidas
+	mux.Handle("GET /{$}", p(h.Inicio))
+	mux.Handle("GET /atividades", p(h.ListarAtividades))
+	mux.Handle("POST /atividades", p(h.CriarAtividade))
+	mux.Handle("GET /atividades/{id}", p(h.LinhaAtividade))
+	mux.Handle("GET /atividades/{id}/editar", p(h.EditarAtividade))
+	mux.Handle("POST /atividades/{id}", p(h.AtualizarAtividade))
+	mux.Handle("POST /atividades/{id}/excluir", p(h.ExcluirAtividade))
+
+	mux.HandleFunc("/", h.NaoEncontrado)
+
+	return mw.Encadear(mux,
+		mw.Recuperar(d.Log),
+		mw.Log(d.Log),
+		mw.CabecalhosSeguranca(d.HTTPS),
+		mw.CSRF(d.Log),
+	)
+}

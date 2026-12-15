@@ -1,0 +1,27 @@
+# Changelog
+
+Todas as mudanças relevantes deste projeto ficam registradas aqui.
+
+O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o
+projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a
+versão for `0.x.y`, qualquer versão menor pode quebrar compatibilidade.
+
+Cada PR para `develop` acrescenta uma linha em **[Não lançado]**, na seção certa
+(Adicionado, Modificado, Descontinuado, Removido, Corrigido, Segurança). Na
+release, `make release versao=x.y.z` transforma essa seção na versão nova.
+Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
+
+## [Não lançado]
+
+### Adicionado
+
+- Esqueleto do app: Go + `net/http`, Templ, htmx 2, Tailwind v4, SQLite (modernc) em modo WAL, sqlc e goose com migrações embutidas.
+- CRUD de atividades (nome, descrição, frequência diária/semanal e meta por período), com edição inline via htmx e funcionamento sem JavaScript.
+- Login com Google (OIDC + PKCE), sessão em cookie assinado (HMAC) e `ALLOWED_EMAILS`; modo sem login para desenvolvimento ou com `ALLOW_NO_AUTH=true`.
+- Proteção CSRF (`http.CrossOriginProtection`), CSP restrita e demais cabeçalhos de segurança.
+- Endpoint `/health` com versão e commit injetados no build.
+- Testes de domínio, sessão, configuração e handlers (`httptest` + SQLite em memória).
+- Makefile (`dev`, `build`, `test`, `lint`, `generate`), hot reload com air, Dockerfile distroless e CI no GitHub Actions.
+- Fluxo gitflow com changelog e releases SemVer automatizadas.
+
+[Não lançado]: https://github.com/rkenjiak/checkin/compare/main...develop

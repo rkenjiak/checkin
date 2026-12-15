@@ -1,0 +1,12 @@
+# Ferramentas e binários (make tools / make build)
+/bin/
+/tmp/
+
+# Banco local
+/data/
+*.db
+*.db-shm
+*.db-wal
+
+# Configuração local
+.env

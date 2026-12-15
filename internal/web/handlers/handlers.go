@@ -1,0 +1,158 @@
+// Package handlers tem os handlers HTTP. Cada um segue o mesmo roteiro:
+// parse → valida (domain) → grava (store) → renderiza (views).
+// Requisições htmx recebem só o fragmento; as demais, a página inteira ou um
+// redirect 303 (progressive enhancement).
+package handlers
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/a-h/templ"
+
+	"checkin/internal/auth"
+	"checkin/internal/domain"
+	"checkin/internal/store"
+	"checkin/internal/web/views"
+)
+
+// Handlers reúne as dependências dos handlers.
+type Handlers struct {
+	store   *store.Store
+	sessoes *auth.Sessoes
+	semAuth bool
+	log     *slog.Logger
+	versao  string
+	commit  string
+}
+
+// Deps são as dependências para criar os handlers.
+type Deps struct {
+	Store   *store.Store
+	Sessoes *auth.Sessoes
+	SemAuth bool
+	Log     *slog.Logger
+	Versao  string
+	Commit  string
+}
+
+// Novo cria os handlers.
+func Novo(d Deps) *Handlers {
+	return &Handlers{
+		store: d.Store, sessoes: d.Sessoes, semAuth: d.SemAuth,
+		log: d.Log, versao: d.Versao, commit: d.Commit,
+	}
+}
+
+// ehHTMX informa se a requisição veio do htmx (e espera só um fragmento).
+func ehHTMX(r *http.Request) bool {
+	return r.Header.Get("HX-Request") == "true"
+}
+
+// usuario devolve o usuário autenticado. Só é chamado em rotas protegidas
+// pelo middleware RequerUsuario, então a ausência é bug de roteamento.
+func usuario(r *http.Request) domain.Usuario {
+	u, ok := auth.UsuarioDe(r.Context())
+	if !ok {
+		panic("handlers: rota protegida sem usuário no contexto")
+	}
+	return u
+}
+
+func (h *Handlers) pagina(r *http.Request, titulo string) views.Pagina {
+	p := views.Pagina{Titulo: titulo, PodeSair: !h.semAuth}
+	if u, ok := auth.UsuarioDe(r.Context()); ok {
+		p.Usuario = &u
+	}
+	return p
+}
+
+// render renderiza num buffer antes de escrever, para que um erro no meio do
+// template vire um 500 limpo em vez de uma página cortada.
+func (h *Handlers) render(w http.ResponseWriter, r *http.Request, status int, c templ.Component) {
+	var buf bytes.Buffer
+	if err := c.Render(r.Context(), &buf); err != nil {
+		h.erroInterno(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Add("Vary", "HX-Request")
+	w.WriteHeader(status)
+	_, _ = buf.WriteTo(w)
+}
+
+func (h *Handlers) erroInterno(w http.ResponseWriter, r *http.Request, err error) {
+	h.log.ErrorContext(r.Context(), "erro interno", "erro", err, "caminho", r.URL.Path)
+	h.paginaErro(w, r, http.StatusInternalServerError, "Algo deu errado. Tente de novo em instantes.")
+}
+
+func (h *Handlers) naoEncontrado(w http.ResponseWriter, r *http.Request) {
+	h.paginaErro(w, r, http.StatusNotFound, "Página não encontrada.")
+}
+
+func (h *Handlers) paginaErro(w http.ResponseWriter, r *http.Request, status int, msg string) {
+	if ehHTMX(r) {
+		// O htmx não troca o conteúdo em erros; o app.js mostra um aviso.
+		http.Error(w, msg, status)
+		return
+	}
+	var buf bytes.Buffer
+	if err := views.PaginaErro(h.pagina(r, "Erro"), status, msg).Render(r.Context(), &buf); err != nil {
+		http.Error(w, msg, status)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	_, _ = buf.WriteTo(w)
+}
+
+// tratarErro decide a resposta para erros vindos do store.
+func (h *Handlers) tratarErro(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, domain.ErrNaoEncontrado) {
+		h.naoEncontrado(w, r)
+		return
+	}
+	h.erroInterno(w, r, err)
+}
+
+func idDoCaminho(r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	return id, err == nil && id > 0
+}
+
+// NaoEncontrado é o handler de fallback do roteador.
+func (h *Handlers) NaoEncontrado(w http.ResponseWriter, r *http.Request) {
+	h.naoEncontrado(w, r)
+}
+
+// Inicio leva para a lista de atividades.
+func (h *Handlers) Inicio(w http.ResponseWriter, r *http.Request) {
+	http.Redirect(w, r, "/atividades", http.StatusSeeOther)
+}
+
+// Health responde JSON com o estado do app e do banco (para Docker/Fly/monitoramento).
+func (h *Handlers) Health(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	defer cancel()
+
+	status, banco := http.StatusOK, "ok"
+	if err := h.store.Ping(ctx); err != nil {
+		h.log.ErrorContext(ctx, "health: banco indisponível", "erro", err)
+		status, banco = http.StatusServiceUnavailable, "erro"
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]string{
+		"status": http.StatusText(status),
+		"banco":  banco,
+		"versao": h.versao,
+		"commit": h.commit,
+	})
+}
