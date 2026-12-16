@@ -7,7 +7,7 @@
 > [REQUISITOS.md](REQUISITOS.md); como, em [ARQUITETURA.md](ARQUITETURA.md),
 > [UX.md](UX.md) e [IDENTIDADE_VISUAL.md](IDENTIDADE_VISUAL.md).
 >
-> As issues do GitHub são abertas a partir desta lista, com o mesmo id, título,
+> As issues do GitHub ([#6–#37](https://github.com/rkenjiak/checkin/issues?q=is%3Aissue+CI-), marcos por versão e etiquetas por épico/tamanho) foram abertas a partir desta lista, com o mesmo id, título,
 > critérios e ordem. Ao mudar uma issue, mude aqui e lá.
 
 ## Épicos
@@ -171,7 +171,7 @@ Vale para toda issue, além dos critérios próprios:
 
 #### CI-01 · `style(ui): tokens "Caderno Vivo", escuro automático e teste de contraste`
 
-**E1 · 0.2.0 · P · depende de: —**
+**E1 · 0.2.0 · P · depende de: —** · issue [#6](https://github.com/rkenjiak/checkin/issues/6)
 
 A 0.1.0 usa `stone` + âmbar `#d97706` com texto branco (3,19:1, reprova AA). A identidade "Caderno Vivo" e os tokens finais estão fechados. Trocar `static/css/tailwind.css` pelos tokens finais (claro e escuro automático), ajustar o `<head>` e trocar as classes da paleta padrão nas telas atuais pelos tokens. A fonte própria fica para a CI-25 (sem `@font-face` aqui).
 
@@ -185,7 +185,7 @@ Referências: [IDENTIDADE_VISUAL › 3. Paleta](IDENTIDADE_VISUAL.md#3-paleta) �
 
 #### CI-02 · `feat(ui): ícones Lucide como componentes Templ`
 
-**E1 · 0.2.0 · P · depende de: —**
+**E1 · 0.2.0 · P · depende de: —** · issue [#7](https://github.com/rkenjiak/checkin/issues/7)
 
 A interface usa ícones Lucide (licença ISC, que exige manter o aviso de copyright) e nenhum emoji como ícone. Criar `internal/web/views/icones.templ` com só os ícones usados no MVP e commitar a licença.
 
@@ -197,7 +197,7 @@ Referências: [IDENTIDADE_VISUAL › 5. Iconografia](IDENTIDADE_VISUAL.md#5-icon
 
 #### CI-03 · `feat(ui): componentes Templ base e telas da 0.1.0 migradas`
 
-**E1 · 0.2.0 · M · depende de: CI-01, CI-02**
+**E1 · 0.2.0 · M · depende de: CI-01, CI-02** · issue [#8](https://github.com/rkenjiak/checkin/issues/8)
 
 As próximas telas (formulário, Hoje, calendário) dependem de componentes acessíveis e compatíveis com a CSP `'self'`. Criar os componentes Templ base sobre as classes de componente do `tailwind.css`, migrar as telas existentes e endurecer a config do htmx.
 
@@ -213,7 +213,7 @@ Referências: [IDENTIDADE_VISUAL › 11. Tailwind v4](IDENTIDADE_VISUAL.md#11-ta
 
 #### CI-04 · `feat(atividades): recria atividades com tipo, meta e valores rápidos`
 
-**E2 · 0.2.0 · M · depende de: —**
+**E2 · 0.2.0 · M · depende de: —** · issue [#9](https://github.com/rkenjiak/checkin/issues/9)
 
 A 0.1.0 só tem `frequencia` + `meta` em vezes. Os dados de produção são de teste (✅), então a tabela é recriada sem conversão. Fuso fixo (✅ Q10): nenhuma coluna de fuso. Migração nova (a inicial não se reescreve) que recria `atividades` com todas as colunas da 1.0, e o domínio genérico: tipos, modos de meta, centésimos, valores rápidos, `nome_chave`. O formulário atual ganha os campos novos de forma crua (tudo visível); a página própria vem na CI-05.
 
@@ -228,7 +228,7 @@ Referências: [REQUISITOS › RF-02 Atividades](REQUISITOS.md#rf-02-atividades) 
 
 #### CI-05 · `feat(atividades): formulário configurável em página própria`
 
-**E2 · 0.2.0 · M · depende de: CI-03, CI-04**
+**E2 · 0.2.0 · M · depende de: CI-03, CI-04** · issue [#10](https://github.com/rkenjiak/checkin/issues/10)
 
 O formulário inline da 0.1.0 não comporta tipo, unidade, valores rápidos e meta. O formulário precisa funcionar sem JS e servir a qualquer atividade (P3). Páginas de criar/editar com campos condicionais por CSS `:has()`, valores rápidos configuráveis por atividade e a lista de atividades com o resumo da meta.
 
@@ -243,7 +243,7 @@ Referências: [UX › 3.6 Nova / editar atividade](UX.md#36-nova--editar-ativida
 
 #### CI-06 · `feat(atividades): meta em dias fixos da semana`
 
-**E2 · 0.2.0 · P · depende de: CI-05**
+**E2 · 0.2.0 · P · depende de: CI-05** · issue [#11](https://github.com/rkenjiak/checkin/issues/11)
 
 O modo "Dias fixos" cobra só os dias escolhidos (ex.: corrida seg/qua/sex). Bitmask de dias no domínio, chips no formulário e resumo textual.
 
@@ -255,7 +255,7 @@ Referências: [REQUISITOS › RF-04 Meta](REQUISITOS.md#rf-04-meta) · [UX › 3
 
 #### CI-07 · `feat(atividades): mudar a meta não reescreve o passado`
 
-**E2 · 0.2.0 · M · depende de: CI-05**
+**E2 · 0.2.0 · M · depende de: CI-05** · issue [#12](https://github.com/rkenjiak/checkin/issues/12)
 
 Q7 ✅: o passado é avaliado com a meta da época. O versionamento entra já na 0.2.0 para que toda mudança de meta feita a partir do uso real (0.3.0) fique guardada; o cálculo com a meta da época vem na CI-20. Tabela `metas_anteriores` + trigger, `UPDATE` único com `CASE` para `meta_desde`/`sequencia_desde` e a função pura `MetaVigente`.
 
@@ -270,7 +270,7 @@ Referências: [REQUISITOS › RF-04 Meta](REQUISITOS.md#rf-04-meta) · [REQUISIT
 
 #### CI-08 · `feat(atividades): modelos prontos na criação`
 
-**E2 · 0.2.0 · P · depende de: CI-06**
+**E2 · 0.2.0 · P · depende de: CI-06** · issue [#13](https://github.com/rkenjiak/checkin/issues/13)
 
 Modelos poupam configuração no primeiro uso, mas são só atalhos (P3): o domínio não sabe o que é "água". Lista fixa de 6 modelos na camada web que pré-preenche o formulário de nova atividade.
 
@@ -283,7 +283,7 @@ Referências: [REQUISITOS › RF-05 Modelos prontos](REQUISITOS.md#rf-05-modelos
 
 #### CI-09 · `feat(atividades): arquivar, desarquivar e página Arquivadas`
 
-**E2 · 0.2.0 · M · depende de: CI-05**
+**E2 · 0.2.0 · M · depende de: CI-05** · issue [#14](https://github.com/rkenjiak/checkin/issues/14)
 
 Arquivar tira a atividade de uso sem perder o histórico (Q4). Ações de arquivar/desarquivar na zona de perigo da edição, página de arquivadas e regras de unicidade e limite contando arquivadas.
 
@@ -298,7 +298,7 @@ Referências: [REQUISITOS › RF-06 Arquivar, desarquivar e excluir](REQUISITOS.
 
 #### CI-10 · `feat(ui): navegação Hoje · Atividades · Conta no celular e no PC`
 
-**E1 · 0.3.0 · M · depende de: CI-03**
+**E1 · 0.3.0 · M · depende de: CI-03** · issue [#15](https://github.com/rkenjiak/checkin/issues/15)
 
 No PWA em tela cheia não há controles do navegador; a navegação precisa estar no polegar. No PC, coluna única com navegação no topo (sem mestre-detalhe). Shell responsivo do layout: barra inferior no celular, barra no topo no PC, cabeçalho de tela com safe areas.
 
@@ -312,7 +312,7 @@ Referências: [UX › 2. Navegação](UX.md#2-navegação) · [REQUISITOS › 4.
 
 #### CI-11 · `feat(conta): página Conta com versão, Sobre e como instalar`
 
-**E6 · 0.3.0 · P · depende de: CI-10**
+**E6 · 0.3.0 · P · depende de: CI-10** · issue [#16](https://github.com/rkenjiak/checkin/issues/16)
 
 A aba Conta concentra o que não é uso diário. Fuso fixo (✅ Q10) e escuro automático: nada para configurar. Página `/conta` informativa com sair.
 
@@ -324,7 +324,7 @@ Referências: [REQUISITOS › RF-14 Conta e Sobre](REQUISITOS.md#rf-14-conta-e-s
 
 #### CI-12 · `feat(pwa): ícones do app e manifest instalável`
 
-**E6 · 0.3.0 · P · depende de: CI-10**
+**E6 · 0.3.0 · P · depende de: CI-10** · issue [#17](https://github.com/rkenjiak/checkin/issues/17)
 
 A família precisa instalar o app já na 0.3.0 para acumular histórico. O "C+✓" vira borrão a 16 px, e o gradiente com `id` colide entre SVGs. Ícones finais (favicon simplificado, "C+✓" sólido, maskable em escala maior), manifest na raiz e metas iOS.
 
@@ -338,7 +338,7 @@ Referências: [IDENTIDADE_VISUAL › 6. Ícone do app](IDENTIDADE_VISUAL.md#6-í
 
 #### CI-13 · `feat(auth): sessão deslizante e login dentro do PWA`
 
-**E6 · 0.3.0 · P · depende de: CI-12**
+**E6 · 0.3.0 · P · depende de: CI-12** · issue [#18](https://github.com/rkenjiak/checkin/issues/18)
 
 Login do Google dentro do PWA instalado no iOS é o maior risco técnico do MVP e precisa ser validado cedo. Hoje a sessão vence em 30 dias fixos. Renovar a sessão, completar o contrato de sessão expirada com `volta` e validar o OAuth no app instalado.
 
@@ -351,7 +351,7 @@ Referências: [REQUISITOS › RF-01 Conta e acesso](REQUISITOS.md#rf-01-conta-e-
 
 #### CI-31 · `feat(admin): ADMIN_EMAILS e e-mails autorizados no banco`
 
-**E6 · 0.3.0 · M · depende de: CI-13**
+**E6 · 0.3.0 · M · depende de: CI-13** · issue [#19](https://github.com/rkenjiak/checkin/issues/19)
 
 O dono quer, já no MVP, liberar pessoas sem mexer em variável na Vercel. Hoje a allow list é só `ALLOWED_EMAILS` e a sessão é um cookie sem estado: tirar alguém da variável só vale quando a sessão vencer. Admins por `ADMIN_EMAILS`, tabela `emails_autorizados`, checagem de acesso no login **e a cada requisição** (cache de 60 s) e `ALLOWED_EMAILS` como legado.
 
@@ -365,7 +365,7 @@ Referências: [REQUISITOS › 8.6 Acesso e administração](REQUISITOS.md#86-ace
 
 #### CI-32 · `feat(admin): tela de e-mails autorizados`
 
-**E6 · 0.3.0 · P · depende de: CI-31, CI-11**
+**E6 · 0.3.0 · P · depende de: CI-31, CI-11** · issue [#20](https://github.com/rkenjiak/checkin/issues/20)
 
 Com a allow list no banco (CI-31), o admin precisa de uma tela simples, acessível pela Conta, para liberar e bloquear pessoas. Página `/admin` com adicionar, listar e remover, só para admins.
 
@@ -378,7 +378,7 @@ Referências: [UX › 3.9.1 Administração](UX.md#391-administração-admin-só
 
 #### CI-14 · `feat(checkin): tela Hoje e check-in sim/não`
 
-**E3 · 0.3.0 · M · depende de: CI-09, CI-10**
+**E3 · 0.3.0 · M · depende de: CI-09, CI-10** · issue [#21](https://github.com/rkenjiak/checkin/issues/21)
 
 O coração do produto: fechar o dia em 3 segundos. O modelo guarda o total do dia (uma linha por atividade por dia), o que torna o sim/não idempotente e cada check-in um comando SQL. Tabela `checkins_dia`, a tela Hoje em `/` e o card de sim/não.
 
@@ -394,7 +394,7 @@ Referências: [REQUISITOS › RF-07 Tela Hoje](REQUISITOS.md#rf-07-tela-hoje) ·
 
 #### CI-15 · `feat(checkin): contagem e quantidade com valores rápidos`
 
-**E3 · 0.3.0 · M · depende de: CI-14**
+**E3 · 0.3.0 · M · depende de: CI-14** · issue [#22](https://github.com/rkenjiak/checkin/issues/22)
 
 Digitar "250" oito vezes por dia mata o hábito. ✅ Valores rápidos são configurados por atividade (até 3); o 1º vai no card, os demais e um campo livre em [⋯]. Cards de Contagem e Quantidade, a folha `[⋯]` e os comandos de somar/subtrair.
 
@@ -409,7 +409,7 @@ Referências: [REQUISITOS › RF-03 Tipo, unidade e valores rápidos](REQUISITOS
 
 #### CI-16 · `feat(checkin): aviso com desfazer, resumo do dia e celebração serena`
 
-**E3 · 0.3.0 · M · depende de: CI-15**
+**E3 · 0.3.0 · M · depende de: CI-15** · issue [#23](https://github.com/rkenjiak/checkin/issues/23)
 
 Toque acidental acontece todo dia; desfazer precisa ser 1 toque. A recompensa é serena e não pode deslocar os botões sob o dedo. Aviso (toast) por OOB com Desfazer, resumo do dia atualizado no mesmo POST e celebração só no fragmento que fechou o período.
 
@@ -424,7 +424,7 @@ Referências: [REQUISITOS › RF-08 Check-in e desfazer](REQUISITOS.md#rf-08-che
 
 #### CI-17 · `feat(hoje): primeiro uso, estados vazios e virada do dia`
 
-**E3 · 0.3.0 · P · depende de: CI-16, CI-08**
+**E3 · 0.3.0 · P · depende de: CI-16, CI-08** · issue [#24](https://github.com/rkenjiak/checkin/issues/24)
 
 A Hoje vazia é o onboarding (sem tour). PWA aberto de ontem não pode registrar no dia errado. Estados vazios da Hoje, dica inline e recarga quando o dia vira.
 
@@ -437,7 +437,7 @@ Referências: [REQUISITOS › RF-07 Tela Hoje](REQUISITOS.md#rf-07-tela-hoje) ·
 
 #### CI-18 · `feat(atividades): excluir com confirmação do que será perdido`
 
-**E2 · 0.3.0 · P · depende de: CI-14**
+**E2 · 0.3.0 · P · depende de: CI-14** · issue [#25](https://github.com/rkenjiak/checkin/issues/25)
 
 Excluir é definitivo e apaga o histórico; a confirmação diz quanto se perde (Q4). Confirmação com o número de dias com registro e exclusão em cascata.
 
@@ -451,7 +451,7 @@ Referências: [REQUISITOS › RF-06 Arquivar, desarquivar e excluir](REQUISITOS.
 
 #### CI-19 · `feat(sequencia): sequência e recorde por modo de meta`
 
-**E4 · 0.4.0 · M · depende de: CI-16**
+**E4 · 0.4.0 · M · depende de: CI-16** · issue [#26](https://github.com/rkenjiak/checkin/issues/26)
 
 Sequência motiva, mas sem culpa: período em aberto não quebra e "Sem meta" não tem sequência. Motor de períodos no domínio (funções puras) e o selo de sequência no card, ainda com a meta atual.
 
@@ -465,7 +465,7 @@ Referências: [REQUISITOS › RF-10 Sequência e recorde](REQUISITOS.md#rf-10-se
 
 #### CI-20 · `feat(sequencia): avalia o passado com a meta da época`
 
-**E4 · 0.4.0 · M · depende de: CI-19, CI-07**
+**E4 · 0.4.0 · M · depende de: CI-19, CI-07** · issue [#27](https://github.com/rkenjiak/checkin/issues/27)
 
 Q7 ✅: aumentar a meta não pode apagar uma sequência nem pintar o passado de cinza. As versões já são guardadas desde a CI-07. Ligar `MetaVigente` ao motor de períodos e à leitura da Hoje.
 
@@ -478,7 +478,7 @@ Referências: [REQUISITOS › 8.2 Meta vigente](REQUISITOS.md#82-meta-vigente-ve
 
 #### CI-21 · `test(domain): bordas de datas e invariantes de sequência`
 
-**E4 · 0.4.0 · P · depende de: CI-20**
+**E4 · 0.4.0 · P · depende de: CI-20** · issue [#28](https://github.com/rkenjiak/checkin/issues/28)
 
 Erros de data e de sequência são os bugs que mais desmotivam. Fuso fixo (✅ Q10): não há outros fusos a testar. Casos de borda e testes de propriedade no domínio.
 
@@ -492,7 +492,7 @@ Referências: [REQUISITOS › 8.1 Gerais](REQUISITOS.md#81-gerais) · [REQUISITO
 
 #### CI-22 · `feat(historico): página da atividade com calendário mensal`
 
-**E5 · 0.5.0 · M · depende de: CI-20**
+**E5 · 0.5.0 · M · depende de: CI-20** · issue [#29](https://github.com/rkenjiak/checkin/issues/29)
 
 O histórico é por atividade. Os estados do dia precisam ser distinguíveis sem cor. Página da atividade com bloco Hoje, números do mês e calendário mensal navegável.
 
@@ -507,7 +507,7 @@ Referências: [REQUISITOS › RF-11 Histórico](REQUISITOS.md#rf-11-histórico-p
 
 #### CI-23 · `feat(historico): editor de dia para correção retroativa`
 
-**E5 · 0.5.0 · M · depende de: CI-22**
+**E5 · 0.5.0 · M · depende de: CI-22** · issue [#30](https://github.com/rkenjiak/checkin/issues/30)
 
 Sem registro offline (Q8), corrigir depois precisa ser fácil. Corrigir = dizer o total do dia. Editor do dia em folha/página, gravando o total com `DefinirCheckin`.
 
@@ -520,7 +520,7 @@ Referências: [REQUISITOS › RF-12 Correção retroativa](REQUISITOS.md#rf-12-c
 
 #### CI-24 · `feat(hoje): navegar pelos últimos 7 dias`
 
-**E5 · 0.5.0 · P · depende de: CI-17**
+**E5 · 0.5.0 · P · depende de: CI-17** · issue [#31](https://github.com/rkenjiak/checkin/issues/31)
 
 A maioria das correções acontece na manhã seguinte; ir ao calendário de cada atividade dá atrito. `‹ ›` no cabeçalho da Hoje para os últimos 7 dias, com faixa de "editando".
 
@@ -535,7 +535,7 @@ Referências: [REQUISITOS › RF-12 Correção retroativa](REQUISITOS.md#rf-12-c
 
 #### CI-25 · `feat(ui): fonte Plus Jakarta Sans auto-hospedada`
 
-**E1 · 0.6.0 · P · depende de: CI-03**
+**E1 · 0.6.0 · P · depende de: CI-03** · issue [#32](https://github.com/rkenjiak/checkin/issues/32)
 
 Opcional: a pilha do sistema já funciona e tudo aponta para `--font-sans`. Só vale se a fonte tiver números tabulares. Subset `woff2` embutido, `@font-face` e preload, sem reflow.
 
@@ -548,7 +548,7 @@ Referências: [IDENTIDADE_VISUAL › 4. Tipografia](IDENTIDADE_VISUAL.md#4-tipog
 
 #### CI-26 · `feat(pwa): service worker, página offline e faixa sem conexão`
 
-**E6 · 0.6.0 · M · depende de: CI-12, CI-16**
+**E6 · 0.6.0 · M · depende de: CI-12, CI-16** · issue [#33](https://github.com/rkenjiak/checkin/issues/33)
 
 Sem registro offline (Q8), mas o app instalado precisa abrir algo útil sem rede e avisar quando um check-in não foi salvo. Service worker mínimo na raiz, página `/offline` e faixa de status.
 
@@ -561,7 +561,7 @@ Referências: [REQUISITOS › RF-13 PWA e mobile](REQUISITOS.md#rf-13-pwa-e-mobi
 
 #### CI-27 · `chore(a11y): auditoria de acessibilidade do MVP`
 
-**E7 · 0.6.0 · M · depende de: CI-24, CI-26**
+**E7 · 0.6.0 · M · depende de: CI-24, CI-26** · issue [#34](https://github.com/rkenjiak/checkin/issues/34)
 
 RNF-08: WCAG AA, teclado e leitor de tela, nos dois temas. Navegação por setas no calendário e auditoria completa das telas e fluxos.
 
@@ -574,7 +574,7 @@ Referências: [UX › 7. Acessibilidade](UX.md#7-acessibilidade) · [REQUISITOS 
 
 #### CI-28 · `perf(hoje): orçamento de consultas e latência contra o Turso`
 
-**E7 · 0.6.0 · P · depende de: CI-22**
+**E7 · 0.6.0 · P · depende de: CI-22** · issue [#35](https://github.com/rkenjiak/checkin/issues/35)
 
 Cada consulta ao Turso por HTTP custa uma ida e volta de rede; N+1 estoura o RNF-04. Medir e travar o orçamento de consultas da Hoje e da página da atividade.
 
@@ -589,7 +589,7 @@ Referências: [REQUISITOS › 10. Requisitos não funcionais](REQUISITOS.md#10-r
 
 #### CI-29 · `chore(release): critérios de aceite e lançamento da 1.0.0`
 
-**E7 · 1.0.0 · P · depende de: CI-27, CI-28**
+**E7 · 1.0.0 · P · depende de: CI-27, CI-28** · issue [#36](https://github.com/rkenjiak/checkin/issues/36)
 
 A 1.0.0 sai quando o MVP estiver completo **e em uso** (FLUXO_GIT). Validar o MVP com uso real e lançar.
 
@@ -604,7 +604,7 @@ Referências: [REQUISITOS › 4. Decisões](REQUISITOS.md#4-decisões) · [REQUI
 
 #### CI-30 · `feat(atividades): cor por atividade`
 
-**E2 · 1.1.0 · P · depende de: CI-29**
+**E2 · 1.1.0 · P · depende de: CI-29** · issue [#37](https://github.com/rkenjiak/checkin/issues/37)
 
 Fora da 1.0. Ajuda a escanear a Hoje; as 9 cores já foram validadas nos dois modos. Coluna `cor`, escolha no formulário e `data-cor` sobrescrevendo `--destaque*`.
 
