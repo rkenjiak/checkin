@@ -596,7 +596,7 @@ A 1.0.0 sai quando o MVP estiver completo **e em uso** (FLUXO_GIT). Validar o MV
 - [ ] ≥ 2 semanas de uso real por ≥ 2 pessoas sem perda de dados nem cálculo errado.
 - [ ] "Teste da mesa de jantar": 1 pessoa sem ajuda entra, instala, cria 2 atividades e registra hoje e ontem.
 - [ ] Backup e restauração do Turso validados num banco descartável.
-- [ ] Q5 (ordem) e Q11 (só Google) confirmadas pelo dono e marcadas ✅ em REQUISITOS; CHANGELOG da 1.0.0 escrito para quem usa.
+- [ ] `docs/REQUISITOS.md` sem 🔶 pendentes de decisão do dono; CHANGELOG da 1.0.0 escrito para quem usa.
 
 Referências: [REQUISITOS › 4. Decisões](REQUISITOS.md#4-decisões) · [REQUISITOS › 12. Roadmap](REQUISITOS.md#12-roadmap)
 

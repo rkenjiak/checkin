@@ -37,7 +37,7 @@ navegador do PC.
 | Quem usa | Poucas pessoas (família/amigos), cada uma vê **só os próprios dados** | ✅ |
 | Onde usa | Principalmente no celular, como app instalado (PWA); também no PC | ✅ |
 | Fuso | Todos no horário de Brasília: fuso **fixo** `America/Sao_Paulo` | ✅ (Q10) |
-| Acesso | Login com Google; só entram **e-mails autorizados**, que os **administradores** (`ADMIN_EMAILS`) cadastram na tela Administração | ✅ (admin); 🔶 (Q11, só Google) |
+| Acesso | Login com Google; só entram **e-mails autorizados**, que os **administradores** (`ADMIN_EMAILS`) cadastram na tela Administração | ✅ (Q11 e admin) |
 | Idioma | Português (Brasil) | ✅ |
 
 ## 4. Decisões
@@ -48,13 +48,13 @@ navegador do PC.
 | Q2 | Sequência e semana | Semana de **segunda a domingo**. Regras da [seção 8.5](#85-sequência-e-recorde): período em aberto não quebra; **trocar o modo da meta recomeça sequência e recorde**; **"Sem meta" não tem sequência** (mostra dias no mês). | 🔶 | Regras isoladas em funções puras do domínio. |
 | Q3 | Meta mensal | **Fora do MVP.** "X por semana" e "Quantidade" cobrem os casos citados. | 🔶 | Novo modo de meta depois da 1.0. |
 | Q4 | Excluir vs. arquivar | **Arquivar** (reversível) e **Excluir** (definitivo) sempre disponíveis, mas só na *zona de perigo* da edição e em Arquivadas, nunca na lista. Excluir confirma dizendo o que se perde ("apaga 37 dias de registro"). | 🔶 | Só UI. |
-| Q5 | Ordem na Hoje | **Alfabética e estável**, em duas seções ("Para hoje" e "Fora de hoje"). Cumprir não muda a posição até recarregar. | 🔶 **não confirmado** | Ordem manual com ↑/↓ na v1.1 (coluna `ordem`). |
+| Q5 | Ordem na Hoje | **Alfabética e estável**, em duas seções ("Para hoje" e "Fora de hoje"). Cumprir não muda a posição até recarregar. | ✅ | Ordem manual com ↑/↓ na v1.1 (coluna `ordem`). |
 | Q6 | Mudar o tipo | **Livre** enquanto não há registro; **proibido** quando há algum dia com valor > 0 ("crie outra atividade"). A unidade continua editável (é só rótulo). | 🔶 | — |
 | Q7 | Mudar a meta | **Meta versionada:** a nova meta vale **a partir de hoje**; dias e semanas passados são avaliados com a **meta da época**. | ✅ | — |
 | Q8 | Offline | **Não registra offline.** Página "Sem conexão" e aviso no check-in; corrige-se depois (Q9). | 🔶 | Fila offline seria um projeto à parte. |
 | Q9 | Correção retroativa | **Qualquer data passada** (piso técnico 01/01/2000), nunca no futuro. Atalho na Hoje para os **últimos 7 dias**; o resto pelo calendário da atividade. | 🔶 | Limite seria uma constante. |
 | Q10 | Fuso | **Fixo `America/Sao_Paulo`** no MVP, **sem** coluna de fuso por usuário. O domínio recebe `hoje` como parâmetro e nunca lê o relógio. | ✅ | Fuso por usuário depois = coluna nova + calcular `hoje` por usuário; o domínio não muda. |
-| Q11 | Acesso | **Só Google** + e-mails autorizados (ver Administração), com **sessão deslizante** (o PWA quase nunca pede login). | 🔶 **não confirmado** | Link mágico por e-mail, se alguém não usar Google. |
+| Q11 | Acesso | **Só Google** + e-mails autorizados (ver Administração), com **sessão deslizante** (o PWA quase nunca pede login). | ✅ | Link mágico por e-mail, se alguém não usar Google. |
 | — | Dados da 0.1.0 | Produção só tem dados de teste: a migração da 0.2.0 **recria `atividades` do zero**, sem conversão. | ✅ | — |
 | — | Valores rápidos | **Configuráveis por atividade**: até 3, opcionais, em **Quantidade e Contagem**, com qualquer unidade. A unidade só sugere valores iniciais no formulário. O 1º vai no card (1 toque); os demais e um campo livre ficam em [⋯]. Rejeitado o "mapa fixo de presets por unidade". | ✅ | — |
 | — | Beber água | Tipo **Quantidade em ml**, meta 2.000 ml/dia, valores rápidos +250/+500/+1.000 ml (modelo pronto). | ✅ | — |
