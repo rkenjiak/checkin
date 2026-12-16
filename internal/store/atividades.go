@@ -49,37 +49,27 @@ func (s *Store) ObterAtividade(ctx context.Context, usuarioID, id int64) (domain
 	return paraAtividade(a), nil
 }
 
-// CriarAtividade grava uma atividade já validada. Conta e insere na mesma
-// transação para que o limite por usuário não seja furado por requisições
-// simultâneas.
+// CriarAtividade grava uma atividade já validada. A contagem do limite e a
+// inserção são um comando só (INSERT ... SELECT ... WHERE), atômico sem
+// transação: requisições simultâneas não furam o limite, e funciona no Turso
+// por HTTP, que não tem transação interativa.
 func (s *Store) CriarAtividade(ctx context.Context, usuarioID int64, d domain.DadosAtividade) (domain.Atividade, error) {
-	var criada db.Atividade
-	err := s.emTransacao(ctx, func(q *db.Queries) error {
-		qtd, err := q.ContarAtividades(ctx, usuarioID)
-		if err != nil {
-			return fmt.Errorf("contar atividades: %w", err)
-		}
-		if err := domain.PodeCriarAtividade(int(qtd)); err != nil {
-			return err
-		}
-		criada, err = q.CriarAtividade(ctx, db.CriarAtividadeParams{
-			UsuarioID:  usuarioID,
-			Nome:       d.Nome,
-			Descricao:  d.Descricao,
-			Frequencia: string(d.Frequencia),
-			Meta:       int64(d.Meta),
-			Agora:      s.agoraMs(),
-		})
-		if violaUnicidade(err) {
-			return domain.ErrNomeDuplicado
-		}
-		if err != nil {
-			return fmt.Errorf("criar atividade: %w", err)
-		}
-		return nil
+	criada, err := s.q.CriarAtividade(ctx, db.CriarAtividadeParams{
+		UsuarioID:  usuarioID,
+		Nome:       d.Nome,
+		Descricao:  d.Descricao,
+		Frequencia: string(d.Frequencia),
+		Meta:       int64(d.Meta),
+		Agora:      s.agoraMs(),
+		Limite:     domain.MaxAtividadesPorUsuario,
 	})
-	if err != nil {
-		return domain.Atividade{}, err
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return domain.Atividade{}, domain.ErrLimiteAtividades
+	case violaUnicidade(err):
+		return domain.Atividade{}, domain.ErrNomeDuplicado
+	case err != nil:
+		return domain.Atividade{}, fmt.Errorf("criar atividade: %w", err)
 	}
 	return paraAtividade(criada), nil
 }

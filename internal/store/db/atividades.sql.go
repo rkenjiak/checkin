@@ -54,21 +54,10 @@ func (q *Queries) AtualizarAtividade(ctx context.Context, arg AtualizarAtividade
 	return i, err
 }
 
-const contarAtividades = `-- name: ContarAtividades :one
-SELECT count(*) FROM atividades
-WHERE usuario_id = ?1
-`
-
-func (q *Queries) ContarAtividades(ctx context.Context, usuarioID int64) (int64, error) {
-	row := q.db.QueryRowContext(ctx, contarAtividades, usuarioID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const criarAtividade = `-- name: CriarAtividade :one
 INSERT INTO atividades (usuario_id, nome, descricao, frequencia, meta, criado_em, atualizado_em)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)
+SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?6
+WHERE (SELECT count(*) FROM atividades AS a WHERE a.usuario_id = ?1) < ?7
 RETURNING id, usuario_id, nome, descricao, frequencia, meta, criado_em, atualizado_em
 `
 
@@ -79,6 +68,7 @@ type CriarAtividadeParams struct {
 	Frequencia string
 	Meta       int64
 	Agora      int64
+	Limite     int64
 }
 
 func (q *Queries) CriarAtividade(ctx context.Context, arg CriarAtividadeParams) (Atividade, error) {
@@ -89,6 +79,7 @@ func (q *Queries) CriarAtividade(ctx context.Context, arg CriarAtividadeParams) 
 		arg.Frequencia,
 		arg.Meta,
 		arg.Agora,
+		arg.Limite,
 	)
 	var i Atividade
 	err := row.Scan(

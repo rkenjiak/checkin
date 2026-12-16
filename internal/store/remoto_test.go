@@ -79,4 +79,33 @@ func TestBancoRemoto(t *testing.T) {
 	if err := st.ExcluirAtividade(ctx, u.ID, a.ID); !errors.Is(err, domain.ErrNaoEncontrado) {
 		t.Fatalf("excluir de novo: esperava ErrNaoEncontrado, veio %v", err)
 	}
+
+	// Transação em lote: um comando que falha desfaz os anteriores.
+	tx, err := sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO usuarios (email, nome, criado_em, atualizado_em) VALUES (?, ?, 0, 0)", "lote@exemplo.com", "Lote"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.QueryContext(ctx, "SELECT 1"); err == nil {
+		t.Error("leitura dentro da transação em lote deveria falhar")
+	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO tabela_que_nao_existe VALUES (1)"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err == nil {
+		t.Fatal("commit deveria falhar")
+	}
+	var n int
+	if err := sqlDB.QueryRowContext(ctx, "SELECT count(*) FROM usuarios WHERE email = ?", "lote@exemplo.com").Scan(&n); err != nil || n != 0 {
+		t.Fatalf("o lote deveria ter sido desfeito: %d linhas (%v)", n, err)
+	}
+
+	// Limpa, para não deixar nada num banco de verdade.
+	for _, ddl := range []string{"DROP TABLE atividades", "DROP TABLE usuarios", "DROP TABLE goose_db_version"} {
+		if _, err := sqlDB.ExecContext(ctx, ddl); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
