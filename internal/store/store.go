@@ -1,7 +1,11 @@
 // Package store é a camada de dados: abre o banco (SQLite local ou Turso/libSQL
 // remoto, ambos com o dialeto do SQLite), aplica migrações e expõe
 // repositórios que convertem entre o código gerado pelo sqlc (pacote db) e os
-// tipos do domínio. Transações começam e terminam aqui.
+// tipos do domínio.
+//
+// Sem transações interativas no app: o Turso por HTTP não guarda sessão entre
+// requisições (ver remoto.go). Operações que precisam ser atômicas viram um
+// comando SQL só.
 package store
 
 import (
@@ -46,7 +50,7 @@ func abrirRemoto(ctx context.Context, url, token string) (*sql.DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("configurar banco remoto: %w", err)
 	}
-	sqlDB := sql.OpenDB(conector)
+	sqlDB := sql.OpenDB(conectorRemoto{base: conector})
 	if err := sqlDB.PingContext(ctx); err != nil {
 		_ = sqlDB.Close()
 		// A URL não tem segredo (o token vai à parte), então pode ir para o log.
@@ -116,24 +120,6 @@ func Novo(sqlDB *sql.DB) *Store {
 // Ping verifica se o banco responde (usado pelo /health).
 func (s *Store) Ping(ctx context.Context) error {
 	return s.db.PingContext(ctx)
-}
-
-// emTransacao executa fn numa transação; faz commit se fn devolver nil e
-// rollback caso contrário.
-func (s *Store) emTransacao(ctx context.Context, fn func(q *db.Queries) error) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("iniciar transação: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // sem efeito após o commit
-
-	if err := fn(s.q.WithTx(tx)); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit: %w", err)
-	}
-	return nil
 }
 
 func (s *Store) agoraMs() int64 { return s.agora().UTC().UnixMilli() }

@@ -140,12 +140,3 @@ var ErrLimiteAtividades = &ErroRegra{
 	Campo:    CampoGeral,
 	Mensagem: fmt.Sprintf("Você atingiu o limite de %d atividades.", MaxAtividadesPorUsuario),
 }
-
-// PodeCriarAtividade verifica se o usuário, que já tem `existentes` atividades,
-// pode criar mais uma.
-func PodeCriarAtividade(existentes int) error {
-	if existentes >= MaxAtividadesPorUsuario {
-		return ErrLimiteAtividades
-	}
-	return nil
-}

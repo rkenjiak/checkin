@@ -168,6 +168,20 @@ Só `GET` e `POST`, para que tudo funcione também sem JavaScript.
     leitura para escrita).
 - Erros: o driver local tem códigos tipados; o remoto só a mensagem do servidor.
   `violaUnicidade` trata os dois.
+- **Sem transações interativas.** O Turso de nuvem fala Hrana por HTTP sem
+  guardar sessão (não devolve *baton*) e recusa WebSocket. Então `BEGIN` numa
+  requisição e comandos nas seguintes é impossível. `store/remoto.go` envolve
+  o conector do driver:
+  - fora de transação, cada comando usa uma conexão nova do driver;
+  - transação vira **lote**: os comandos são guardados e vão juntos no
+    `Commit` (`BEGIN; …; COMMIT`, com `ROLLBACK` se um falhar), numa
+    requisição só. Só escrita; ler dentro do lote dá erro. É o que o goose usa.
+  - No app, operação que precisa ser atômica vira **um comando SQL**. Ex.:
+    `CriarAtividade` é `INSERT … SELECT … WHERE (SELECT count(*) …) < limite
+    RETURNING *`; nenhuma linha devolvida = limite atingido.
+- O `libsql-server` do teste local e do CI guarda sessão; o Turso de nuvem não.
+  O teste remoto passa nos dois, mas só o Turso de verdade reproduz esse
+  comportamento: rode-o contra um banco Turso descartável ao mexer no store.
 - Migrações rodam na subida (`store.Migrar`), via `goose.Provider` sobre o
   `embed.FS`. Novas: `make migracao nome=descricao` (versão = timestamp UTC).
   Na Vercel, cada partida a frio migra; duas partidas simultâneas logo após um

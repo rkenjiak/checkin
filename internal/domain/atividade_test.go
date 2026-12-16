@@ -1,7 +1,6 @@
 package domain_test
 
 import (
-	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -92,20 +91,6 @@ func TestResumoMeta(t *testing.T) {
 func TestRotuloFrequencia(t *testing.T) {
 	if got := domain.FrequenciaSemanal.Rotulo(); got != "Semanal" {
 		t.Errorf("Rotulo = %q", got)
-	}
-}
-
-func TestPodeCriarAtividade(t *testing.T) {
-	if err := domain.PodeCriarAtividade(domain.MaxAtividadesPorUsuario - 1); err != nil {
-		t.Errorf("abaixo do limite deveria permitir, veio %v", err)
-	}
-	err := domain.PodeCriarAtividade(domain.MaxAtividadesPorUsuario)
-	if !errors.Is(err, domain.ErrLimiteAtividades) {
-		t.Fatalf("no limite deveria recusar, veio %v", err)
-	}
-	ev, ok := domain.ComoErrosValidacao(err)
-	if !ok || ev[domain.CampoGeral] == "" {
-		t.Errorf("ErroRegra deveria virar erro geral de formulário, veio %v", ev)
 	}
 }
 
