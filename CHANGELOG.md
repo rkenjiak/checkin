@@ -13,6 +13,10 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ## [Não lançado]
 
+### Corrigido
+
+- `/health` na Vercel mostra a versão lançada (lida do CHANGELOG no build da imagem) em vez de `dev`; nos previews, com o sufixo `-preview`.
+
 ## [0.1.0] - 2026-12-16
 
 ### Adicionado
