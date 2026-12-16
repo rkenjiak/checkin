@@ -70,6 +70,16 @@ migracao: ## Cria nova migração: make migracao nome=adiciona_checkins
 test: ## Roda os testes (com race detector)
 	go test -race -count=1 ./...
 
+LIBSQL_IMAGEM := ghcr.io/tursodatabase/libsql-server:latest
+
+.PHONY: test-turso
+test-turso: ## Roda o teste do store contra um servidor libSQL (Docker), como o Turso
+	@docker rm -f checkin-libsql-teste >/dev/null 2>&1 || true
+	docker run -d --rm --name checkin-libsql-teste -p 18081:8080 $(LIBSQL_IMAGEM) >/dev/null
+	@until curl -sf http://127.0.0.1:18081/health >/dev/null; do sleep 0.5; done
+	CHECKIN_TESTE_LIBSQL_URL=http://127.0.0.1:18081 go test -count=1 -run TestBancoRemoto -v ./internal/store/; \
+		status=$$?; docker rm -f checkin-libsql-teste >/dev/null; exit $$status
+
 .PHONY: lint
 lint: $(LINT) ## gofmt + go vet + golangci-lint
 	@test -z "$$(gofmt -l cmd internal static tools)" || (gofmt -l cmd internal static tools && echo "arquivos acima não estão formatados (rode: gofmt -w cmd internal static tools)" && exit 1)

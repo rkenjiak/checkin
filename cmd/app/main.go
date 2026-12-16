@@ -42,13 +42,19 @@ func executar() error {
 	if err != nil {
 		return fmt.Errorf("configuração inválida: %w", err)
 	}
+	if commit == "desconhecido" {
+		// Na Vercel a imagem é construída sem build args; o commit vem do ambiente.
+		if sha := os.Getenv("VERCEL_GIT_COMMIT_SHA"); len(sha) >= 7 {
+			commit = sha[:7]
+		}
+	}
 	log := novoLogger(cfg)
 	slog.SetDefault(log)
 
 	ctx, parar := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer parar()
 
-	sqlDB, err := store.Abrir(ctx, cfg.CaminhoBanco)
+	sqlDB, err := store.Abrir(ctx, cfg.Banco, cfg.TokenBanco)
 	if err != nil {
 		return err
 	}
@@ -106,7 +112,7 @@ func executar() error {
 
 	erroServidor := make(chan error, 1)
 	go func() {
-		log.Info("servidor no ar", "addr", cfg.Addr, "url", cfg.BaseURL, "versao", versao, "commit", commit, "producao", cfg.Producao)
+		log.Info("servidor no ar", "addr", cfg.Addr, "url", cfg.BaseURL, "versao", versao, "commit", commit, "producao", cfg.Producao, "banco_remoto", cfg.BancoRemoto())
 		erroServidor <- srv.ListenAndServe()
 	}()
 

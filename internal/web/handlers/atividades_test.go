@@ -29,7 +29,7 @@ type app struct {
 func novoApp(t *testing.T, semAuth bool) (*app, domain.Usuario) {
 	t.Helper()
 	ctx := context.Background()
-	sqlDB, err := store.Abrir(ctx, store.Memoria)
+	sqlDB, err := store.Abrir(ctx, store.Memoria, "")
 	if err != nil {
 		t.Fatal(err)
 	}

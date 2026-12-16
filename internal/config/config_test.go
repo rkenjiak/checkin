@@ -76,3 +76,73 @@ func TestPortaPorPORT(t *testing.T) {
 		t.Errorf("Addr = %q", c.Addr)
 	}
 }
+
+func TestBancoLocalPorPadrao(t *testing.T) {
+	c, err := carregar(t, map[string]string{"DATABASE_PATH": "/tmp/x.db"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Banco != "/tmp/x.db" || c.BancoRemoto() {
+		t.Errorf("Banco = %q, remoto = %v", c.Banco, c.BancoRemoto())
+	}
+}
+
+func TestTursoTemPrioridadeSobreArquivo(t *testing.T) {
+	c, err := carregar(t, map[string]string{
+		"DATABASE_PATH":      "/tmp/x.db",
+		"TURSO_DATABASE_URL": "libsql://checkin-eu.turso.io",
+		"TURSO_AUTH_TOKEN":   "token",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Banco != "libsql://checkin-eu.turso.io" || !c.BancoRemoto() || c.TokenBanco != "token" {
+		t.Errorf("config do banco inesperada: %+v", c)
+	}
+}
+
+func TestTursoExigeToken(t *testing.T) {
+	_, err := carregar(t, map[string]string{"TURSO_DATABASE_URL": "libsql://checkin-eu.turso.io"})
+	if err == nil || !strings.Contains(err.Error(), "TURSO_AUTH_TOKEN") {
+		t.Fatalf("esperava erro de token, veio %v", err)
+	}
+	// Um sqld local por http dispensa o token.
+	if _, err := carregar(t, map[string]string{"TURSO_DATABASE_URL": "http://127.0.0.1:8081"}); err != nil {
+		t.Fatalf("http local sem token deveria passar, veio %v", err)
+	}
+}
+
+func TestVercelRecusaBancoEmArquivo(t *testing.T) {
+	_, err := carregar(t, map[string]string{"VERCEL": "1"})
+	if err == nil || !strings.Contains(err.Error(), "TURSO_DATABASE_URL") {
+		t.Fatalf("esperava recusa do SQLite em arquivo na Vercel, veio %v", err)
+	}
+}
+
+func TestVercelDeduzBaseURL(t *testing.T) {
+	base := map[string]string{
+		"VERCEL":                        "1",
+		"TURSO_DATABASE_URL":            "libsql://checkin-eu.turso.io",
+		"TURSO_AUTH_TOKEN":              "token",
+		"VERCEL_URL":                    "checkin-abc123.vercel.app",
+		"VERCEL_PROJECT_PRODUCTION_URL": "checkin.vercel.app",
+	}
+
+	c, err := carregar(t, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.BaseURL != "https://checkin-abc123.vercel.app" {
+		t.Errorf("preview: BaseURL = %q", c.BaseURL)
+	}
+
+	base["VERCEL_ENV"] = "production"
+	if c, _ = carregar(t, base); c.BaseURL != "https://checkin.vercel.app" {
+		t.Errorf("produção: BaseURL = %q", c.BaseURL)
+	}
+
+	base["BASE_URL"] = "https://checkin.exemplo.com"
+	if c, _ = carregar(t, base); c.BaseURL != "https://checkin.exemplo.com" {
+		t.Errorf("BASE_URL explícita deveria vencer: %q", c.BaseURL)
+	}
+}

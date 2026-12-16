@@ -4,8 +4,9 @@ App para registrar check-ins em atividades pessoais (academia, corrida, beber
 água, estudar para concurso...). Uso pessoal ou de poucas pessoas.
 
 **Princípio-guia: simplicidade.** Roda local com um comando, gera um único
-binário (com assets e migrações embutidos) e tem deploy barato (Docker em VPS ou
-Fly.io). Toda decisão abaixo foi tomada para manter isso verdadeiro.
+binário (com assets e migrações embutidos) e tem deploy barato (Vercel com
+Turso; ou Docker em VPS/Fly.io com SQLite em arquivo). Toda decisão abaixo foi
+tomada para manter isso verdadeiro.
 
 ## Stack
 
@@ -17,17 +18,17 @@ Fly.io). Toda decisão abaixo foi tomada para manter isso verdadeiro.
 | Interatividade | htmx 2.0.x | Troca de fragmentos HTML; sem build de JS |
 | Estado local de UI | Alpine.js **só se precisar** (ainda não usado) | — |
 | CSS | Tailwind v4, CLI standalone | Sem Node |
-| Banco | SQLite via `modernc.org/sqlite` (Go puro, sem CGO), WAL | Zero infraestrutura; backup é copiar um arquivo |
+| Banco | Dialeto SQLite em dois drivers Go puro (sem CGO): Turso/libSQL remoto via `libsql-client-go` em produção; arquivo local via `modernc.org/sqlite` (WAL) em dev e testes | Funções serverless não têm disco persistente; o mesmo schema, queries e migrações servem aos dois |
 | Acesso a dados | sqlc | SQL escrito à mão → Go tipado |
 | Migrações | goose (SQL versionado, embutido via `embed`) | Aplicadas sozinhas na subida |
 | Validação | Funções próprias em `internal/domain` | Regras testáveis sem HTTP/SQL |
 | Autenticação | Cookie assinado (HMAC) + Google OIDC | Sem tabela de sessões; sem senhas para guardar |
 | CSRF | `http.CrossOriginProtection` (stdlib, Go 1.25+) + `SameSite=Lax` | Sem tokens nos formulários |
 | Logs | `log/slog` (JSON em produção, texto em dev) | stdlib |
-| Testes | `testing` + `httptest`, SQLite em memória | Testes de integração rápidos e reais |
+| Testes | `testing` + `httptest`, SQLite em memória; store também contra um servidor libSQL (Docker/CI) | Testes de integração rápidos e reais |
 | Dev | air + `templ generate --watch` + `tailwindcss --watch` | `make dev` |
 | Lint | gofmt, go vet, golangci-lint v2 | — |
-| Deploy | Dockerfile multi-stage → distroless (≈16 MB) | — |
+| Deploy | Dockerfile multi-stage → distroless (≈16 MB), na Vercel como Container | A mesma imagem roda em qualquer lugar |
 
 ### Por que htmx 2 e não 4?
 
@@ -155,15 +156,30 @@ Só `GET` e `POST`, para que tudo funcione também sem JavaScript.
 
 ## Banco
 
-- `store.Abrir` liga `foreign_keys`, `busy_timeout=5000`, `journal_mode=WAL`,
-  `synchronous=NORMAL` e `_txlock=immediate` (transações pegam o lock de escrita
-  logo no `BEGIN`, evitando `SQLITE_BUSY` ao promover leitura para escrita).
+- `store.Abrir(ctx, banco, token)` escolhe o driver pelo valor de `banco`:
+  - **URL** (`libsql://`, `https://`, `http://`, `wss://`, `ws://`) → servidor
+    libSQL (Turso) via `libsql-client-go`, por HTTP. O token vai à parte
+    (`TURSO_AUTH_TOKEN`), nunca na URL. O servidor libSQL já liga
+    `foreign_keys` por padrão; um `PRAGMA` por conexão não adiantaria, porque o
+    driver abre um stream novo a cada uso do pool. O teste remoto confere isso.
+  - **Caminho** → arquivo SQLite com `foreign_keys`, `busy_timeout=5000`,
+    `journal_mode=WAL`, `synchronous=NORMAL` e `_txlock=immediate` (transações
+    pegam o lock de escrita logo no `BEGIN`, evitando `SQLITE_BUSY` ao promover
+    leitura para escrita).
+- Erros: o driver local tem códigos tipados; o remoto só a mensagem do servidor.
+  `violaUnicidade` trata os dois.
 - Migrações rodam na subida (`store.Migrar`), via `goose.Provider` sobre o
   `embed.FS`. Novas: `make migracao nome=descricao` (versão = timestamp UTC).
+  Na Vercel, cada partida a frio migra; duas partidas simultâneas logo após um
+  deploy com migração nova podem disputar, e a perdedora falha e sobe de novo
+  na próxima requisição. Aceitável no volume deste app; se incomodar, mover a
+  migração para um passo de deploy.
 - Nos testes, `store.Memoria` abre `:memory:` com uma única conexão que nunca
-  expira (cada conexão teria um banco diferente).
-- Backup: com o app parado, copie o `.db`; com ele rodando,
-  `sqlite3 checkin.db ".backup backup.db"` (ou Litestream, se um dia precisar).
+  expira (cada conexão teria um banco diferente). `make test-turso` (e o CI)
+  roda o store contra um `libsql-server` em Docker, o mesmo servidor do Turso.
+- Backup: no Turso, pelo painel ou `turso db shell <db> .dump`; em arquivo,
+  com o app parado copie o `.db`, ou com ele rodando
+  `sqlite3 checkin.db ".backup backup.db"`.
 
 ## Testes
 
@@ -194,8 +210,28 @@ sempre a mesma versão.
 
 ## Deploy
 
+**Vercel + Turso** (principal): o projeto usa o preset **Container**, que
+constrói o `Dockerfile` e roda a imagem como Vercel Function. Na Vercel:
+
+1. Na integração Turso (Marketplace), crie um banco para o checkin e conecte-o
+   ao projeto **só no ambiente Production**. Ela cria `TURSO_DATABASE_URL` e
+   `TURSO_AUTH_TOKEN`.
+2. Variáveis do projeto (Production): `PORT=8080` (a Vercel assume a porta 80
+   sem ela), `AUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
+   `ALLOWED_EMAILS`. `APP_ENV=production` já vem da imagem.
+3. `BASE_URL` é opcional: sem ela o app usa o domínio de produção da Vercel
+   (`VERCEL_PROJECT_PRODUCTION_URL`). Defina-a ao usar domínio próprio. O
+   callback do Google é `$BASE_URL/auth/google/callback`.
+
+O commit do `/health` vem de `VERCEL_GIT_COMMIT_SHA`. Na Vercel o app **recusa
+subir sem Turso** (o disco é efêmero e os dados sumiriam). Por isso, deploys
+de Preview falham até receberem um banco próprio: conecte outro banco Turso ao
+ambiente Preview se quiser previews funcionando. Nunca o de produção: os
+previews rodam as migrações da branch.
+
 **Docker/VPS**: a imagem final é `distroless/static` (sem shell), roda como
-`nonroot`, expõe `:8080` e guarda o banco no volume `/data`.
+`nonroot`, escuta em `$PORT` (8080) e, sem `TURSO_DATABASE_URL`, guarda o banco
+no arquivo `/data/checkin.db`: monte um volume em `/data`.
 
 ```sh
 docker run -d --name checkin -p 8080:8080 -v checkin-dados:/data \
