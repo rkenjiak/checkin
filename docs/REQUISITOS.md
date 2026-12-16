@@ -158,12 +158,12 @@ de check-in a um toque e o progresso do dia/semana. As que não valem para hoje
 | Id | Requisito | Status |
 |---|---|---|
 | RNF-01 | Simplicidade: roda local com um comando, binário único | ✅ (brief) |
-| RNF-02 | Deploy barato (VPS com Docker ou Fly.io), uma instância, SQLite | ✅ (brief) |
+| RNF-02 | Deploy barato: Vercel (Container) com banco Turso/libSQL; SQLite em arquivo segue em dev e em Docker/VPS | ✅ |
 | RNF-03 | Interface, mensagens e código em português | ✅ (brief) |
 | RNF-04 | Check-in em menos de 1 s no celular em 4G; servidor < 200 ms por página | 🔶 |
 | RNF-05 | Segurança: login obrigatório em produção, CSRF, cookies seguros, CSP | ✅ (brief) |
 | RNF-06 | Privacidade: guardar só e-mail, nome e os dados de atividades | 🔶 |
-| RNF-07 | Backup simples (cópia do arquivo SQLite) | 🔶 |
+| RNF-07 | Backup simples (backups do Turso ou `turso db shell <db> .dump`) | 🔶 |
 | RNF-08 | Acessível: contraste, rótulos, uso por teclado/leitor de tela | 🔶 |
 | RNF-09 | Formulários funcionam sem JavaScript (o PWA melhora, não é obrigatório) | 🔶 |
 
@@ -178,6 +178,7 @@ deste documento. O que muda:
 | Sem categoria | RF-03 / Q1 | Adicionar depois da resposta da Q1 |
 | Excluir apaga a atividade | RF-02 | Arquivar quando houver check-ins |
 | Lista de atividades como tela inicial | RF-05 | Tela "Hoje" vira a inicial; a lista vai para "Gerenciar atividades" |
+| SQLite em arquivo, deploy em VPS/Fly.io | RNF-02 | Turso + Vercel (branch `feature/deploy-vercel-turso`) |
 | Login Google, isolamento por usuário, stack, CI | RF-01, RNF | Mantém |
 
 Como nenhuma versão foi lançada, a migração inicial ainda pode ser reescrita;
