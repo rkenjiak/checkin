@@ -22,6 +22,7 @@ o login com Google, copie `.env.example` para `.env`, preencha e carregue com
 ```sh
 make test     # testes (com -race)
 make lint     # gofmt + go vet + golangci-lint
+make vuln     # govulncheck: vulnerabilidades conhecidas nas dependências e no Go
 make generate # templ + sqlc + tailwind (código gerado é commitado)
 make build    # ./bin/checkin com versão e commit embutidos
 make docker   # imagem Docker (distroless)
