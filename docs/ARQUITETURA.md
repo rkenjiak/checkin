@@ -244,11 +244,13 @@ O commit do `/health` vem de `VERCEL_GIT_COMMIT_SHA`.
   para testar dados. Para um preview com dados que persistem, conecte um
   **segundo** banco Turso (ex. `checkin-preview`) ao ambiente Preview. Nunca o
   de produção, porque o preview roda as migrações da `develop`.
-- **Login no preview**: a `BASE_URL` do preview é o domínio fixo da branch
-  (`VERCEL_BRANCH_URL`, ex. `checkin-git-develop-<time>.vercel.app`).
-  Cadastre `https://<esse domínio>/auth/google/callback` no Google, ou defina
-  `ALLOW_NO_AUTH=true` só no ambiente Preview (ele já fica atrás da Deployment
-  Protection da Vercel).
+- **Sem login no preview**: o preview roda com `ALLOW_NO_AUTH=true` (usuário
+  local único), definida **só no ambiente Preview**. As variáveis do Google
+  (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`) e `ALLOWED_EMAILS` ficam **só em
+  Production**: se `GOOGLE_CLIENT_ID` chegar ao preview, o login com Google
+  liga e o callback não bate com o domínio. Quem barra o acesso ao preview é a
+  Deployment Protection da Vercel (Vercel Authentication), que precisa ficar
+  ligada; sem ela, qualquer um com o link usa o app.
 
 **Docker/VPS**: a imagem final é `distroless/static` (sem shell), roda como
 `nonroot`, escuta em `$PORT` (8080) e, sem `TURSO_DATABASE_URL`, guarda o banco
