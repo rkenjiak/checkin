@@ -1,0 +1,32 @@
+# Changelog
+
+Todas as mudanças relevantes deste projeto ficam registradas aqui.
+
+O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o
+projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a
+versão for `0.x.y`, qualquer versão menor pode quebrar compatibilidade.
+
+Cada PR para `develop` acrescenta uma linha em **[Não lançado]**, na seção certa
+(Adicionado, Modificado, Descontinuado, Removido, Corrigido, Segurança). Na
+release, `make release versao=x.y.z` transforma essa seção na versão nova.
+Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
+
+## [Não lançado]
+
+## [0.1.0] - 2026-12-16
+
+### Adicionado
+
+- Esqueleto do app: Go + `net/http`, Templ, htmx 2, Tailwind v4, SQLite (modernc) em modo WAL, sqlc e goose com migrações embutidas.
+- CRUD de atividades (nome, descrição, frequência diária/semanal e meta por período), com edição inline via htmx e funcionamento sem JavaScript.
+- Login com Google (OIDC + PKCE), sessão em cookie assinado (HMAC) e `ALLOWED_EMAILS`; modo sem login para desenvolvimento ou com `ALLOW_NO_AUTH=true`.
+- Proteção CSRF (`http.CrossOriginProtection`), CSP restrita e demais cabeçalhos de segurança.
+- Endpoint `/health` com versão e commit injetados no build.
+- Testes de domínio, sessão, configuração e handlers (`httptest` + SQLite em memória).
+- Makefile (`dev`, `build`, `test`, `lint`, `generate`), hot reload com air, Dockerfile distroless e CI no GitHub Actions.
+- Fluxo gitflow com changelog e releases SemVer automatizadas.
+- Banco Turso/libSQL remoto (`TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`); o SQLite em arquivo continua para dev e Docker/VPS. Como o Turso por HTTP não guarda sessão, não há transações interativas: as do goose vão num lote atômico e a criação de atividade com limite é um comando SQL só.
+- Deploy na Vercel como Container: só `main` (produção) e `develop` (preview) fazem deploy. Na produção o app recusa subir sem Turso; no preview sem Turso usa um SQLite descartável e roda sem login. A `BASE_URL` e o commit vêm do ambiente da Vercel.
+
+[Não lançado]: https://github.com/rkenjiak/checkin/compare/v0.1.0...develop
+[0.1.0]: https://github.com/rkenjiak/checkin/releases/tag/v0.1.0

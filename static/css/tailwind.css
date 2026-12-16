@@ -1,0 +1,48 @@
+/* Fonte do Tailwind. O CSS final (app.css) é gerado por `make generate`/`make dev`. */
+@import "tailwindcss" source(none);
+@source "../../internal/web/views/**/*.templ";
+@source "../js/app.js";
+
+@theme {
+  --color-marca-50: oklch(98.7% 0.022 95.277);
+  --color-marca-100: oklch(96.2% 0.059 95.617);
+  --color-marca-500: oklch(76.9% 0.188 70.08);
+  --color-marca-600: oklch(66.6% 0.179 58.318);
+  --color-marca-700: oklch(55.5% 0.163 48.998);
+}
+
+@layer base {
+  /* Esmaece o elemento que o htmx está removendo (hx-swap com swap:150ms). */
+  .htmx-swapping {
+    opacity: 0;
+    transition: opacity 150ms ease-out;
+  }
+}
+
+@layer components {
+  .campo {
+    @apply block w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-xs
+      focus:border-marca-500 focus:ring-2 focus:ring-marca-500/30 focus:outline-none
+      aria-invalid:border-red-500 aria-invalid:ring-red-500/20;
+  }
+  .rotulo {
+    @apply mb-1 block text-sm font-medium text-stone-700;
+  }
+  .erro-campo {
+    @apply mt-1 text-sm text-red-600;
+  }
+  .botao {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold
+      transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marca-600
+      disabled:opacity-50 cursor-pointer;
+  }
+  .botao-primario {
+    @apply bg-marca-600 text-white hover:bg-marca-700;
+  }
+  .botao-secundario {
+    @apply border border-stone-300 bg-white text-stone-700 hover:bg-stone-50;
+  }
+  .botao-perigo {
+    @apply text-red-700 hover:bg-red-50;
+  }
+}

@@ -1,0 +1,145 @@
+# CheckIn — tarefas de desenvolvimento.
+# Ferramentas externas ficam em ./bin com a versão no nome do arquivo;
+# mudar a versão aqui faz o `make` baixar/instalar a nova sozinho.
+
+SQLC_VERSAO          := v1.31.1
+AIR_VERSAO           := v1.67.6
+GOLANGCI_LINT_VERSAO := v2.16.0
+TAILWIND_VERSAO      := v4.3.5
+HTMX_VERSAO          := 2.0.11
+
+BIN      := $(CURDIR)/bin
+SQLC     := $(BIN)/sqlc-$(SQLC_VERSAO)
+AIR      := $(BIN)/air-$(AIR_VERSAO)
+LINT     := $(BIN)/golangci-lint-$(GOLANGCI_LINT_VERSAO)
+TAILWIND := $(BIN)/tailwindcss-$(TAILWIND_VERSAO)
+TEMPL    := go tool templ
+
+VERSAO  ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo desconhecido)
+LDFLAGS := -s -w -X main.versao=$(VERSAO) -X main.commit=$(COMMIT)
+
+CSS_ENTRADA := static/css/tailwind.css
+CSS_SAIDA   := static/css/app.css
+
+# Detecta SO/arquitetura para o binário standalone do Tailwind.
+SO   := $(shell uname -s | tr '[:upper:]' '[:lower:]' | sed 's/darwin/macos/')
+ARQ  := $(shell uname -m | sed -e 's/x86_64/x64/' -e 's/aarch64/arm64/')
+
+.DEFAULT_GOAL := help
+
+.PHONY: help
+help: ## Lista as tarefas
+	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
+
+## ---------- desenvolvimento ----------
+
+.PHONY: dev
+dev: $(AIR) $(TAILWIND) ## Roda com hot reload (templ + tailwind + air)
+	@$(MAKE) -j3 --no-print-directory dev-templ dev-css dev-air
+
+.PHONY: dev-templ dev-css dev-air
+dev-templ:
+	$(TEMPL) generate --watch
+dev-css:
+	$(TAILWIND) -i $(CSS_ENTRADA) -o $(CSS_SAIDA) --minify --watch=always
+dev-air:
+	$(AIR)
+
+.PHONY: run
+run: generate ## Gera código e roda uma vez (sem hot reload)
+	go run ./cmd/app
+
+## ---------- geração de código ----------
+
+.PHONY: generate
+generate: $(SQLC) $(TAILWIND) ## Gera templ, sqlc e CSS
+	$(TEMPL) generate
+	$(SQLC) generate
+	$(TAILWIND) -i $(CSS_ENTRADA) -o $(CSS_SAIDA) --minify
+
+.PHONY: migracao
+migracao: ## Cria nova migração: make migracao nome=adiciona_checkins
+	@test -n "$(nome)" || (echo "uso: make migracao nome=descricao_curta" && exit 1)
+	@arq=internal/store/migrations/$$(date -u +%Y%m%d%H%M%S)_$(nome).sql; \
+	printf -- '-- +goose Up\n\n-- +goose Down\n' > $$arq; echo "criado $$arq"
+
+## ---------- qualidade ----------
+
+.PHONY: test
+test: ## Roda os testes (com race detector)
+	go test -race -count=1 ./...
+
+LIBSQL_IMAGEM := ghcr.io/tursodatabase/libsql-server:latest
+
+.PHONY: test-turso
+test-turso: ## Roda o teste do store contra um servidor libSQL (Docker), como o Turso
+	@docker rm -f checkin-libsql-teste >/dev/null 2>&1 || true
+	docker run -d --rm --name checkin-libsql-teste -p 18081:8080 $(LIBSQL_IMAGEM) >/dev/null
+	@until curl -sf http://127.0.0.1:18081/health >/dev/null; do sleep 0.5; done
+	CHECKIN_TESTE_LIBSQL_URL=http://127.0.0.1:18081 go test -count=1 -run TestBancoRemoto -v ./internal/store/; \
+		status=$$?; docker rm -f checkin-libsql-teste >/dev/null; exit $$status
+
+.PHONY: lint
+lint: $(LINT) ## gofmt + go vet + golangci-lint
+	@test -z "$$(gofmt -l cmd internal static tools)" || (gofmt -l cmd internal static tools && echo "arquivos acima não estão formatados (rode: gofmt -w cmd internal static tools)" && exit 1)
+	go vet ./...
+	$(LINT) run
+
+.PHONY: verificar-gerado
+verificar-gerado: generate ## Falha se o código gerado commitado estiver desatualizado
+	@git diff --exit-code -- '*_templ.go' internal/store/db $(CSS_SAIDA) \
+		|| (echo "código gerado desatualizado: rode 'make generate' e commite" && exit 1)
+
+## ---------- build ----------
+
+.PHONY: build
+build: generate ## Gera código e compila o binário em ./bin/checkin
+	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN)/checkin ./cmd/app
+
+.PHONY: docker
+docker: ## Constrói a imagem Docker
+	docker build --build-arg VERSAO=$(VERSAO) --build-arg COMMIT=$(COMMIT) -t checkin:$(VERSAO) .
+
+## ---------- gitflow / releases (ver docs/FLUXO_GIT.md) ----------
+
+.PHONY: release hotfix hotfix-finalizar
+release: ## Abre release/x.y.z a partir da develop: make release versao=0.2.0
+	@./scripts/release.sh release $(versao)
+hotfix: ## Abre hotfix/x.y.z a partir da main: make hotfix versao=0.1.1
+	@./scripts/release.sh hotfix $(versao)
+hotfix-finalizar: ## Carimba o CHANGELOG do hotfix atual e abre PR para a main
+	@./scripts/release.sh hotfix-finalizar
+
+## ---------- ferramentas ----------
+
+.PHONY: tools
+tools: $(SQLC) $(AIR) $(LINT) $(TAILWIND) ## Instala as ferramentas em ./bin
+
+$(SQLC):
+	@mkdir -p $(BIN)
+	GOBIN=$(BIN) go install github.com/sqlc-dev/sqlc/cmd/sqlc@$(SQLC_VERSAO)
+	@mv $(BIN)/sqlc $@
+
+$(AIR):
+	@mkdir -p $(BIN)
+	GOBIN=$(BIN) go install github.com/air-verse/air@$(AIR_VERSAO)
+	@mv $(BIN)/air $@
+
+$(LINT):
+	@mkdir -p $(BIN)
+	GOBIN=$(BIN) go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSAO)
+	@mv $(BIN)/golangci-lint $@
+
+$(TAILWIND):
+	@mkdir -p $(BIN)
+	curl -sSfL -o $@ https://github.com/tailwindlabs/tailwindcss/releases/download/$(TAILWIND_VERSAO)/tailwindcss-$(SO)-$(ARQ)
+	@chmod +x $@
+
+.PHONY: atualizar-htmx
+atualizar-htmx: ## Baixa o htmx (versão em HTMX_VERSAO) para static/js
+	curl -sSfL -o static/js/htmx.min.js https://cdn.jsdelivr.net/npm/htmx.org@$(HTMX_VERSAO)/dist/htmx.min.js
+
+.PHONY: limpar
+limpar: ## Remove binários e arquivos temporários
+	rm -rf $(BIN) tmp
