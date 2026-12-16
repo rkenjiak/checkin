@@ -31,6 +31,7 @@ make release versao=0.2.0   # gitflow: abre release/0.2.0 e o PR para main
 
 ## Documentação
 
+- [docs/REQUISITOS.md](docs/REQUISITOS.md): o que o app precisa fazer (e o que está em aberto).
 - [docs/ARQUITETURA.md](docs/ARQUITETURA.md): decisões técnicas, convenções, segurança e deploy.
 - [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md): gitflow, Conventional Commits, changelog e releases.
 - [CHANGELOG.md](CHANGELOG.md): o que mudou em cada versão.
