@@ -237,7 +237,7 @@ constrói o `Dockerfile` e roda a imagem como Vercel Function. Na Vercel:
    (`VERCEL_PROJECT_PRODUCTION_URL`). Defina-a ao usar domínio próprio. O
    callback do Google é `$BASE_URL/auth/google/callback`.
 
-O commit do `/health` vem de `VERCEL_GIT_COMMIT_SHA`.
+O commit do `/health` vem de `VERCEL_GIT_COMMIT_SHA`; a versão, da última release do `CHANGELOG.md` (o build da Vercel não passa `VERSAO`), com `-preview` nos previews.
 
 **Ambientes e branches**:
 

@@ -9,12 +9,16 @@ COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 
 COPY . .
-ARG VERSAO=dev
+# Sem VERSAO (caso da Vercel, que não passa build args), vale a última versão
+# lançada no CHANGELOG; sem nenhuma, "dev". O commit, a Vercel dá em tempo de
+# execução (VERCEL_GIT_COMMIT_SHA).
+ARG VERSAO=
 ARG COMMIT=desconhecido
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 go build -trimpath \
-      -ldflags "-s -w -X main.versao=${VERSAO} -X main.commit=${COMMIT}" \
+    versao="${VERSAO:-$(sed -n 's/^## \[\([0-9][^]]*\)\].*/\1/p' CHANGELOG.md | head -n 1)}" \
+ && CGO_ENABLED=0 go build -trimpath \
+      -ldflags "-s -w -X main.versao=${versao:-dev} -X main.commit=${COMMIT}" \
       -o /out/checkin ./cmd/app \
  && mkdir -p /out/data
 
