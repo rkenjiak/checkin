@@ -13,6 +13,8 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ## [Não lançado]
 
+## [0.1.0] - 2026-12-16
+
 ### Adicionado
 
 - Esqueleto do app: Go + `net/http`, Templ, htmx 2, Tailwind v4, SQLite (modernc) em modo WAL, sqlc e goose com migrações embutidas.
@@ -23,6 +25,8 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 - Testes de domínio, sessão, configuração e handlers (`httptest` + SQLite em memória).
 - Makefile (`dev`, `build`, `test`, `lint`, `generate`), hot reload com air, Dockerfile distroless e CI no GitHub Actions.
 - Fluxo gitflow com changelog e releases SemVer automatizadas.
-- Banco Turso/libSQL remoto (`TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`), sem transações interativas (o Turso por HTTP não guarda sessão): transações do goose vão em lote atômico e a criação de atividade com limite é um comando SQL só e deploy na Vercel como Container; o SQLite em arquivo continua para dev e Docker/VPS. Deploy só de `main` (produção) e `develop` (preview); na produção da Vercel o app recusa subir sem Turso, e no preview sem Turso usa um SQLite descartável. A `BASE_URL` e o commit vêm do ambiente da Vercel.
+- Banco Turso/libSQL remoto (`TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`); o SQLite em arquivo continua para dev e Docker/VPS. Como o Turso por HTTP não guarda sessão, não há transações interativas: as do goose vão num lote atômico e a criação de atividade com limite é um comando SQL só.
+- Deploy na Vercel como Container: só `main` (produção) e `develop` (preview) fazem deploy. Na produção o app recusa subir sem Turso; no preview sem Turso usa um SQLite descartável e roda sem login. A `BASE_URL` e o commit vêm do ambiente da Vercel.
 
-[Não lançado]: https://github.com/rkenjiak/checkin/compare/main...develop
+[Não lançado]: https://github.com/rkenjiak/checkin/compare/v0.1.0...develop
+[0.1.0]: https://github.com/rkenjiak/checkin/releases/tag/v0.1.0
