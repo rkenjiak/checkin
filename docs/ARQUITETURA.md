@@ -424,8 +424,15 @@ sempre a mesma versão.
 | `make generate` | templ + sqlc + CSS minificado |
 | `make test` | testes com race detector |
 | `make lint` | gofmt + go vet + golangci-lint |
+| `make vuln` | govulncheck: vulnerabilidades conhecidas que o código realmente chama (também no CI e toda segunda) |
 | `make build` | gera e compila `./bin/checkin` com versão/commit via `-ldflags` |
 | `make docker` | imagem Docker |
+
+**Dependências**: o Dependabot (`.github/dependabot.yml`) abre PRs semanais
+para a `develop` com as libs Go (`go.mod`, inclusive o `templ`), as GitHub
+Actions e as imagens do `Dockerfile`; as atualizações menores de Go vêm num
+PR só. As ferramentas fixadas no `Makefile` e o htmx são atualizados à mão,
+trocando a versão no topo do `Makefile`.
 
 ## Deploy
 
