@@ -17,6 +17,10 @@ const SegredoDev = "segredo-de-desenvolvimento-nao-use-em-producao"
 
 const tamanhoMinSegredo = 32
 
+// BancoEfemeroVercel é o arquivo do banco descartável dos previews da Vercel
+// sem Turso; /tmp é o único lugar gravável garantido numa função.
+const BancoEfemeroVercel = "/tmp/checkin.db"
+
 // Config é a configuração do processo.
 type Config struct {
 	Producao bool   // APP_ENV=production
@@ -24,9 +28,12 @@ type Config struct {
 	BaseURL  string // BASE_URL, ex. https://checkin.exemplo.com (sem barra final; na Vercel, deduzida se vazia)
 	// Banco é a URL do Turso/libSQL (TURSO_DATABASE_URL) ou, sem ela, o caminho de
 	// um arquivo SQLite local (DATABASE_PATH).
-	Banco         string
-	TokenBanco    string // TURSO_AUTH_TOKEN
-	Vercel        bool   // VERCEL=1, definida pela própria Vercel
+	Banco      string
+	TokenBanco string // TURSO_AUTH_TOKEN
+	Vercel     bool   // VERCEL=1, definida pela própria Vercel
+	// BancoEfemero indica o SQLite descartável dos previews da Vercel sem Turso:
+	// some a cada partida a frio e cada instância tem o seu.
+	BancoEfemero  bool
 	SegredoAuth   string // AUTH_SECRET (HMAC dos cookies)
 	GoogleID      string // GOOGLE_CLIENT_ID
 	GoogleSegredo string // GOOGLE_CLIENT_SECRET
@@ -80,6 +87,11 @@ func Carregar(getenv func(string) string) (Config, error) {
 		GoogleSegredo: env("GOOGLE_CLIENT_SECRET", ""),
 	}
 
+	if c.Vercel && !c.BancoRemoto() && env("VERCEL_ENV", "") == "preview" {
+		c.Banco = BancoEfemeroVercel
+		c.BancoEfemero = true
+	}
+
 	if c.Addr == "" {
 		c.Addr = ":" + env("PORT", "8080")
 	}
@@ -120,9 +132,10 @@ func Carregar(getenv func(string) string) (Config, error) {
 }
 
 // urlVercel deduz a URL pública a partir das variáveis de sistema da Vercel:
-// o domínio de produção em produção, o domínio da implantação nos previews.
+// o domínio de produção em produção; nos previews, o domínio fixo da branch
+// (ex. checkin-git-develop-<time>.vercel.app), que dá para cadastrar no Google.
 func urlVercel(env func(chave, padrao string) string) string {
-	host := env("VERCEL_URL", "")
+	host := env("VERCEL_BRANCH_URL", env("VERCEL_URL", ""))
 	if env("VERCEL_ENV", "") == "production" {
 		host = env("VERCEL_PROJECT_PRODUCTION_URL", host)
 	}
@@ -135,8 +148,8 @@ func urlVercel(env func(chave, padrao string) string) string {
 func (c Config) validar() []error {
 	var errs []error
 
-	if c.Vercel && !c.BancoRemoto() {
-		errs = append(errs, errors.New("na Vercel o disco é efêmero e os dados se perderiam: configure TURSO_DATABASE_URL e TURSO_AUTH_TOKEN"))
+	if c.Vercel && !c.BancoRemoto() && !c.BancoEfemero {
+		errs = append(errs, errors.New("na produção da Vercel o disco é efêmero e os dados se perderiam: configure TURSO_DATABASE_URL e TURSO_AUTH_TOKEN"))
 	}
 	if c.BancoRemoto() && c.TokenBanco == "" && !strings.HasPrefix(c.Banco, "http://") && !strings.HasPrefix(c.Banco, "ws://") {
 		errs = append(errs, errors.New("TURSO_AUTH_TOKEN é obrigatório para um banco Turso remoto"))

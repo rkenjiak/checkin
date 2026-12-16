@@ -223,11 +223,32 @@ constrói o `Dockerfile` e roda a imagem como Vercel Function. Na Vercel:
    (`VERCEL_PROJECT_PRODUCTION_URL`). Defina-a ao usar domínio próprio. O
    callback do Google é `$BASE_URL/auth/google/callback`.
 
-O commit do `/health` vem de `VERCEL_GIT_COMMIT_SHA`. Na Vercel o app **recusa
-subir sem Turso** (o disco é efêmero e os dados sumiriam). Por isso, deploys
-de Preview falham até receberem um banco próprio: conecte outro banco Turso ao
-ambiente Preview se quiser previews funcionando. Nunca o de produção: os
-previews rodam as migrações da branch.
+O commit do `/health` vem de `VERCEL_GIT_COMMIT_SHA`.
+
+**Ambientes e branches**:
+
+| Branch | Ambiente Vercel | Banco |
+|---|---|---|
+| `main` | Production | Turso de produção (obrigatório: sem ele o app recusa subir) |
+| `develop` | Preview | Turso de preview, se conectado; senão SQLite descartável em `/tmp` |
+| demais | nenhum deploy | — |
+
+- O `vercel.json` (`git.deploymentEnabled`) desliga o deploy de toda branch
+  exceto `main` e `develop`.
+- A branch de produção é configuração do projeto, não do `vercel.json`: em
+  *Settings → Environments → Production*, troque para `main`. A Vercel começa
+  com a branch padrão do repositório, que aqui é a `develop`.
+- **Banco descartável do preview**: sem `TURSO_DATABASE_URL` no ambiente
+  Preview, o app usa `/tmp/checkin.db` e avisa no log. Ele começa vazio a cada
+  partida a frio e cada instância tem o seu, então serve para ver a tela, não
+  para testar dados. Para um preview com dados que persistem, conecte um
+  **segundo** banco Turso (ex. `checkin-preview`) ao ambiente Preview. Nunca o
+  de produção, porque o preview roda as migrações da `develop`.
+- **Login no preview**: a `BASE_URL` do preview é o domínio fixo da branch
+  (`VERCEL_BRANCH_URL`, ex. `checkin-git-develop-<time>.vercel.app`).
+  Cadastre `https://<esse domínio>/auth/google/callback` no Google, ou defina
+  `ALLOW_NO_AUTH=true` só no ambiente Preview (ele já fica atrás da Deployment
+  Protection da Vercel).
 
 **Docker/VPS**: a imagem final é `distroless/static` (sem shell), roda como
 `nonroot`, escuta em `$PORT` (8080) e, sem `TURSO_DATABASE_URL`, guarda o banco

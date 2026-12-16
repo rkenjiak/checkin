@@ -54,6 +54,10 @@ func executar() error {
 	ctx, parar := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer parar()
 
+	if cfg.BancoEfemero {
+		log.Warn("preview sem Turso: usando SQLite descartável, os dados somem a cada partida a frio", "arquivo", cfg.Banco)
+	}
+
 	sqlDB, err := store.Abrir(ctx, cfg.Banco, cfg.TokenBanco)
 	if err != nil {
 		return err

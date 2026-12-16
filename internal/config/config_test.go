@@ -112,10 +112,28 @@ func TestTursoExigeToken(t *testing.T) {
 	}
 }
 
-func TestVercelRecusaBancoEmArquivo(t *testing.T) {
-	_, err := carregar(t, map[string]string{"VERCEL": "1"})
+func TestVercelProducaoRecusaBancoEmArquivo(t *testing.T) {
+	_, err := carregar(t, map[string]string{"VERCEL": "1", "VERCEL_ENV": "production", "DATABASE_PATH": "/data/checkin.db"})
 	if err == nil || !strings.Contains(err.Error(), "TURSO_DATABASE_URL") {
-		t.Fatalf("esperava recusa do SQLite em arquivo na Vercel, veio %v", err)
+		t.Fatalf("esperava recusa do SQLite em arquivo na produção da Vercel, veio %v", err)
+	}
+}
+
+func TestVercelPreviewSemTursoUsaBancoEfemero(t *testing.T) {
+	base := map[string]string{"VERCEL": "1", "VERCEL_ENV": "preview", "DATABASE_PATH": "/data/checkin.db"}
+	c, err := carregar(t, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.BancoEfemero || c.Banco != config.BancoEfemeroVercel {
+		t.Errorf("preview sem Turso: efêmero = %v, banco = %q", c.BancoEfemero, c.Banco)
+	}
+
+	// Com Turso configurado no preview, usa o Turso.
+	base["TURSO_DATABASE_URL"] = "libsql://checkin-preview.turso.io"
+	base["TURSO_AUTH_TOKEN"] = "token"
+	if c, err = carregar(t, base); err != nil || c.BancoEfemero || !c.BancoRemoto() {
+		t.Errorf("preview com Turso: %v, efêmero = %v, remoto = %v", err, c.BancoEfemero, c.BancoRemoto())
 	}
 }
 
@@ -134,6 +152,11 @@ func TestVercelDeduzBaseURL(t *testing.T) {
 	}
 	if c.BaseURL != "https://checkin-abc123.vercel.app" {
 		t.Errorf("preview: BaseURL = %q", c.BaseURL)
+	}
+
+	base["VERCEL_BRANCH_URL"] = "checkin-git-develop-eu.vercel.app"
+	if c, _ = carregar(t, base); c.BaseURL != "https://checkin-git-develop-eu.vercel.app" {
+		t.Errorf("preview: deveria preferir a URL da branch, veio %q", c.BaseURL)
 	}
 
 	base["VERCEL_ENV"] = "production"
