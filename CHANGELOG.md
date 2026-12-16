@@ -23,5 +23,6 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 - Testes de domínio, sessão, configuração e handlers (`httptest` + SQLite em memória).
 - Makefile (`dev`, `build`, `test`, `lint`, `generate`), hot reload com air, Dockerfile distroless e CI no GitHub Actions.
 - Fluxo gitflow com changelog e releases SemVer automatizadas.
+- Banco Turso/libSQL remoto (`TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`) e deploy na Vercel como Container; o SQLite em arquivo continua para dev e Docker/VPS. Deploy só de `main` (produção) e `develop` (preview); na produção da Vercel o app recusa subir sem Turso, e no preview sem Turso usa um SQLite descartável. A `BASE_URL` e o commit vêm do ambiente da Vercel.
 
 [Não lançado]: https://github.com/rkenjiak/checkin/compare/main...develop

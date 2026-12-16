@@ -19,16 +19,18 @@ RUN --mount=type=cache,target=/go/pkg/mod \
  && mkdir -p /out/data
 
 # ---- runtime ----
-# distroless/static: sem shell nem libc; só o binário (SQLite é Go puro, sem CGO).
+# distroless/static: sem shell nem libc; só o binário (os drivers são Go puro, sem CGO).
 FROM gcr.io/distroless/static-debian13:nonroot
 COPY --from=build /out/checkin /app/checkin
 COPY --from=build --chown=nonroot:nonroot /out/data /data
 
+# O app escuta em $PORT (a Vercel e o Fly.io a definem). Banco: com
+# TURSO_DATABASE_URL usa o Turso; sem ela, o arquivo em DATABASE_PATH, e aí
+# monte um volume em /data (docker run -v checkin-dados:/data ...).
 ENV APP_ENV=production \
-    ADDR=:8080 \
+    PORT=8080 \
     DATABASE_PATH=/data/checkin.db
 
-VOLUME ["/data"]
 EXPOSE 8080
 USER nonroot:nonroot
 ENTRYPOINT ["/app/checkin"]

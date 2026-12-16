@@ -1,4 +1,5 @@
-// Package store é a camada de dados: abre o SQLite, aplica migrações e expõe
+// Package store é a camada de dados: abre o banco (SQLite local ou Turso/libSQL
+// remoto, ambos com o dialeto do SQLite), aplica migrações e expõe
 // repositórios que convertem entre o código gerado pelo sqlc (pacote db) e os
 // tipos do domínio. Transações começam e terminam aqui.
 package store
@@ -10,12 +11,15 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/pressly/goose/v3"
+	"github.com/tursodatabase/libsql-client-go/libsql"
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 
+	"checkin/internal/config"
 	"checkin/internal/store/db"
 	"checkin/internal/store/migrations"
 )
@@ -23,9 +27,37 @@ import (
 // Memoria é o caminho especial para um banco em memória (usado nos testes).
 const Memoria = ":memory:"
 
-// Abrir abre o banco SQLite em modo WAL, com chaves estrangeiras ligadas e
-// transações IMMEDIATE (evita SQLITE_BUSY ao promover leitura para escrita).
-func Abrir(ctx context.Context, caminho string) (*sql.DB, error) {
+// Abrir abre o banco indicado por banco: uma URL libSQL (Turso, com token) ou
+// o caminho de um arquivo SQLite local (token ignorado).
+func Abrir(ctx context.Context, banco, token string) (*sql.DB, error) {
+	if config.EhURLRemota(banco) {
+		return abrirRemoto(ctx, banco, token)
+	}
+	return abrirArquivo(ctx, banco)
+}
+
+// abrirRemoto conecta a um servidor libSQL (Turso) por HTTP.
+func abrirRemoto(ctx context.Context, url, token string) (*sql.DB, error) {
+	var opts []libsql.Option
+	if token != "" {
+		opts = append(opts, libsql.WithAuthToken(token))
+	}
+	conector, err := libsql.NewConnector(url, opts...)
+	if err != nil {
+		return nil, fmt.Errorf("configurar banco remoto: %w", err)
+	}
+	sqlDB := sql.OpenDB(conector)
+	if err := sqlDB.PingContext(ctx); err != nil {
+		_ = sqlDB.Close()
+		// A URL não tem segredo (o token vai à parte), então pode ir para o log.
+		return nil, fmt.Errorf("conectar ao banco %s: %w", url, err)
+	}
+	return sqlDB, nil
+}
+
+// abrirArquivo abre o SQLite local em modo WAL, com chaves estrangeiras ligadas
+// e transações IMMEDIATE (evita SQLITE_BUSY ao promover leitura para escrita).
+func abrirArquivo(ctx context.Context, caminho string) (*sql.DB, error) {
 	pragmas := "_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_txlock=immediate"
 
 	if caminho == Memoria {
@@ -108,10 +140,14 @@ func (s *Store) agoraMs() int64 { return s.agora().UTC().UnixMilli() }
 
 func deMs(ms int64) time.Time { return time.UnixMilli(ms).UTC() }
 
-// violaUnicidade informa se err é uma violação de UNIQUE do SQLite.
+// violaUnicidade informa se err é uma violação de UNIQUE do SQLite. O driver
+// local devolve o código tipado; o remoto (libSQL) só a mensagem do servidor.
 func violaUnicidade(err error) bool {
+	if err == nil {
+		return false
+	}
 	if se, ok := errors.AsType[*sqlite.Error](err); ok {
 		return se.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE
 	}
-	return false
+	return strings.Contains(err.Error(), "UNIQUE constraint failed")
 }

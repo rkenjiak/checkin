@@ -29,6 +29,14 @@ jobs:
 
   test:
     runs-on: ubuntu-latest
+    services:
+      # Servidor libSQL (o mesmo do Turso) para o teste do banco remoto.
+      libsql:
+        image: ghcr.io/tursodatabase/libsql-server:latest
+        ports:
+          - 8080:8080
+    env:
+      CHECKIN_TESTE_LIBSQL_URL: http://localhost:8080
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7

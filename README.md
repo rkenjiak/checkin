@@ -3,7 +3,7 @@
 # CheckIn
 
 Check-ins nas suas atividades: academia, corrida, beber água, estudar para o
-concurso... Go + Templ + htmx + SQLite, num binário só.
+concurso... Go + Templ + htmx + SQLite (Turso em produção), num binário só.
 
 ## Rodar local
 

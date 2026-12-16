@@ -17,12 +17,23 @@ const SegredoDev = "segredo-de-desenvolvimento-nao-use-em-producao"
 
 const tamanhoMinSegredo = 32
 
+// BancoEfemeroVercel é o arquivo do banco descartável dos previews da Vercel
+// sem Turso; /tmp é o único lugar gravável garantido numa função.
+const BancoEfemeroVercel = "/tmp/checkin.db"
+
 // Config é a configuração do processo.
 type Config struct {
-	Producao      bool   // APP_ENV=production
-	Addr          string // ADDR (padrão :8080; PORT também é aceito, p/ Fly.io etc.)
-	BaseURL       string // BASE_URL, ex. https://checkin.exemplo.com (sem barra final)
-	CaminhoBanco  string // DATABASE_PATH
+	Producao bool   // APP_ENV=production
+	Addr     string // ADDR (padrão :8080; PORT também é aceito, p/ Vercel, Fly.io etc.)
+	BaseURL  string // BASE_URL, ex. https://checkin.exemplo.com (sem barra final; na Vercel, deduzida se vazia)
+	// Banco é a URL do Turso/libSQL (TURSO_DATABASE_URL) ou, sem ela, o caminho de
+	// um arquivo SQLite local (DATABASE_PATH).
+	Banco      string
+	TokenBanco string // TURSO_AUTH_TOKEN
+	Vercel     bool   // VERCEL=1, definida pela própria Vercel
+	// BancoEfemero indica o SQLite descartável dos previews da Vercel sem Turso:
+	// some a cada partida a frio e cada instância tem o seu.
+	BancoEfemero  bool
 	SegredoAuth   string // AUTH_SECRET (HMAC dos cookies)
 	GoogleID      string // GOOGLE_CLIENT_ID
 	GoogleSegredo string // GOOGLE_CLIENT_SECRET
@@ -37,6 +48,20 @@ func (c Config) GoogleAtivo() bool { return c.GoogleID != "" }
 
 // SemAuth informa se o app roda sem login (usuário local único).
 func (c Config) SemAuth() bool { return !c.GoogleAtivo() }
+
+// BancoRemoto informa se o banco é um servidor libSQL (Turso) em vez de um arquivo.
+func (c Config) BancoRemoto() bool { return EhURLRemota(c.Banco) }
+
+// EhURLRemota informa se banco é uma URL de servidor libSQL (libsql://, https://,
+// http://, wss:// ou ws://) e não um caminho de arquivo.
+func EhURLRemota(banco string) bool {
+	for _, esquema := range []string{"libsql://", "https://", "http://", "wss://", "ws://"} {
+		if strings.HasPrefix(banco, esquema) {
+			return true
+		}
+	}
+	return false
+}
 
 // CookiesSeguros informa se os cookies devem ter a flag Secure.
 func (c Config) CookiesSeguros() bool { return strings.HasPrefix(c.BaseURL, "https://") }
@@ -54,14 +79,24 @@ func Carregar(getenv func(string) string) (Config, error) {
 		Producao:      env("APP_ENV", "development") == "production",
 		Addr:          env("ADDR", ""),
 		BaseURL:       strings.TrimRight(env("BASE_URL", ""), "/"),
-		CaminhoBanco:  env("DATABASE_PATH", "data/checkin.db"),
+		Banco:         env("TURSO_DATABASE_URL", env("DATABASE_PATH", "data/checkin.db")),
+		TokenBanco:    env("TURSO_AUTH_TOKEN", ""),
+		Vercel:        env("VERCEL", "") == "1",
 		SegredoAuth:   env("AUTH_SECRET", ""),
 		GoogleID:      env("GOOGLE_CLIENT_ID", ""),
 		GoogleSegredo: env("GOOGLE_CLIENT_SECRET", ""),
 	}
 
+	if c.Vercel && !c.BancoRemoto() && env("VERCEL_ENV", "") == "preview" {
+		c.Banco = BancoEfemeroVercel
+		c.BancoEfemero = true
+	}
+
 	if c.Addr == "" {
 		c.Addr = ":" + env("PORT", "8080")
+	}
+	if c.BaseURL == "" && c.Vercel {
+		c.BaseURL = urlVercel(env)
 	}
 	if c.BaseURL == "" && !c.Producao {
 		c.BaseURL = "http://localhost" + c.Addr
@@ -96,8 +131,29 @@ func Carregar(getenv func(string) string) (Config, error) {
 	return c, errors.Join(errs...)
 }
 
+// urlVercel deduz a URL pública a partir das variáveis de sistema da Vercel:
+// o domínio de produção em produção; nos previews, o domínio fixo da branch
+// (ex. checkin-git-develop-<time>.vercel.app), que dá para cadastrar no Google.
+func urlVercel(env func(chave, padrao string) string) string {
+	host := env("VERCEL_BRANCH_URL", env("VERCEL_URL", ""))
+	if env("VERCEL_ENV", "") == "production" {
+		host = env("VERCEL_PROJECT_PRODUCTION_URL", host)
+	}
+	if host == "" {
+		return ""
+	}
+	return "https://" + host
+}
+
 func (c Config) validar() []error {
 	var errs []error
+
+	if c.Vercel && !c.BancoRemoto() && !c.BancoEfemero {
+		errs = append(errs, errors.New("na produção da Vercel o disco é efêmero e os dados se perderiam: configure TURSO_DATABASE_URL e TURSO_AUTH_TOKEN"))
+	}
+	if c.BancoRemoto() && c.TokenBanco == "" && !strings.HasPrefix(c.Banco, "http://") && !strings.HasPrefix(c.Banco, "ws://") {
+		errs = append(errs, errors.New("TURSO_AUTH_TOKEN é obrigatório para um banco Turso remoto"))
+	}
 
 	if c.GoogleAtivo() {
 		if c.GoogleSegredo == "" {
