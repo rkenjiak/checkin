@@ -326,6 +326,13 @@
       bg-aviso-suave py-1 pr-1 pl-4 text-sm font-medium text-aviso-texto;
   }
 
+  /* Hoje fora de hoje (RF-12): a faixa "Editando seg, 15 dez" fica presa no
+     topo ao rolar, abaixo da safe area. */
+  .faixa-fixa {
+    @apply sticky z-10;
+    top: calc(env(safe-area-inset-top) + 0.5rem);
+  }
+
   /* Zona de perigo da edição (UX §3.6): ações que tiram a atividade de uso. */
   .zona-perigo { @apply space-y-3 rounded-2xl border border-perigo-borda p-4 lg:p-5; }
   .zona-perigo-titulo { @apply text-base font-semibold text-perigo-texto; }

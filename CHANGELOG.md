@@ -13,6 +13,10 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ## [Não lançado]
 
+### Adicionado
+
+- **Últimos 7 dias na Hoje**: as setas ‹ › ao lado do título levam aos dias anteriores, até uma semana atrás, para corrigir o que ficou sem registro. Fora de hoje, o título vira a data, uma faixa fixa avisa "Editando seg, 15 dez · Voltar para hoje", e seções, progresso, resumo e check-ins são daquele dia, com a meta que valia nele (a sequência continua a de agora). Funciona sem JavaScript: o registro volta para o mesmo dia. Um endereço com data futura ou de mais de 7 dias atrás abre a Hoje de hoje, e o app aberto num dia passado volta para hoje quando o dia vira.
+
 ## [0.4.0] - 2026-12-17
 
 ### Adicionado
