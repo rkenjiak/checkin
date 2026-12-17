@@ -53,6 +53,7 @@ func novoApp(t *testing.T, semAuth bool) (*app, domain.Usuario) {
 		Sessoes: auth.NovasSessoes("segredo-de-teste", false),
 		Log:     slog.New(slog.DiscardHandler),
 		Versao:  "teste",
+		Commit:  "abc1234",
 		Agora:   agora,
 	}
 	if semAuth {

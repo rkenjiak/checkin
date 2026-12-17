@@ -3,7 +3,7 @@ package views
 // PaginaNovidades é /novidades: o CHANGELOG, link "Novidades" da Conta.
 templ PaginaNovidades(p Pagina, versoes []VersaoNovidades) {
 	@Base(p) {
-		<div class="space-y-6">
+		<div class="mx-auto max-w-xl space-y-6">
 			@Botao(OpBotao{Variante: BotaoFantasma, Href: URLConta, Classe: "-ml-2 px-2"}) {
 				@IconeChevronLeft("size-5")
 				Conta

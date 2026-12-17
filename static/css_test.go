@@ -131,7 +131,7 @@ func TestCSS_InstalarEscondidoNoModoStandalone(t *testing.T) {
 	if i < 0 {
 		t.Fatal("app.css sem @media (display-mode: standalone)")
 	}
-	if trecho := css[i:min(len(css), i+200)]; !strings.Contains(trecho, "display:none") {
+	if trecho := blocoBalanceado(css[i:]); !strings.Contains(trecho, "display:none") {
 		t.Errorf("regra standalone não esconde o bloco: %s", trecho)
 	}
 }

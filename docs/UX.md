@@ -34,6 +34,7 @@
   /{id}/registrar                folha [⋯] (valores rápidos + campo livre)
   /{id}/dias/{data}              editor do dia
 /conta                           Conta
+/novidades                       Novidades (CHANGELOG), a partir da Conta
 /admin                           Administração: e-mails autorizados (só admin)
 /offline                         página do service worker
 ```

@@ -55,7 +55,7 @@ func TestConta(t *testing.T) {
 	a, u := novoApp(t, false)
 	corpo := esperarStatus(t, a.req("GET", "/conta", nil, opcoes{usuario: &u}), http.StatusOK)
 	contem(t, corpo, "Ana Souza", "ana@exemplo.com", `action="/sair"`,
-		"Versão teste", `href="/novidades"`, "Novidades",
+		"Versão teste (abc1234)", `href="/novidades"`, "Novidades",
 		"Semana de segunda a domingo", "Horário de Brasília",
 		"Para apagar sua conta e seus dados, fale com o administrador.",
 		"Instale o CheckIn", "Android:", "iPhone:", "[@media(display-mode:standalone)]:hidden")
@@ -78,6 +78,14 @@ func TestNovidades(t *testing.T) {
 	corpo := esperarStatus(t, a.req("GET", "/novidades", nil, opcoes{}), http.StatusOK)
 	contem(t, corpo, "<h1", "Novidades", "0.2.0 · 16/12/2026", "Adicionado", `href="/conta"`)
 	naoContem(t, corpo, "Keep a Changelog")
+
+	// O changelog não é público: sem sessão, vai para o login.
+	comAuth, _ := novoApp(t, false)
+	res := comAuth.req("GET", "/novidades", nil, opcoes{})
+	ler(t, res)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Errorf("/novidades sem sessão = %d, quero 303 para o login", res.StatusCode)
+	}
 }
 
 // Página de erro não pertence a nenhuma aba, mesmo numa rota de aba.

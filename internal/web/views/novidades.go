@@ -51,7 +51,8 @@ func LerChangelog(md string) []VersaoNovidades {
 			fechar()
 			versao = &VersaoNovidades{Titulo: tituloVersao(strings.TrimPrefix(linha, "## "))}
 		case versao == nil:
-			// Introdução do arquivo ou links de referência no fim.
+			// Introdução do arquivo, antes da primeira versão. (Os links de
+			// referência do fim não casam com nenhum caso abaixo e são ignorados.)
 		case strings.HasPrefix(linha, "### "):
 			if secao != nil && len(secao.Itens) > 0 {
 				versao.Secoes = append(versao.Secoes, *secao)

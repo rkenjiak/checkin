@@ -59,7 +59,7 @@ func TestLerChangelog_ArquivoDoProjeto(t *testing.T) {
 	for _, v := range versoes {
 		for _, s := range v.Secoes {
 			for _, item := range s.Itens {
-				if strings.Contains(item, "**") || strings.Contains(item, "](") {
+				if strings.Contains(item, "**") || strings.Contains(item, "](") || strings.Contains(item, "`") {
 					t.Errorf("%s/%s: marcação sobrou em %q", v.Titulo, s.Titulo, item)
 				}
 			}

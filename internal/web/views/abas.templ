@@ -33,7 +33,7 @@ templ PaginaHoje(p Pagina, hoje domain.Data, atividades []domain.Atividade) {
 // §3.9). Informativa: fuso fixo e tema escuro automático, nada a configurar.
 templ PaginaConta(p Pagina, o OpConta) {
 	@Base(p) {
-		<div class="space-y-6">
+		<div class="mx-auto max-w-xl space-y-6">
 			<h1 class="text-2xl font-semibold">Conta</h1>
 			@Cartao("space-y-4") {
 				if p.Usuario != nil {
