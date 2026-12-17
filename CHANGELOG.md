@@ -13,6 +13,10 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ## [Não lançado]
 
+### Corrigido
+
+- Corrida de migrações no boot: quando duas instâncias iniciam juntas contra o mesmo banco (ex.: partidas a frio na Vercel contra o Turso), `goose_db_version` agora impõe unicidade em `version_id` para evitar aplicação duplicada e a instância que perde a corrida espera, confere se ainda há pendências e tenta de novo em vez de sair com erro.
+
 ## [0.2.0] - 2026-12-16
 
 ### Adicionado

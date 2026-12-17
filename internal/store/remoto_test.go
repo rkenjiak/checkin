@@ -3,6 +3,7 @@ package store_test
 import (
 	"context"
 	"os"
+	"sync"
 	"testing"
 
 	"checkin/internal/store"
@@ -32,17 +33,56 @@ func TestBancoRemoto(t *testing.T) {
 		t.Fatalf("foreign_keys = %d (%v); esperava 1", fk, err)
 	}
 
-	// Começa do zero e confere que as migrações são idempotentes.
+	// Começa do zero e confere que duas instâncias migrando juntas sobem sem erro
+	// e que as migrações são idempotentes.
 	for _, ddl := range []string{"DROP TABLE IF EXISTS metas_anteriores", "DROP TABLE IF EXISTS atividades", "DROP TABLE IF EXISTS usuarios", "DROP TABLE IF EXISTS goose_db_version"} {
 		if _, err := sqlDB.ExecContext(ctx, ddl); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if aplicadas, err := store.Migrar(ctx, sqlDB); err != nil || len(aplicadas) == 0 {
-		t.Fatalf("1ª migração: %v (aplicadas: %d)", err, len(aplicadas))
+	sqlDB2, err := store.Abrir(ctx, url, os.Getenv("CHECKIN_TESTE_LIBSQL_TOKEN"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB2.Close() })
+
+	largada := make(chan struct{})
+	var (
+		wg         sync.WaitGroup
+		err1, err2 error
+		qtd1, qtd2 int
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		<-largada
+		res, err := store.Migrar(ctx, sqlDB)
+		qtd1, err1 = len(res), err
+	}()
+	go func() {
+		defer wg.Done()
+		<-largada
+		res, err := store.Migrar(ctx, sqlDB2)
+		qtd2, err2 = len(res), err
+	}()
+	close(largada)
+	wg.Wait()
+	if err1 != nil || err2 != nil || qtd1+qtd2 == 0 {
+		t.Fatalf("migração concorrente: inst1=(%d, %v) inst2=(%d, %v)", qtd1, err1, qtd2, err2)
 	}
 	if aplicadas, err := store.Migrar(ctx, sqlDB); err != nil || len(aplicadas) != 0 {
 		t.Fatalf("2ª migração deveria ser vazia: %v (aplicadas: %d)", err, len(aplicadas))
+	}
+	var duplicadas int
+	if err := sqlDB.QueryRowContext(ctx, `
+		SELECT count(*) FROM (
+			SELECT version_id FROM goose_db_version
+			WHERE version_id > 0
+			GROUP BY version_id
+			HAVING count(*) > 1
+		)
+	`).Scan(&duplicadas); err != nil || duplicadas != 0 {
+		t.Fatalf("versões duplicadas em goose_db_version: %d (%v)", duplicadas, err)
 	}
 
 	st := store.Novo(sqlDB)
