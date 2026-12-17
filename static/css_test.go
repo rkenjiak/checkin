@@ -1,0 +1,72 @@
+package static
+
+import (
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// Os testes deste arquivo leem o app.css GERADO (o que o navegador recebe):
+// a minificação não pode juntar regras que precisam ficar separadas.
+
+func lerAppCSS(t *testing.T) string {
+	t.Helper()
+	b, err := os.ReadFile("css/app.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// reRegra pega "seletores{declarações}" sem blocos aninhados.
+var reRegra = regexp.MustCompile(`([^{}]+)\{([^{}]*)\}`)
+
+// Chrome/Safari usam ::-webkit-progress-*; Firefox, ::-moz-progress-bar. Um
+// pseudo-elemento desconhecido invalida a regra inteira, então -webkit- e
+// -moz- nunca podem dividir a mesma lista de seletores, e a barra "feita"
+// precisa de verde nas duas.
+func TestCSS_BarraProgressoFeitaNosDoisMotores(t *testing.T) {
+	css := lerAppCSS(t)
+	verdes := map[string]bool{}
+	for _, m := range reRegra.FindAllStringSubmatch(css, -1) {
+		sel, decl := m[1], m[2]
+		temWebkit := strings.Contains(sel, "::-webkit-progress")
+		temMoz := strings.Contains(sel, "::-moz-progress")
+		if temWebkit && temMoz {
+			t.Errorf("regra agrupa -webkit- e -moz- (o navegador descarta a regra toda): %s", sel)
+		}
+		if strings.Contains(sel, `.barra-progresso[data-estado=feito]`) && strings.Contains(decl, "--cor-sucesso") {
+			if strings.Contains(sel, "::-webkit-progress-value") {
+				verdes["webkit"] = true
+			}
+			if strings.Contains(sel, "::-moz-progress-bar") {
+				verdes["moz"] = true
+			}
+		}
+	}
+	for _, motor := range []string{"webkit", "moz"} {
+		if !verdes[motor] {
+			t.Errorf("barra de progresso feita sem verde (--cor-sucesso) no %s", motor)
+		}
+	}
+}
+
+func TestCSS_ReducedMotionAnulaAnimacoesEEscalas(t *testing.T) {
+	css := lerAppCSS(t)
+	i := strings.Index(css, "prefers-reduced-motion:reduce")
+	if i < 0 {
+		t.Fatal("sem @media (prefers-reduced-motion: reduce)")
+	}
+	bloco := css[i:]
+	for _, s := range []string{
+		"animation-duration:.01ms!important",
+		"animation-iteration-count:1!important",
+		"transition-duration:.01ms!important",
+		".botao:active", ".botao-checkin:active", ".chip-rapido:active", "scale:none",
+	} {
+		if !strings.Contains(bloco, s) {
+			t.Errorf("prefers-reduced-motion sem %q", s)
+		}
+	}
+}

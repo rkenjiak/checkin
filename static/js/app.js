@@ -9,24 +9,49 @@ document.addEventListener("htmx:responseError", (evento) => {
     status === 404
       ? "Não encontrado. Talvez já tenha sido excluído — recarregue a página."
       : "Algo deu errado. Tente de novo em instantes.";
-  mostrarAviso(mensagem);
+  mostrarAviso(mensagem, "erro");
 });
 
 document.addEventListener("htmx:sendError", () => {
-  mostrarAviso("Sem conexão com o servidor.");
+  mostrarAviso("Sem conexão com o servidor.", "erro");
 });
 
-function mostrarAviso(mensagem) {
-  const aviso = document.getElementById("aviso");
-  if (!aviso) return;
+// Avisos (docs/UX.md §5.2): região única #avisos (role="status"); erros no
+// filho #avisos-erro (role="alert"). Um aviso por vez; info/sucesso somem em
+// 5 s (pausa com o ponteiro ou o foco dentro); erro só some ao fechar.
+const DURACAO_AVISO = 5000;
+
+function mostrarAviso(mensagem, tipo = "info") {
+  const modelo = document.getElementById("modelo-aviso");
+  const regiao = document.getElementById(tipo === "erro" ? "avisos-erro" : "avisos");
+  if (!modelo || !regiao) return;
+
+  document.querySelectorAll("#avisos [data-aviso]").forEach(fecharAviso);
+
+  const aviso = modelo.content.firstElementChild.cloneNode(true);
+  aviso.dataset.tipo = tipo;
   aviso.querySelector("[data-mensagem]").textContent = mensagem;
-  aviso.hidden = false;
+  regiao.appendChild(aviso);
+  if (tipo !== "erro") agendarFechamento(aviso);
+}
+
+function agendarFechamento(aviso) {
   clearTimeout(aviso._timer);
-  aviso._timer = setTimeout(() => (aviso.hidden = true), 6000);
+  aviso._timer = setTimeout(() => {
+    if (aviso.matches(":hover, :focus-within")) {
+      agendarFechamento(aviso);
+      return;
+    }
+    fecharAviso(aviso);
+  }, DURACAO_AVISO);
+}
+
+function fecharAviso(aviso) {
+  clearTimeout(aviso._timer);
+  aviso.remove();
 }
 
 document.addEventListener("click", (evento) => {
-  if (evento.target.closest("[data-fechar-aviso]")) {
-    document.getElementById("aviso").hidden = true;
-  }
+  const botao = evento.target.closest("[data-fechar-aviso]");
+  if (botao) fecharAviso(botao.closest("[data-aviso]"));
 });

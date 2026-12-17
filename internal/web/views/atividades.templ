@@ -15,10 +15,12 @@ const (
 templ PaginaAtividades(p Pagina, form FormAtividade, atividades []domain.Atividade) {
 	@Base(p) {
 		<div class="space-y-8">
-			<section aria-labelledby="titulo-nova" class="cartao p-6">
-				<h1 id="titulo-nova" class="text-lg font-semibold">Nova atividade</h1>
-				<p class="mt-1 text-sm text-texto-secundario">O que você quer acompanhar? Academia, corrida, beber água, estudar…</p>
-				@FormNovaAtividade(form)
+			<section aria-labelledby="titulo-nova">
+				@Cartao("p-6") {
+					<h1 id="titulo-nova" class="text-lg font-semibold">Nova atividade</h1>
+					<p class="mt-1 text-sm text-texto-secundario">O que você quer acompanhar? Academia, corrida, beber água, estudar…</p>
+					@FormNovaAtividade(form)
+				}
 			</section>
 			<section aria-labelledby="titulo-lista">
 				<h2 id="titulo-lista" class="mb-3 text-lg font-semibold">Suas atividades</h2>
@@ -42,63 +44,47 @@ templ FormNovaAtividade(form FormAtividade) {
 	>
 		@camposAtividade(form)
 		<div class="mt-5 flex justify-end">
-			<button type="submit" class="botao botao-primario">Adicionar</button>
+			@Botao(OpBotao{Variante: BotaoPrimario}) {
+				Adicionar
+			}
 		</div>
 	</form>
 }
 
 templ camposAtividade(form FormAtividade) {
-	if msg := form.Erros[domain.CampoGeral]; msg != "" {
-		<p role="alert" class="mb-4 rounded-lg bg-perigo-suave px-3 py-2 text-sm text-perigo-texto">{ msg }</p>
-	}
+	@ErroFormulario(form.Erros[domain.CampoGeral])
 	<div class="grid gap-4 sm:grid-cols-6">
-		<div class="sm:col-span-6">
-			<label for={ form.idCampo("nome") } class="rotulo">Nome</label>
+		{{ nome := form.campo("nome", "Nome", "", "sm:col-span-6") }}
+		@Campo(nome) {
 			<input
-				id={ form.idCampo("nome") }
-				name="nome"
+				{ nome.Controle()... }
 				type="text"
 				value={ form.Nome }
 				maxlength={ fmt.Sprint(domain.TamanhoMaxNome) }
 				required
 				placeholder="Ex.: Academia"
-				class="campo"
-				if form.Erros["nome"] != "" {
-					aria-invalid="true"
-					aria-describedby={ form.idCampo("nome-erro") }
-				}
 			/>
-			@erroCampo(form, "nome")
-		</div>
-		<div class="sm:col-span-3">
-			<label for={ form.idCampo("tipo") } class="rotulo">Tipo</label>
-			<select id={ form.idCampo("tipo") } name="tipo" class="campo" { form.attrsErro("tipo")... }>
+		}
+		{{ tipo := form.campo("tipo", "Tipo", "", "sm:col-span-3") }}
+		@Campo(tipo) {
+			<select { tipo.Controle()... }>
 				for _, t := range domain.TiposRegistro {
 					<option value={ string(t) } selected?={ string(t) == form.Tipo }>{ t.Rotulo() }</option>
 				}
 			</select>
-			@erroCampo(form, "tipo")
-		</div>
-		<div class="sm:col-span-3">
-			<label for={ form.idCampo("unidade") } class="rotulo">
-				Unidade <span class="font-normal text-texto-suave">(Contagem e Quantidade)</span>
-			</label>
+		}
+		{{ unidade := form.campo("unidade", "Unidade", "Contagem e Quantidade", "sm:col-span-3") }}
+		@Campo(unidade) {
 			<input
-				id={ form.idCampo("unidade") }
-				name="unidade"
+				{ unidade.Controle()... }
 				type="text"
 				value={ form.Unidade }
 				maxlength={ fmt.Sprint(domain.TamanhoMaxUnidade) }
 				placeholder="Ex.: km, ml, páginas"
-				class="campo"
-				{ form.attrsErro("unidade")... }
 			/>
-			@erroCampo(form, "unidade")
-		</div>
-		<fieldset class="sm:col-span-6" { form.attrsErroGrupo("valores_rapidos")... }>
-			<legend class="rotulo">
-				Valores rápidos <span class="font-normal text-texto-suave">(opcional, até { fmt.Sprint(domain.MaxValoresRapidos) }; Contagem e Quantidade)</span>
-			</legend>
+		}
+		{{ valores := form.campo("valores_rapidos", "Valores rápidos", fmt.Sprintf("opcional, até %d; Contagem e Quantidade", domain.MaxValoresRapidos), "sm:col-span-6") }}
+		@Grupo(valores) {
 			<div class="grid grid-cols-3 gap-2">
 				for i, v := range form.ValoresRapidos {
 					<input
@@ -109,98 +95,63 @@ templ camposAtividade(form FormAtividade) {
 						value={ v }
 						aria-label={ fmt.Sprintf("Valor rápido %d", i+1) }
 						class="campo"
-						{ form.attrsErro("valores_rapidos")... }
+						{ valores.AtributosErro()... }
 					/>
 				}
 			</div>
-			@erroCampo(form, "valores_rapidos")
-		</fieldset>
-		<div class="sm:col-span-3">
-			<label for={ form.idCampo("modo_meta") } class="rotulo">Meta</label>
-			<select id={ form.idCampo("modo_meta") } name="modo_meta" class="campo" { form.attrsErro("modo_meta")... }>
+		}
+		{{ modo := form.campo("modo_meta", "Meta", "", "sm:col-span-3") }}
+		@Campo(modo) {
+			<select { modo.Controle()... }>
 				for _, m := range domain.ModosMeta {
 					<option value={ string(m) } selected?={ string(m) == form.ModoMeta }>{ m.Rotulo() }</option>
 				}
 			</select>
-			@erroCampo(form, "modo_meta")
-		</div>
-		<div class="sm:col-span-3">
-			<label for={ form.idCampo("alvo_dia") } class="rotulo">
-				Alvo do dia <span class="font-normal text-texto-suave">(Contagem e Quantidade)</span>
-			</label>
+		}
+		{{ alvo := form.campo("alvo_dia", "Alvo do dia", "Contagem e Quantidade", "sm:col-span-3") }}
+		@Campo(alvo) {
 			<input
-				id={ form.idCampo("alvo_dia") }
-				name="alvo_dia"
+				{ alvo.Controle()... }
 				type="text"
 				inputmode="decimal"
 				value={ form.AlvoDia }
-				class="campo"
-				{ form.attrsErro("alvo_dia")... }
 			/>
-			@erroCampo(form, "alvo_dia")
-		</div>
-		<div class="sm:col-span-2">
-			<label for={ form.idCampo("vezes_semana") } class="rotulo">
-				Vezes por semana <span class="font-normal text-texto-suave">(X por semana)</span>
-			</label>
+		}
+		{{ vezes := form.campo("vezes_semana", "Vezes por semana", "X por semana", "sm:col-span-2") }}
+		@Campo(vezes) {
 			<input
-				id={ form.idCampo("vezes_semana") }
-				name="vezes_semana"
+				{ vezes.Controle()... }
 				type="number"
 				inputmode="numeric"
 				min={ fmt.Sprint(domain.VezesSemanaMin) }
 				max={ fmt.Sprint(domain.VezesSemanaMax) }
 				value={ form.VezesSemana }
-				class="campo"
-				{ form.attrsErro("vezes_semana")... }
 			/>
-			@erroCampo(form, "vezes_semana")
-		</div>
-		<fieldset class="sm:col-span-4" { form.attrsErroGrupo("dias_semana")... }>
-			<legend class="rotulo">Dias <span class="font-normal text-texto-suave">(Dias fixos)</span></legend>
-			<div class="flex flex-wrap gap-3">
+		}
+		{{ dias := form.campo("dias_semana", "Dias", "Dias fixos", "sm:col-span-4") }}
+		@Grupo(dias) {
+			<div class="flex flex-wrap gap-1">
 				for i, d := range domain.DiasDaSemana {
-					<label class="flex items-center gap-1 text-sm">
-						<input
-							type="checkbox"
-							name="dias"
-							value={ fmt.Sprint(i) }
-							checked?={ form.diaMarcado(i) }
-							aria-label={ domain.NomeDia(d) }
-							if form.Erros["dias_semana"] != "" {
-								aria-invalid="true"
-							}
-						/>
-						{ domain.NomeCurtoDia(d) }
-					</label>
+					@Marcador(OpMarcador{
+						Nome:            "dias",
+						Valor:           fmt.Sprint(i),
+						Rotulo:          domain.NomeCurtoDia(d),
+						RotuloAcessivel: domain.NomeDia(d),
+						Marcado:         form.diaMarcado(i),
+						Invalido:        dias.Erro != "",
+					})
 				}
 			</div>
-			@erroCampo(form, "dias_semana")
-		</fieldset>
-		<div class="sm:col-span-6">
-			<label for={ form.idCampo("descricao") } class="rotulo">
-				Descrição <span class="font-normal text-texto-suave">(opcional)</span>
-			</label>
+		}
+		{{ descricao := form.campo("descricao", "Descrição", "opcional", "sm:col-span-6") }}
+		@Campo(descricao) {
 			<textarea
-				id={ form.idCampo("descricao") }
-				name="descricao"
+				{ descricao.Controle()... }
 				rows="2"
 				maxlength={ fmt.Sprint(domain.TamanhoMaxDescricao) }
-				class="campo"
-				if form.Erros["descricao"] != "" {
-					aria-invalid="true"
-					aria-describedby={ form.idCampo("descricao-erro") }
-				}
 			>{ form.Descricao }</textarea>
-			@erroCampo(form, "descricao")
-		</div>
+		}
 	</div>
-}
-
-templ erroCampo(form FormAtividade, campo string) {
-	if msg := form.Erros[campo]; msg != "" {
-		<p id={ form.idCampo(campo + "-erro") } class="erro-campo">{ msg }</p>
-	}
 }
 
 // ListaAtividades com oob=true é enviada junto de outra resposta e o htmx a
@@ -213,9 +164,11 @@ templ ListaAtividades(atividades []domain.Atividade, oob bool) {
 		}
 	>
 		if len(atividades) == 0 {
-			<p class="rounded-2xl border border-dashed border-borda-forte px-6 py-10 text-center text-sm text-texto-suave">
-				Nenhuma atividade ainda. Crie a primeira acima.
-			</p>
+			@EstadoVazio(OpEstadoVazio{
+				Icone:  IconeList("size-6"),
+				Titulo: "Nenhuma atividade ainda",
+				Texto:  "Crie a primeira no formulário acima.",
+			})
 		} else {
 			<ul class="divide-y divide-borda overflow-hidden rounded-2xl border border-borda bg-superficie shadow-cartao">
 				for _, a := range atividades {
@@ -231,9 +184,9 @@ templ LinhaAtividade(a domain.Atividade) {
 		<div class="min-w-0 flex-1">
 			<div class="flex flex-wrap items-center gap-2">
 				<h3 class="font-medium">{ a.Nome }</h3>
-				<span class="selo selo-marca">
+				@Selo(SeloMarca) {
 					{ a.ResumoMeta() }
-				</span>
+				}
 			</div>
 			if a.Descricao != "" {
 				<p class="mt-1 text-sm break-words text-texto-secundario">{ a.Descricao }</p>
@@ -241,13 +194,18 @@ templ LinhaAtividade(a domain.Atividade) {
 			<p class="mt-1 text-xs text-texto-suave">Criada em { domain.FormatarDataBR(a.CriadoEm) }</p>
 		</div>
 		<div class="flex items-center gap-1">
-			<a
-				href={ templ.SafeURL(urlAtividade(a.ID) + "/editar") }
-				hx-get={ urlAtividade(a.ID) + "/editar" }
-				hx-target="closest li"
-				hx-swap="outerHTML"
-				class="botao botao-secundario px-3 py-1.5"
-			>Editar</a>
+			@Botao(OpBotao{
+				Variante: BotaoSecundario,
+				Href:     templ.SafeURL(urlAtividade(a.ID) + "/editar"),
+				Classe:   "px-3",
+				Atributos: templ.Attributes{
+					"hx-get":    urlAtividade(a.ID) + "/editar",
+					"hx-target": "closest li",
+					"hx-swap":   "outerHTML",
+				},
+			}) {
+				Editar
+			}
 			<form
 				method="post"
 				action={ templ.SafeURL(urlAtividade(a.ID) + "/excluir") }
@@ -256,7 +214,9 @@ templ LinhaAtividade(a domain.Atividade) {
 				hx-swap="outerHTML swap:150ms"
 				hx-confirm={ fmt.Sprintf("Excluir a atividade “%s”?", a.Nome) }
 			>
-				<button type="submit" class="botao botao-secundario px-3 py-1.5 text-perigo-texto">Excluir</button>
+				@Botao(OpBotao{Variante: BotaoSecundario, Classe: "px-3 text-perigo-texto"}) {
+					Excluir
+				}
 			</form>
 		</div>
 	</li>
@@ -275,14 +235,20 @@ templ LinhaEdicao(form FormAtividade) {
 		>
 			@camposAtividade(form)
 			<div class="mt-4 flex justify-end gap-2">
-				<a
-					href="/atividades"
-					hx-get={ form.acao() }
-					hx-target="closest li"
-					hx-swap="outerHTML"
-					class="botao botao-secundario"
-				>Cancelar</a>
-				<button type="submit" class="botao botao-primario">Salvar</button>
+				@Botao(OpBotao{
+					Variante: BotaoSecundario,
+					Href:     "/atividades",
+					Atributos: templ.Attributes{
+						"hx-get":    form.acao(),
+						"hx-target": "closest li",
+						"hx-swap":   "outerHTML",
+					},
+				}) {
+					Cancelar
+				}
+				@Botao(OpBotao{Variante: BotaoPrimario}) {
+					Salvar
+				}
 			</div>
 		</form>
 	</li>
@@ -291,15 +257,21 @@ templ LinhaEdicao(form FormAtividade) {
 // PaginaEditarAtividade é usada quando o navegador está sem JavaScript.
 templ PaginaEditarAtividade(p Pagina, form FormAtividade) {
 	@Base(p) {
-		<section class="cartao p-6">
-			<h1 class="text-lg font-semibold">Editar atividade</h1>
-			<form method="post" action={ templ.SafeURL(form.acao()) } class="mt-5" novalidate>
-				@camposAtividade(form)
-				<div class="mt-5 flex justify-end gap-2">
-					<a href="/atividades" class="botao botao-secundario">Cancelar</a>
-					<button type="submit" class="botao botao-primario">Salvar</button>
-				</div>
-			</form>
+		<section aria-labelledby="titulo-editar">
+			@Cartao("p-6") {
+				<h1 id="titulo-editar" class="text-lg font-semibold">Editar atividade</h1>
+				<form method="post" action={ templ.SafeURL(form.acao()) } class="mt-5" novalidate>
+					@camposAtividade(form)
+					<div class="mt-5 flex justify-end gap-2">
+						@Botao(OpBotao{Variante: BotaoSecundario, Href: "/atividades"}) {
+							Cancelar
+						}
+						@Botao(OpBotao{Variante: BotaoPrimario}) {
+							Salvar
+						}
+					</div>
+				</form>
+			}
 		</section>
 	}
 }

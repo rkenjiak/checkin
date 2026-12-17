@@ -1,0 +1,176 @@
+package views
+
+// Componentes base da interface, sobre as classes de componente do
+// static/css/tailwind.css (docs/IDENTIDADE_VISUAL.md §11 e docs/UX.md §6).
+// São genéricos: nada aqui conhece atividades específicas. Estado visual vai
+// em atributos (aria-pressed, aria-invalid, data-estado), nunca em estilo
+// inline (CSP style-src 'self', IDENTIDADE_VISUAL §12).
+
+// Botao é um <button>, ou um <a> quando o.Href é informado (link com cara de
+// botão). Altura mínima de 44 px garantida pela classe .botao.
+templ Botao(o OpBotao) {
+	if o.Href != "" {
+		<a href={ o.Href } class={ o.classes() } { o.Atributos... }>
+			{ children... }
+		</a>
+	} else {
+		<button type={ o.tipo() } class={ o.classes() } { o.Atributos... }>
+			{ children... }
+		</button>
+	}
+}
+
+// Campo é rótulo + controle + mensagem de erro. O controle (input, select ou
+// textarea) vem como filho e recebe { o.Controle()... }, que liga id, name,
+// aria-invalid e aria-describedby à mensagem de erro e à dica.
+templ Campo(o OpCampo) {
+	<div class={ o.Classe }>
+		<label for={ o.ID } class="rotulo">
+			@rotuloCampo(o)
+		</label>
+		{ children... }
+		@mensagensCampo(o)
+	</div>
+}
+
+// Grupo é um <fieldset> com <legend>, para campos com vários controles
+// (valores rápidos, dias da semana). O fieldset liga dica e erro via
+// aria-describedby; aria-invalid vai nos controles de dentro.
+templ Grupo(o OpCampo) {
+	<fieldset class={ o.Classe } { o.atributosGrupo()... }>
+		<legend class="rotulo">
+			@rotuloCampo(o)
+		</legend>
+		{ children... }
+		@mensagensCampo(o)
+	</fieldset>
+}
+
+templ rotuloCampo(o OpCampo) {
+	{ o.Rotulo }
+	if o.Nota != "" {
+		<span class="font-normal text-texto-suave">({ o.Nota })</span>
+	}
+}
+
+templ mensagensCampo(o OpCampo) {
+	if o.Dica != "" {
+		<p id={ o.idDica() } class="dica-campo">{ o.Dica }</p>
+	}
+	if o.Erro != "" {
+		<p id={ o.idErro() } class="erro-campo">{ o.Erro }</p>
+	}
+}
+
+// Marcador é um checkbox (ou radio) dentro do próprio rótulo: o <label> todo
+// é o alvo de toque (≥ 44 × 44 px).
+templ Marcador(o OpMarcador) {
+	<label class="marcador">
+		<input
+			type={ o.tipo() }
+			name={ o.Nome }
+			value={ o.Valor }
+			checked?={ o.Marcado }
+			if o.RotuloAcessivel != "" {
+				aria-label={ o.RotuloAcessivel }
+			}
+			if o.Invalido {
+				aria-invalid="true"
+			}
+		/>
+		{ o.Rotulo }
+	</label>
+}
+
+// ErroFormulario é o erro geral de um formulário (não ligado a um campo).
+templ ErroFormulario(mensagem string) {
+	if mensagem != "" {
+		<p role="alert" class="erro-formulario">{ mensagem }</p>
+	}
+}
+
+// Cartao é a superfície padrão (borda, sombra e respiro).
+templ Cartao(classe string) {
+	<div class={ classeCom("cartao", classe) }>
+		{ children... }
+	</div>
+}
+
+// Selo é um rótulo curto de estado ("4 vezes por semana", "Extra", "13 dias").
+templ Selo(v VarianteSelo) {
+	<span class={ "selo selo-" + string(v) }>
+		{ children... }
+	</span>
+}
+
+// ChipRapido é um valor rápido com rótulo livre vindo dos dados ("+250 ml",
+// "+5", "+0,5 h"). Alvo ≥ 44 × 44 px; o.RotuloAcessivel dá o contexto que o
+// rótulo curto não tem ("Adicionar 250 ml a Beber água").
+templ ChipRapido(o OpChip) {
+	<button
+		type={ tipoOuSubmit(o.Tipo) }
+		class={ o.classes() }
+		if o.RotuloAcessivel != "" {
+			aria-label={ o.RotuloAcessivel }
+		}
+		{ o.Atributos... }
+	>{ o.Rotulo }</button>
+}
+
+// BotaoCheckin é o check sim/não: aria-pressed indica o estado e o rótulo é
+// ESTÁVEL ("Academia feita hoje"), não muda com o toque. 56 px no celular,
+// 48 px no PC.
+templ BotaoCheckin(o OpCheckin) {
+	<button
+		type={ tipoOuSubmit(o.Tipo) }
+		class="botao-checkin"
+		aria-pressed={ simNao(o.Feito) }
+		aria-label={ o.Rotulo }
+		{ o.Atributos... }
+	>
+		@IconeCheck("size-6")
+	</button>
+}
+
+// BarraProgresso é decorativa (aria-hidden): o texto de progresso ao lado é a
+// informação. Feita = verde, nas regras -webkit- e -moz- do tailwind.css.
+templ BarraProgresso(valor, maximo float64) {
+	{{ b := novaBarra(valor, maximo) }}
+	<progress
+		class="barra-progresso"
+		value={ numero(b.valor) }
+		max={ numero(b.maximo) }
+		aria-hidden="true"
+		if b.feito {
+			data-estado="feito"
+		}
+	></progress>
+}
+
+// Aviso é a caixa de um aviso (toast) dentro da região #avisos do layout.
+// Ações extras (ex.: Desfazer) vêm como filhos.
+templ Aviso(o OpAviso) {
+	<div class="aviso aviso-entrar" data-aviso data-tipo={ string(o.tipoOuInfo()) }>
+		<p data-mensagem class="flex-1 self-center">{ o.Mensagem }</p>
+		{ children... }
+		<button type="button" data-fechar-aviso class="aviso-fechar" aria-label="Fechar aviso">
+			@IconeX("size-5")
+		</button>
+	</div>
+}
+
+// EstadoVazio: ícone + título + texto + ação (filhos).
+templ EstadoVazio(o OpEstadoVazio) {
+	<div class="estado-vazio">
+		if o.Icone != nil {
+			<span class="estado-vazio-icone">
+				@o.Icone
+			</span>
+		}
+		<p class="font-semibold text-texto">{ o.Titulo }</p>
+		if o.Texto != "" {
+			<p class="mt-1 text-sm text-texto-secundario">{ o.Texto }</p>
+		}
+		{ children... }
+	</div>
+}
