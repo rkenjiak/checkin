@@ -556,7 +556,7 @@ func TestMigracaoAtividades_Down(t *testing.T) {
 	if c := colunas(); !slices.Contains(c, "valores_rapidos") || !slices.Contains(c, "nome_chave") {
 		t.Fatalf("colunas depois do up = %v", c)
 	}
-	// Desce até a migração inicial (desfaz as da 0.2.0, inclusive metas_anteriores).
+	// Desce até a migração inicial (desfaz as da 0.2.0 e 0.3.0, inclusive metas_anteriores e checkins_dia).
 	if _, err := provider.DownTo(ctx, 20261215120000); err != nil {
 		t.Fatal(err)
 	}
@@ -565,8 +565,8 @@ func TestMigracaoAtividades_Down(t *testing.T) {
 		t.Fatalf("colunas depois do down = %v, quero %v", c, want)
 	}
 	var sobras int
-	if err := sqlDB.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE name IN ('metas_anteriores', 'guarda_meta_anterior')").Scan(&sobras); err != nil || sobras != 0 {
-		t.Fatalf("metas_anteriores/trigger depois do down: %d (%v)", sobras, err)
+	if err := sqlDB.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE name IN ('metas_anteriores', 'guarda_meta_anterior', 'checkins_dia')").Scan(&sobras); err != nil || sobras != 0 {
+		t.Fatalf("metas_anteriores/trigger/checkins_dia depois do down: %d (%v)", sobras, err)
 	}
 	if _, err := provider.Up(ctx); err != nil {
 		t.Fatal(err)

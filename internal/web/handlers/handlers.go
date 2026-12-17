@@ -89,11 +89,14 @@ const avisoMetaNova = "meta-nova"
 
 // comAviso acrescenta aviso=<chave> à query do destino de um redirect.
 func comAviso(destino, chave string) string {
-	sep := "?"
-	if strings.Contains(destino, "?") {
-		sep = "&"
+	u, err := url.Parse(destino)
+	if err != nil {
+		return destino
 	}
-	return destino + sep + "aviso=" + url.QueryEscape(chave)
+	q := u.Query()
+	q.Set("aviso", chave) // substitui um aviso anterior em vez de duplicar
+	u.RawQuery = q.Encode()
+	return u.String()
 }
 
 // paginaComAviso é a pagina com o aviso pedido por ?aviso=. Só para as
@@ -184,17 +187,6 @@ func idDoCaminho(r *http.Request) (int64, bool) {
 // NaoEncontrado é o handler de fallback do roteador.
 func (h *Handlers) NaoEncontrado(w http.ResponseWriter, r *http.Request) {
 	h.naoEncontrado(w, r)
-}
-
-// Hoje: GET / — aba Hoje. Provisória até a CI-14: lista as atividades
-// ativas, sem check-in.
-func (h *Handlers) Hoje(w http.ResponseWriter, r *http.Request) {
-	atividades, err := h.store.ListarAtividades(r.Context(), usuario(r).ID)
-	if err != nil {
-		h.erroInterno(w, r, err)
-		return
-	}
-	h.render(w, r, http.StatusOK, views.PaginaHoje(h.paginaComAviso(r, "Hoje"), h.hoje(), atividades))
 }
 
 // Conta: GET /conta — aba Conta: quem está logado, versão (a mesma do

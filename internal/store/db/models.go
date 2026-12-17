@@ -28,6 +28,13 @@ type Atividade struct {
 	AtualizadoEm   int64
 }
 
+type CheckinsDium struct {
+	AtividadeID  int64
+	Data         string
+	Valor        int64
+	AtualizadoEm int64
+}
+
 type MetaAnterior struct {
 	ID          int64
 	AtividadeID int64

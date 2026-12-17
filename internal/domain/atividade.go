@@ -220,6 +220,9 @@ var ErrNomeArquivado = &ErroRegra{Campo: "nome", Mensagem: "Você já tem uma at
 // ErrAtividadeArquivada: arquivada é somente leitura; desarquive para editar.
 var ErrAtividadeArquivada = errors.New("atividade arquivada")
 
+// ErrTipoComRegistros: o tipo não muda se algum dia tem valor > 0 (RN-11, Q6).
+var ErrTipoComRegistros = &ErroRegra{Campo: "tipo", Mensagem: "Para mudar o tipo, crie outra atividade."}
+
 // ErrLimiteAtividades: proteção contra abuso, já que qualquer conta Google pode entrar
 // se ALLOWED_EMAILS não estiver definido. As arquivadas contam (RF-06).
 var ErrLimiteAtividades = &ErroRegra{
