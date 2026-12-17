@@ -24,6 +24,7 @@ func idCorpo(id int64) string     { return fmt.Sprintf("corpo-%d", id) }
 func idProgresso(id int64) string { return fmt.Sprintf("progresso-%d", id) }
 func idMenos(id int64) string     { return fmt.Sprintf("menos-%d", id) }
 func idBotaoMais(id int64) string { return fmt.Sprintf("mais-%d", id) }
+func idDetalhe(id int64) string   { return fmt.Sprintf("detalhe-%d", id) }
 func idFormValor(id int64) string { return fmt.Sprintf("valor-%d", id) }
 
 // IDFormValor é o id do formulário com campo livre no card (Quantidade sem
@@ -320,9 +321,15 @@ func (c cardHoje) atributosSubtrair() templ.Attributes {
 		"hx-swap":          "outerHTML",
 		"hx-sync":          "this:drop",
 		"hx-disabled-elt":  "this",
-		"aria-label":       c.rotuloRemover(c.Atividade.Passo()),
-		"aria-describedby": idProgresso(c.Atividade.ID),
+		"aria-label":       c.rotuloRemover(domain.PassoMenos),
+		"aria-describedby": c.descricaoAcoes(),
 	}
+}
+
+// descricaoAcoes é o aria-describedby dos botões do card: o progresso e a
+// linha de detalhe (ex.: "Hoje: 3 de 10 vezes" no X por semana).
+func (c cardHoje) descricaoAcoes() string {
+	return idProgresso(c.Atividade.ID) + " " + idDetalhe(c.Atividade.ID)
 }
 
 // atributosCampoCard: o campo livre do card (Quantidade sem valores
@@ -337,13 +344,15 @@ func (c cardHoje) atributosCampoCard() templ.Attributes {
 }
 
 // atributosFolha: os formulários da folha trocam o corpo do card na Hoje; o
-// app.js fecha a folha depois de um 2xx.
+// app.js fecha a folha depois de um 2xx. Chips e campo livre sincronizam na
+// folha inteira: um segundo envio em voo (de qualquer formulário) é
+// descartado, nunca somado em paralelo.
 func (c cardHoje) atributosFolha() templ.Attributes {
 	return templ.Attributes{
 		"hx-post":   URLCheckin(c.Atividade.ID),
 		"hx-target": "#" + idCorpo(c.Atividade.ID),
 		"hx-swap":   "outerHTML",
-		"hx-sync":   "this:drop",
+		"hx-sync":   "#" + IDFolhaConteudo + ":drop",
 	}
 }
 

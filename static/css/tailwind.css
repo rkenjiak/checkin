@@ -178,7 +178,7 @@
      desce para a linha de baixo inteira, sem cortar nem encolher os chips. */
   .card-hoje-valor { @apply flex-wrap; }
   .card-hoje-valor .card-hoje-corpo { @apply basis-40; }
-  .card-hoje-acoes { @apply ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2; }
+  .card-hoje-acoes { @apply ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2; }
   .campo-valor-card { @apply flex max-w-full flex-wrap items-center gap-x-2; }
 
   .titulo-secao { @apply text-xs font-semibold tracking-wide text-texto-secundario uppercase; }

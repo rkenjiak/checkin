@@ -78,7 +78,15 @@ func paginas() map[string]templ.Component {
 	hoje := domain.MontarHoje(append(atividades,
 		domain.Atividade{ID: 3, Nome: "Meditar", Tipo: domain.TipoSimNao, ModoMeta: domain.MetaDiaria, AlvoDia: 100},
 		domain.Atividade{ID: 4, Nome: "Yoga", Tipo: domain.TipoSimNao, ModoMeta: domain.MetaSemanal, AlvoDia: 100, VezesSemana: 3},
-	), map[int64]domain.Registros{3: {dia16: 100}}, dia16)
+		// Contagem com valor > 0 ([−] visível) e Quantidade sem valores rápidos
+		// (campo no card), com detalhe (X por semana e Sem meta).
+		domain.Atividade{ID: 5, Nome: "Questões", Tipo: domain.TipoContagem, Unidade: "questões", ModoMeta: domain.MetaSemanal,
+			AlvoDia: 1000, VezesSemana: 3, ValoresRapidos: domain.ValoresRapidos{500, 1000}},
+		domain.Atividade{ID: 6, Nome: "Corrida", Tipo: domain.TipoQuantidade, Unidade: "quilômetros percorridos", ModoMeta: domain.MetaSemMeta},
+		domain.Atividade{ID: 7, Nome: "Copos", Tipo: domain.TipoContagem, ModoMeta: domain.MetaDiaria, AlvoDia: 800},
+	), map[int64]domain.Registros{3: {dia16: 100}, 5: {dia16: 300}, 6: {dia16: 520}, 7: {dia16: 200}, 2: {dia16: 125000}}, dia16)
+	pr := Pagina{Titulo: "Registrar", Usuario: usuario}
+	erroValor := OpValor{Digitado: "5,255", Erro: "Use no máximo 2 casas decimais."}
 	comErros := FormVazio()
 	comErros.Erros = domain.ErrosValidacao{
 		"nome": "Informe o nome.", "alvo_dia": "Inválido.", "valores_rapidos": "Inválidos.",
@@ -115,6 +123,17 @@ func paginas() map[string]templ.Component {
 		"hoje vazia":           PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, domain.MontarHoje(nil, nil, dia16), dia16),
 		"hoje":                 PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, hoje, dia16),
 		"check-in (htmx)":      RespostaCheckin(hoje, dia16, 1, OpAviso{Tipo: AvisoSucesso, Mensagem: "Registrado em 15/12 (ontem)"}),
+		"check-in contagem":    RespostaCheckin(hoje, dia16, 5, OpAviso{}),
+		"check-in contagem 1":  RespostaCheckin(hoje, dia16, 7, OpAviso{}),
+		"check-in quantidade":  RespostaCheckin(hoje, dia16, 6, OpAviso{}),
+		"check-in com chip":    RespostaCheckin(hoje, dia16, 2, OpAviso{}),
+		"campo do card (422)":  RespostaCampoValor(hoje, dia16, 6, erroValor),
+		"folha registrar":      FolhaRegistrar(hoje, dia16, 2, OpValor{}),
+		"folha com erro":       FolhaRegistrar(hoje, dia16, 5, erroValor),
+		"folha sem chips":      FolhaRegistrar(hoje, dia16, 6, OpValor{}),
+		"registrar":            PaginaRegistrar(pr, hoje, dia16, 2, OpValor{}),
+		"registrar com erro":   PaginaRegistrar(pr, hoje, dia16, 6, erroValor),
+		"erro na folha (htmx)": ErroFolhaOOB("Desarquive a atividade para registrar."),
 		"conta":                PaginaConta(Pagina{Titulo: "Conta", Usuario: usuario, PodeSair: true, Aba: AbaConta}, OpConta{Versao: "0.3.0", Commit: "abc1234"}),
 		"novidades":            PaginaNovidades(Pagina{Titulo: "Novidades", Usuario: usuario, Aba: AbaConta}, LerChangelog(changelogTeste)),
 		"excluir":              PaginaExclusao(pf, ConfirmarExclusao{Atividade: atividades[1], Dias: 37}),

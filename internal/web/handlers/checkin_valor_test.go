@@ -40,7 +40,7 @@ func TestCheckin_ContagemSemValoresRapidos(t *testing.T) {
 	id := itoa(at.ID)
 
 	pagina := esperarStatus(t, a.req("GET", "/", nil, opcoes{}), http.StatusOK)
-	contem(t, pagina, "0 de 8 copos", `aria-label="Adicionar 1 a Copos"`, `aria-describedby="progresso-`+id+`"`,
+	contem(t, pagina, "0 de 8 copos", `aria-label="Adicionar 1 a Copos"`, `aria-describedby="progresso-`+id+` detalhe-`+id+`"`,
 		`>+1</button>`, `name="acao" value="somar"`, `name="valor" value="1"`,
 		`hx-target="#corpo-`+id+`"`, `hx-sync="closest article:queue all"`, `<span id="menos-`+id+`" class="contents"></span>`)
 	naoContem(t, pagina, `name="acao" value="subtrair"`, "/registrar") // sem [−] com 0; sem [⋯] sem valores rápidos
@@ -72,7 +72,7 @@ func TestCheckin_ContagemSemValoresRapidos(t *testing.T) {
 }
 
 // RF-03: Contagem "Questões" com valores rápidos 5 e 10 → [−] [+5] [⋯]; o
-// [−] tira o mesmo passo do botão principal.
+// [−] tira sempre 1 (RN-05), não o passo do botão principal.
 func TestCheckin_ContagemComValoresRapidos(t *testing.T) {
 	a, u := novoApp(t, true)
 	at := a.criarCom(u, domain.EntradaAtividade{
@@ -83,7 +83,7 @@ func TestCheckin_ContagemComValoresRapidos(t *testing.T) {
 
 	pagina := esperarStatus(t, a.req("GET", "/", nil, opcoes{}), http.StatusOK)
 	contem(t, pagina, "20 de 40 questões", `>+5</button>`, `aria-label="Adicionar 5 a Questões"`,
-		`aria-label="Remover 5 de Questões"`, `href="`+urlRegistrar(at, dia15)+`"`, `hx-get="`+urlRegistrar(at, dia15)+`"`,
+		`aria-label="Remover 1 de Questões"`, `href="`+urlRegistrar(at, dia15)+`"`, `hx-get="`+urlRegistrar(at, dia15)+`"`,
 		`hx-target="#folha-conteudo"`, `aria-label="Mais valores para Questões"`, `<dialog id="folha"`)
 	naoContem(t, pagina, `>+10</button>`) // o 2º valor rápido fica na folha
 	// Rótulo longo: a área de ação desce inteira (flex-wrap), sem cortar os chips.
@@ -99,9 +99,13 @@ func TestCheckin_ContagemComValoresRapidos(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	esperarRedirect(t, a.req("POST", urlCheckin(at), formValor("subtrair", "5", dia15), opcoes{}), false, "/")
-	if v := a.valorEm(u, at, dia15); v != 15_00 {
-		t.Errorf("valor = %d, quero 1500", v)
+	ini := strings.Index(pagina, `<span id="menos-`+itoa(at.ID)+`"`)
+	menos := pagina[ini : ini+strings.Index(pagina[ini:], "</span>")]
+	contem(t, menos, `name="acao" value="subtrair"`, `name="valor" value="1"`)
+	naoContem(t, menos, `name="valor" value="5"`)
+	esperarRedirect(t, a.req("POST", urlCheckin(at), formValor("subtrair", "1", dia15), opcoes{}), false, "/")
+	if v := a.valorEm(u, at, dia15); v != 19_00 {
+		t.Errorf("valor = %d, quero 1900", v)
 	}
 }
 
@@ -141,6 +145,40 @@ func TestCheckin_QuantidadeCard(t *testing.T) {
 	}
 	pagina = esperarStatus(t, a.req("GET", "/", nil, opcoes{}), http.StatusOK)
 	contem(t, pagina, "10,4 de 5 km ✓") // acima do alvo (RF-09)
+	naoContem(t, pagina, "data-limpar")
+}
+
+// Campo livre do card: 422 deixa o valor e o erro no formulário; o 200
+// seguinte devolve o formulário limpo por OOB (sem o valor inválido, o
+// aria-invalid e a mensagem), não só o corpo do card.
+func TestCheckin_CampoCardLimpaDepoisDoErro(t *testing.T) {
+	a, u := novoApp(t, true)
+	corrida := a.criarCom(u, domain.EntradaAtividade{Nome: "Corrida", Tipo: "QUANTIDADE", Unidade: "km", ModoMeta: "DIARIA", AlvoDia: "5"})
+	id := itoa(corrida.ID)
+
+	f := formValor("somar", "abc", dia15)
+	f.Set("origem", "card")
+	corpo := esperarStatus(t, a.req("POST", urlCheckin(corrida), f, opcoes{htmx: true}), http.StatusUnprocessableEntity)
+	contem(t, corpo, `value="abc"`, `aria-invalid="true"`, `id="valor-`+id+`-campo-erro"`)
+
+	f.Set("valor", "2")
+	corpo = esperarStatus(t, a.req("POST", urlCheckin(corrida), f, opcoes{htmx: true}), http.StatusOK)
+	if !strings.HasPrefix(strings.TrimSpace(corpo), `<a id="corpo-`+id+`"`) {
+		t.Errorf("a resposta deveria começar pelo corpo do card:\n%s", corpo)
+	}
+	ini := strings.Index(corpo, `<form id="valor-`+id+`"`)
+	if ini < 0 {
+		t.Fatalf("o campo do card deveria voltar por OOB:\n%s", corpo)
+	}
+	form := corpo[ini : ini+strings.Index(corpo[ini:], "</form>")]
+	contem(t, form, `hx-swap-oob="outerHTML"`, `value=""`, `name="origem" value="card"`)
+	naoContem(t, form, "abc", "aria-invalid", "erro-campo")
+	contem(t, corpo, "2 de 5 km")
+
+	// Com valores rápidos não há campo no card: nada de OOB dele.
+	agua := a.agua(u)
+	corpo = esperarStatus(t, a.req("POST", urlCheckin(agua), formValor("somar", "250", dia15), opcoes{htmx: true}), http.StatusOK)
+	naoContem(t, corpo, `<form id="valor-`)
 }
 
 // RF-09: progresso de Contagem/Quantidade nos modos de meta.
@@ -187,6 +225,21 @@ func TestHoje_ProgressoPorModo(t *testing.T) {
 	contem(t, card(semana), "1 de 3 nesta semana", "Hoje: 3 de 10 vezes")
 	contem(t, card(batida), "Meta da semana batida", "Hoje: 0 de 30 min")
 	contem(t, card(agua), "2.300 de 2.000 ml ✓")
+
+	// Sem meta: total do dia e os dias no mês, sem barra.
+	copos := a.criarCom(u, domain.EntradaAtividade{Nome: "Café", Tipo: "CONTAGEM", Unidade: "xícaras", ModoMeta: "SEM_META"})
+	km := a.criarCom(u, domain.EntradaAtividade{Nome: "Pedal", Tipo: "QUANTIDADE", Unidade: "km", ModoMeta: "SEM_META", ValoresRapidos: []string{"10"}})
+	nada := a.criarCom(u, domain.EntradaAtividade{Nome: "Remo", Tipo: "QUANTIDADE", Unidade: "km", ModoMeta: "SEM_META"})
+	a.somar(u, copos, dia15, 3_00)
+	a.somar(u, km, dia14, 5_00)
+	a.somar(u, km, dia15, 12_50)
+	pagina = esperarStatus(t, a.req("GET", "/", nil, opcoes{}), http.StatusOK)
+	contem(t, card(copos), "Hoje: 3 xícaras", "1 dia neste mês")
+	contem(t, card(km), "Hoje: 12,5 km", "2 dias neste mês")
+	contem(t, card(nada), "Nada hoje", "0 dias neste mês")
+	for _, at := range []domain.Atividade{copos, km, nada} {
+		naoContem(t, card(at), "<progress")
+	}
 }
 
 // UX §3.3: a folha [⋯] com htmx (só o conteúdo do <dialog>) e sem JS (página):
@@ -201,7 +254,8 @@ func TestRegistrar_Folha(t *testing.T) {
 		`name="valor" value="250"`, `name="valor" value="500"`, `name="valor" value="1000"`,
 		`>+250 ml</button>`, `>+1.000 ml</button>`, `aria-label="Adicionar 500 ml a Beber água"`,
 		`name="origem" value="folha"`, "ou outro valor", `inputmode="decimal"`, "Adicionar",
-		`hx-target="#corpo-`+itoa(agua.ID)+`"`, "data-fechar-folha")
+		`hx-target="#corpo-`+itoa(agua.ID)+`"`, "data-fechar-folha", `hx-sync="#folha-conteudo:drop"`)
+	naoContem(t, folha, `hx-sync="this:drop"`) // chips e campo livre nunca em paralelo
 	naoContem(t, folha, "<html", "faltam")
 
 	a.somar(u, agua, dia15, 1250_00)
@@ -219,13 +273,55 @@ func TestRegistrar_Folha(t *testing.T) {
 	contem(t, pagina, "<html", "Beber água · em 14/12", `name="data" value="2026-12-14"`, `>+250 ml</button>`)
 	esperarRedirect(t, a.req("POST", urlCheckin(agua), formValor("somar", "500", dia14), opcoes{}), false, "/?aviso=registrado-2026-12-14")
 
-	// Recusas.
+	// Recusas. Com htmx, a folha não abre (HX-Reswap: none) e o erro chega
+	// como aviso por OOB, nunca text/plain no conteúdo da folha; sem JS, a
+	// página de erro.
 	esperarStatus(t, a.req("GET", urlRegistrar(a.diaria(u, "Academia"), dia15), nil, opcoes{}), http.StatusNotFound)
-	contem(t, esperarStatus(t, a.req("GET", urlRegistrar(agua, dia15.SomarDias(1)), nil, opcoes{}), http.StatusUnprocessableEntity),
-		"Não dá para registrar no futuro.")
+	recusas := []struct {
+		url, msg string
+		antes    func()
+	}{
+		{urlRegistrar(agua, dia15.SomarDias(1)), "Não dá para registrar no futuro.", func() {}},
+		{"/atividades/" + itoa(agua.ID) + "/registrar?data=ontem", "", func() {}},
+		{urlRegistrar(agua, dia15), "Desarquive a atividade para registrar.", func() { a.arquivar(u, agua) }},
+	}
+	for _, c := range recusas {
+		c.antes()
+		res := a.req("GET", c.url, nil, opcoes{htmx: true})
+		corpo := esperarStatus(t, res, http.StatusUnprocessableEntity)
+		if res.Header.Get("HX-Reswap") != "none" || !strings.HasPrefix(res.Header.Get("Content-Type"), "text/html") {
+			t.Errorf("%s (htmx): HX-Reswap=%q Content-Type=%q", c.url, res.Header.Get("HX-Reswap"), res.Header.Get("Content-Type"))
+		}
+		contem(t, corpo, `hx-swap-oob="beforeend:#avisos-erro"`, c.msg)
+		naoContem(t, corpo, "<html", `id="folha-titulo"`)
+
+		corpo = esperarStatus(t, a.req("GET", c.url, nil, opcoes{}), http.StatusUnprocessableEntity)
+		contem(t, corpo, "<html", c.msg)
+	}
+}
+
+// 422 que não é do campo, num pedido feito de dentro da folha (ex.: a
+// atividade foi arquivada em outra aba): a mensagem vai para #folha-erro, que
+// fica no top layer com a folha aberta, e nada é trocado.
+func TestCheckin_ErroNaFolha(t *testing.T) {
+	a, u := novoApp(t, true)
+	agua := a.agua(u)
 	a.arquivar(u, agua)
-	contem(t, esperarStatus(t, a.req("GET", urlRegistrar(agua, dia15), nil, opcoes{}), http.StatusUnprocessableEntity),
-		"Desarquive a atividade para registrar.")
+
+	f := formValor("somar", "250", dia15)
+	f.Set("origem", "folha")
+	res := a.req("POST", urlCheckin(agua), f, opcoes{htmx: true})
+	corpo := esperarStatus(t, res, http.StatusUnprocessableEntity)
+	if res.Header.Get("HX-Reswap") != "none" || res.Header.Get("HX-Retarget") != "" {
+		t.Errorf("HX-Reswap=%q HX-Retarget=%q", res.Header.Get("HX-Reswap"), res.Header.Get("HX-Retarget"))
+	}
+	contem(t, corpo, `<div id="folha-erro" hx-swap-oob="innerHTML">Desarquive a atividade para registrar.</div>`)
+	naoContem(t, corpo, "#avisos-erro")
+
+	// Do card (sem origem=folha), continua no aviso de erro.
+	corpo = esperarStatus(t, a.req("POST", urlCheckin(agua), formValor("somar", "250", dia15), opcoes{htmx: true}), http.StatusUnprocessableEntity)
+	contem(t, corpo, `hx-swap-oob="beforeend:#avisos-erro"`)
+	naoContem(t, corpo, `id="folha-erro"`)
 }
 
 // Entrada inválida → 422 com a mensagem onde foi digitada (folha ou card) e

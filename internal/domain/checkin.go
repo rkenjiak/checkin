@@ -69,6 +69,9 @@ func LerValorCheckin(tipo TipoRegistro, s string) (Centesimos, error) {
 	return v, nil
 }
 
+// PassoMenos é o que o [−] da Contagem subtrai: sempre 1 (RN-05).
+const PassoMenos Centesimos = 1_00
+
 // Passo é o valor do botão principal do card (RF-03): o 1º valor rápido ou,
 // sem valores rápidos, 1 na Contagem. Quantidade sem valores rápidos não tem
 // passo (o card mostra o campo + Adicionar): 0.

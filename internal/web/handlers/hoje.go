@@ -192,7 +192,8 @@ func (h *Handlers) valorInvalido(w http.ResponseWriter, r *http.Request, id int6
 // Registrar: GET /atividades/{id}/registrar?data=AAAA-MM-DD — a folha [⋯]
 // de Contagem e Quantidade (docs/UX.md §3.3): com htmx, só o conteúdo do
 // <dialog>; sem JS, a mesma folha como página. Sim/não não tem folha (404);
-// data inválida ou futura e arquivada → 422.
+// data inválida ou futura e arquivada → 422 (com htmx, a folha não abre e o
+// aviso de erro chega por OOB).
 func (h *Handlers) Registrar(w http.ResponseWriter, r *http.Request) {
 	hoje := h.hoje()
 	a, ok := h.obterAtividade(w, r)
@@ -207,13 +208,13 @@ func (h *Handlers) Registrar(w http.ResponseWriter, r *http.Request) {
 	if s := r.URL.Query().Get("data"); s != "" {
 		d, err := domain.ValidarDataCheckin(s, hoje)
 		if err != nil {
-			h.paginaErro(w, r, statusInvalido, err.Error())
+			h.checkinInvalido(w, r, err)
 			return
 		}
 		data = d
 	}
 	if a.Arquivada() {
-		h.paginaErro(w, r, statusInvalido, domain.ErrCheckinArquivada.Error())
+		h.checkinInvalido(w, r, domain.ErrCheckinArquivada)
 		return
 	}
 	v, err := h.montarHoje(r.Context(), usuario(r).ID, data)
@@ -228,13 +229,18 @@ func (h *Handlers) Registrar(w http.ResponseWriter, r *http.Request) {
 	h.render(w, r, http.StatusOK, views.PaginaRegistrar(h.pagina(r, "Registrar"), v, hoje, a.ID, views.OpValor{}))
 }
 
-// checkinInvalido responde 422 com a mensagem do erro. Com htmx, o card fica
-// como está (HX-Reswap: none) e o aviso de erro chega por OOB; sem JS, a
-// página de erro.
+// checkinInvalido responde 422 com a mensagem do erro. Com htmx, nada é
+// trocado (HX-Reswap: none) e a mensagem chega por OOB: no #folha-erro se o
+// pedido veio de dentro da folha (origem=folha; o resto da página fica atrás
+// do <dialog>), senão no aviso de erro. Sem JS, a página de erro.
 func (h *Handlers) checkinInvalido(w http.ResponseWriter, r *http.Request, err error) {
 	msg := err.Error()
 	if ehHTMX(r) {
 		w.Header().Set("HX-Reswap", "none")
+		if r.PostForm.Get("origem") == views.OrigemFolha {
+			h.render(w, r, statusInvalido, views.ErroFolhaOOB(msg))
+			return
+		}
 		h.render(w, r, statusInvalido, views.AvisoOOB(views.OpAviso{Tipo: views.AvisoErro, Mensagem: msg}))
 		return
 	}
