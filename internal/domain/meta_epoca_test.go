@@ -82,6 +82,13 @@ func TestAvaliarSequencia_MetaDaEpoca(t *testing.T) {
 	diasVersoes := []VersaoMeta{versao(fixos(time.Monday, time.Wednesday), nov(1), dez(16))}
 	diasRegs := registros(100, nov(30), dez(2), dez(7), dez(9), dez(14))
 
+	// Três versões sucessivas: alvo 4 até 09/12, 6 de 10 a 13/12, 8 desde
+	// 14/12. 07–09 com 4, 10–13 com 6, 14–15 com 8: cada dia ✓ com o alvo
+	// da época.
+	tres := atividade(contagem(8_00), dez(14), Data{})
+	tresVersoes := []VersaoMeta{versao(contagem(4_00), dez(1), dez(10)), versao(contagem(6_00), dez(10), dez(14))}
+	tresRegs := mais(mais(seguidos(4_00, dez(7), dez(9)), seguidos(6_00, dez(10), dez(13))), seguidos(8_00, dez(14), dez(15)))
+
 	casos := []struct {
 		nome       string
 		a          Atividade
@@ -107,6 +114,12 @@ func TestAvaliarSequencia_MetaDaEpoca(t *testing.T) {
 			e8, e8Versoes, e8Regs, dez(16), 1, 1, false, 2, 2},
 		{"E8 visto no domingo: a semana segue com X = 3",
 			e8, e8Versoes, e8Regs, dez(20), 1, 1, false, 2, 2},
+		{"E8 na semana seguinte (seg 21/12): 14–20/12 fechada com X = 3 (✓), 07–13/12 com 4 (✗)",
+			e8, e8Versoes, e8Regs, dez(21), 1, 1, true, 2, 2},
+		{"três versões (4 → 6 → 8): cada dia com o alvo da sua época",
+			tres, tresVersoes, tresRegs, dez(16), 9, 9, true, 2, 2},
+		{"três versões: 12/12 com 5 (alvo 6) quebra; o bloco 07–11 fica no recorde",
+			tres, tresVersoes, mais(tresRegs, Registros{dez(12): 5_00}), dez(16), 3, 5, true, 2, 2},
 		{"RN-15 cada dia da semana com o alvo vigente nele",
 			alvoSemana, alvoSemanaVersoes, alvoSemanaRegs, dez(16), 1, 1, false, 0, 0},
 		{"E9 troca de modo: a semana 14–20/12 conta 14, 15 e 16; os 10 dias ficam fora",
@@ -165,9 +178,125 @@ func TestMontarHoje_MetaDaEpoca(t *testing.T) {
 		t.Errorf("Hoje: sequência %d (com a versão) e %d (sem); quero 3 e 0", c1.Sequencia.Atual, c2.Sequencia.Atual)
 	}
 
-	h = MontarHojeSemSequencia([]Atividade{a, b}, regs, dez(16))
+	h = MontarHojeSemSequencia([]Atividade{a, b}, regs, anteriores, dez(16), dez(16))
 	h.AvaliarSequenciaDe(1, r, anteriores[1], dez(16))
 	if c, _ := h.Card(1); c.Sequencia.Atual != 3 {
 		t.Errorf("AvaliarSequenciaDe: sequência %d, quero 3", c.Sequencia.Atual)
 	}
+}
+
+// MetaDaEpoca com três versões sucessivas: cada data cai na sua.
+func TestMetaDaEpoca_TresVersoes(t *testing.T) {
+	m := func(alvo Centesimos) Meta { return Meta{Modo: MetaDiaria, AlvoDia: alvo} }
+	a := Atividade{ModoMeta: MetaDiaria, AlvoDia: 8_00, MetaDesde: dez(14)}
+	metaEm := MetaDaEpoca(a, []VersaoMeta{{Meta: m(4_00), Desde: dez(1), Ate: dez(10)}, {Meta: m(6_00), Desde: dez(10), Ate: dez(14)}})
+	for d, quero := range map[Data]Centesimos{dez(1): 4_00, dez(9): 4_00, dez(10): 6_00, dez(13): 6_00, dez(14): 8_00, dez(20): 8_00} {
+		if got := metaEm(d).AlvoDia; got != quero {
+			t.Errorf("alvo em %s = %d, quero %d", d, got, quero)
+		}
+	}
+}
+
+// RN-15 no card (regressão da CI-20): X por semana com o alvo do dia subindo
+// no meio da semana. Alvo 5 até ter 15/12, 8 desde qua 16/12; seg e ter com
+// 5. O card conta seg e ter com o alvo 5, como a sequência; 8 hoje fecha a
+// semana. Com 2x/semana, a semana já estava batida antes de hoje: "Fora de
+// hoje" (RN-16) e fora do resumo (RN-22).
+func TestMontarHoje_AlvoMudaNoMeioDaSemana(t *testing.T) {
+	cinco := Meta{Modo: MetaSemanal, AlvoDia: 5_00, VezesSemana: 3}
+	tres := Atividade{ID: 1, Nome: "Corrida", Tipo: TipoQuantidade, ModoMeta: MetaSemanal, AlvoDia: 8_00, VezesSemana: 3, MetaDesde: dez(16)}
+	duas := tres
+	duas.ID, duas.Nome, duas.VezesSemana = 2, "Bike", 2
+	cincoDuas := cinco
+	cincoDuas.VezesSemana = 2
+	anteriores := map[int64][]VersaoMeta{
+		1: {{Meta: cinco, Desde: dez(1), Ate: dez(16)}},
+		2: {{Meta: cincoDuas, Desde: dez(1), Ate: dez(16)}},
+	}
+	r := Registros{dez(7): 5_00, dez(8): 5_00, dez(9): 5_00, dez(14): 5_00, dez(15): 5_00}
+	regs := map[int64]Registros{1: r, 2: r}
+	atividades := []Atividade{duas, tres}
+
+	h := MontarHoje(atividades, regs, anteriores, dez(16), dez(16))
+	c, _ := h.Card(1)
+	if c.Secao != SecaoParaHoje || c.NaSemana != 2 || c.BatidaAntes || c.Meta.AlvoDia != 8_00 || c.Meta.VezesSemana != 3 {
+		t.Errorf("3x: seção %d, %d na semana, batida antes %v, meta %+v; quero Para hoje, 2, não, alvo 8 e X 3",
+			c.Secao, c.NaSemana, c.BatidaAntes, c.Meta)
+	}
+	if c.Sequencia.Faltam != 3-c.NaSemana {
+		t.Errorf("selo diz faltam %d, card diz %d de 3", c.Sequencia.Faltam, c.NaSemana)
+	}
+	b, _ := h.Card(2)
+	if b.Secao != SecaoForaDeHoje || !b.BatidaAntes || h.Resumo != (ResumoHoje{Feitas: 0, Total: 1}) {
+		t.Errorf("2x: seção %d, batida antes %v, resumo %+v; quero Fora de hoje, sim e 0 de 1", b.Secao, b.BatidaAntes, h.Resumo)
+	}
+
+	depois := map[int64]Registros{1: mais1(r, dez(16), 8_00), 2: r}
+	cd, _ := MontarHojeSemSequencia(atividades, depois, anteriores, dez(16), dez(16)).Card(1)
+	if cd.NaSemana != 3 || Fechou(c, cd) != FechouSemana {
+		t.Errorf("8 hoje: %d na semana, Fechou %d; quero 3 e FechouSemana", cd.NaSemana, Fechou(c, cd))
+	}
+	// 6 hoje não chega ao alvo 8: continua 2 de 3.
+	if c6, _ := MontarHojeSemSequencia(atividades, map[int64]Registros{1: mais1(r, dez(16), 6_00)}, anteriores, dez(16), dez(16)).Card(1); c6.NaSemana != 2 || c6.Feito {
+		t.Errorf("6 hoje: %d na semana, feito %v", c6.NaSemana, c6.Feito)
+	}
+}
+
+// RN-14 no dia passado: o card do dia exibido usa a meta vigente nele
+// (alvo, X do dia de referência da semana, celebração e "faltam").
+func TestMontarHoje_DiaPassadoComMetaDaEpoca(t *testing.T) {
+	// Contagem diária, alvo 6 até 14/12 e 8 desde 15/12; 14/12 com 5.
+	a := Atividade{ID: 1, Nome: "Copos", Tipo: TipoContagem, ModoMeta: MetaDiaria, AlvoDia: 8_00, MetaDesde: dez(15), ValoresRapidos: ValoresRapidos{1_00, 3_00}}
+	anteriores := map[int64][]VersaoMeta{1: {{Meta: Meta{Modo: MetaDiaria, AlvoDia: 6_00}, Desde: dez(1), Ate: dez(15)}}}
+	card := func(v Centesimos, dia Data) CardHoje {
+		c, _ := MontarHojeSemSequencia([]Atividade{a}, map[int64]Registros{1: {dez(14): v}}, anteriores, dia, dez(15)).Card(1)
+		return c
+	}
+	antes, depois := card(5_00, dez(14)), card(6_00, dez(14))
+	if antes.Meta.AlvoDia != 6_00 || antes.Feito || !depois.Feito || Fechou(antes, depois) != FechouDia {
+		t.Errorf("14/12: meta %+v, feito %v → %v, Fechou %d; quero alvo 6 e FechouDia", antes.Meta, antes.Feito, depois.Feito, Fechou(antes, depois))
+	}
+	if f, ok := a.ChipFaltam(antes.Meta, antes.Valor); f != 1_00 || !ok {
+		t.Errorf("faltam em 14/12 = %d, %v; quero 1 (alvo 6)", f, ok)
+	}
+	if c := card(6_00, dez(15)); c.Meta.AlvoDia != 8_00 || c.Feito {
+		t.Errorf("hoje: meta %+v, feito %v; quero alvo 8", c.Meta, c.Feito)
+	}
+
+	// X por semana visto num dia passado da semana: o alvo é o do dia, o X é
+	// o vigente em min(domingo, hoje).
+	s := Atividade{ID: 1, Tipo: TipoQuantidade, ModoMeta: MetaSemanal, AlvoDia: 8_00, VezesSemana: 2, MetaDesde: dez(16)}
+	sv := []VersaoMeta{{Meta: Meta{Modo: MetaSemanal, AlvoDia: 5_00, VezesSemana: 3}, Desde: dez(1), Ate: dez(16)}}
+	if m := MetaDoCard(MetaDaEpoca(s, sv), dez(15), dez(16)); m != (Meta{Modo: MetaSemanal, AlvoDia: 5_00, VezesSemana: 2}) {
+		t.Errorf("semanal em 15/12 vista em 16/12: %+v; quero alvo 5 e X 2", m)
+	}
+	// Semana já encerrada: X vigente no domingo dela.
+	if m := MetaDoCard(MetaDaEpoca(s, sv), dez(9), dez(16)); m.VezesSemana != 3 || m.AlvoDia != 5_00 {
+		t.Errorf("semanal em 09/12: %+v; quero alvo 5 e X 3", m)
+	}
+
+	// E9: diária até 15/12, 3x/semana desde 16/12. Ter 15/12 (na semana da
+	// troca) é exibida como dia dessa semana (RN-18); 13/12, como diária.
+	e9 := Atividade{ID: 1, Tipo: TipoSimNao, ModoMeta: MetaSemanal, AlvoDia: 100, VezesSemana: 3, MetaDesde: dez(16), SequenciaDesde: dez(16)}
+	e9v := []VersaoMeta{{Meta: Meta{Modo: MetaDiaria, AlvoDia: 100}, Desde: dez(1), Ate: dez(16)}}
+	if m := MetaDoCard(MetaDaEpoca(e9, e9v), dez(15), dez(16)); m.Modo != MetaSemanal || m.VezesSemana != 3 {
+		t.Errorf("E9 em 15/12: %+v; quero 3x/semana", m)
+	}
+	if m := MetaDoCard(MetaDaEpoca(e9, e9v), dez(13), dez(16)); m.Modo != MetaDiaria {
+		t.Errorf("E9 em 13/12: %+v; quero diária", m)
+	}
+	r := Registros{dez(14): 100, dez(15): 100}
+	if c, _ := MontarHojeSemSequencia([]Atividade{e9}, map[int64]Registros{1: r}, map[int64][]VersaoMeta{1: e9v}, dez(16), dez(16)).Card(1); c.NaSemana != 2 || c.Secao != SecaoParaHoje {
+		t.Errorf("E9 hoje: %d na semana, seção %d; quero 2 de 3, Para hoje", c.NaSemana, c.Secao)
+	}
+}
+
+func mais1(r Registros, d Data, v Centesimos) Registros {
+	out := Registros{d: v}
+	for k, x := range r {
+		if k != d {
+			out[k] = x
+		}
+	}
+	return out
 }

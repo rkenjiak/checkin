@@ -438,23 +438,44 @@ RETURNING valor;
 ```
 
 - Linhas com valor 0 ficam e contam como "sem registro".
-- **Hoje ≤ 3 consultas**: atividades ativas; `checkins_dia` e
-  `metas_anteriores` dessas atividades (`ListarCheckinsDesde` e
-  `ListarMetasAnterioresAtivas`, por `JOIN` com `usuario_id`, nunca uma
-  consulta por atividade). Sem nenhum registro, as versões não importam (a
-  sequência só avalia hoje, com a meta atual) e a 3ª consulta é a do estado
-  vazio (arquivadas ou "já tem check-in"). Progresso, seção, sequência e recorde são calculados
-  em Go puro (`internal/domain`). Os registros vêm **sem janela de datas**
-  (desde `DataMinimaCheckin`): a sequência começa no primeiro registro (RN-19)
-  e o recorde olha todo o histórico (RN-20). Só a Hoje completa e a resposta
-  htmx do check-in (que avalia a sequência só do card devolvido) leem o
-  histórico. O check-in com htmx lê a atividade já com as versões da meta
-  dela numa coluna JSON (`ObterAtividadeComMetas`: `json_group_array` das
-  linhas de `metas_anteriores`), para continuar em 4 comandos (atividade,
-  atividades ativas, registros e a gravação); a folha [⋯] e o check-in sem JS leem só a janela do dia
-  (`InicioJanelaHoje`) e montam a Hoje sem sequência
-  (`MontarHojeSemSequencia`). Referência: 100 atividades × 10 anos de
-  registros diários montam a Hoje em ~40 ms (`BenchmarkMontarHoje_…`).
+- **Hoje ≤ 3 consultas**: atividades ativas **já com as versões anteriores
+  da meta** (`ListarAtividadesComMetas`); `checkins_dia` dessas atividades
+  (`ListarCheckinsDesde`, por `JOIN` com `usuario_id`); e, só quando o lido
+  não basta para o estado da tela, uma 3ª barata (sem ativas: quantas
+  arquivadas; ativas sem registro: se há algum check-in). Nunca uma consulta
+  por atividade. Progresso, seção, resumo, sequência e recorde são
+  calculados em Go puro (`internal/domain`). Os registros vêm **sem janela
+  de datas** (desde `DataMinimaCheckin`): a sequência começa no primeiro
+  registro (RN-19) e o recorde olha todo o histórico (RN-20). Só a Hoje
+  completa e a resposta htmx do check-in (que avalia a sequência só do card
+  devolvido) leem o histórico; a folha [⋯] e o check-in sem JS leem só a
+  janela do dia (`InicioJanelaHoje`) e montam a Hoje sem sequência
+  (`MontarHojeSemSequencia`). O check-in com htmx fica em **4 comandos**:
+  a atividade (`ObterAtividade`, para validar), as ativas com as versões, os
+  registros e a gravação. Referência: 100 atividades × 10 anos de registros
+  diários montam a Hoje em ~40 ms (`BenchmarkMontarHoje_…`).
+- **Versões da meta numa coluna JSON** (decisão da CI-20): a meta da época
+  (RN-14, RN-15) vale para todo o card, não só para a sequência: progresso
+  da semana, seção (RN-16), celebração (`Fechou`) e o resumo do cabeçalho
+  (que soma as **outras** atividades também, inclusive na resposta OOB do
+  check-in). Por isso a Hoje, a folha e o check-in com htmx precisam das
+  versões de **todas** as ativas. Em vez de uma consulta a mais (que
+  estouraria os 4 comandos do check-in e não caberia nas 3 da Hoje com o
+  estado vazio), `ListarAtividadesComMetas` traz em cada linha de atividade
+  uma subconsulta correlacionada `json_group_array(json_array(id, desde, ate,
+  modo_meta, alvo_dia, vezes_semana, dias_semana))` sobre
+  `metas_anteriores` (índice `(atividade_id, desde)`; `'[]'` sem versões).
+  O Go lê o JSON (`lerMetasJSON`) e **ordena por `(desde, id)`**: não
+  dependemos da ordem de agregação do SQLite. A listagem de Atividades
+  (`ListarAtividades`) continua sem a coluna.
+- **Meta do card** (`CardHoje.Meta`, `MetaDoCard`): o dia exibido (hoje ou
+  um dia passado da folha) usa a meta vigente nele: modo, alvo do dia e
+  dias programados; em X por semana, o X vigente em `min(domingo, hoje)`,
+  com cada dia da semana contado com o alvo vigente nele (como o motor de
+  períodos). Na semana de uma troca de modo para X por semana, os dias
+  anteriores à troca são exibidos como dias dessa semana (RN-18). As views
+  leem modo, alvo, X e dias de `CardHoje.Meta`, nunca da meta atual da
+  atividade; "faltam X" na folha também (`Atividade.ChipFaltam(meta, …)`).
 - Motor de períodos (`internal/domain/sequencia.go`): `AvaliarPeriodos(modo,
   metaEm, registros, inicio, hoje)` lista os períodos exigidos (dias ou
   semanas seg–dom) como cumprido, não cumprido ou pendente (na semana, cada

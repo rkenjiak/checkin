@@ -389,36 +389,56 @@ func (q *Queries) ListarAtividades(ctx context.Context, usuarioID int64) ([]Ativ
 	return items, nil
 }
 
-const listarMetasAnteriores = `-- name: ListarMetasAnteriores :many
-SELECT m.id, m.atividade_id, m.desde, m.ate, m.modo_meta, m.alvo_dia, m.vezes_semana, m.dias_semana FROM metas_anteriores AS m
-JOIN atividades AS a ON a.id = m.atividade_id
-WHERE m.atividade_id = ?1 AND a.usuario_id = ?2
-ORDER BY m.desde, m.id
+const listarAtividadesComMetas = `-- name: ListarAtividadesComMetas :many
+SELECT a.id, a.usuario_id, a.nome, a.nome_chave, a.descricao, a.tipo, a.unidade, a.valores_rapidos, a.modo_meta, a.alvo_dia, a.vezes_semana, a.dias_semana, a.meta_desde, a.sequencia_desde, a.arquivada_em, a.criado_em, a.atualizado_em,
+       CAST(coalesce((
+           SELECT json_group_array(json_array(m.id, m.desde, m.ate, m.modo_meta, m.alvo_dia, m.vezes_semana, m.dias_semana))
+           FROM metas_anteriores AS m
+           WHERE m.atividade_id = a.id
+       ), '[]') AS TEXT) AS metas_anteriores
+FROM atividades AS a
+WHERE a.usuario_id = ?1 AND a.arquivada_em IS NULL
+ORDER BY a.nome_chave, a.id
 `
 
-type ListarMetasAnterioresParams struct {
-	AtividadeID int64
-	UsuarioID   int64
+type ListarAtividadesComMetasRow struct {
+	Atividade       Atividade
+	MetasAnteriores string
 }
 
-func (q *Queries) ListarMetasAnteriores(ctx context.Context, arg ListarMetasAnterioresParams) ([]MetaAnterior, error) {
-	rows, err := q.db.QueryContext(ctx, listarMetasAnteriores, arg.AtividadeID, arg.UsuarioID)
+// As atividades ativas (como ListarAtividades) e, numa coluna JSON, as
+// versoes anteriores da meta de cada uma
+// ([[id, desde, ate, modo_meta, alvo_dia, vezes_semana, dias_semana], ...];
+// a ordem e feita em Go): a Hoje e o check-in com htmx avaliam cada dia com
+// a meta da epoca sem uma consulta a mais nem N+1 (RNF-04).
+func (q *Queries) ListarAtividadesComMetas(ctx context.Context, usuarioID int64) ([]ListarAtividadesComMetasRow, error) {
+	rows, err := q.db.QueryContext(ctx, listarAtividadesComMetas, usuarioID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []MetaAnterior{}
+	items := []ListarAtividadesComMetasRow{}
 	for rows.Next() {
-		var i MetaAnterior
+		var i ListarAtividadesComMetasRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.AtividadeID,
-			&i.Desde,
-			&i.Ate,
-			&i.ModoMeta,
-			&i.AlvoDia,
-			&i.VezesSemana,
-			&i.DiasSemana,
+			&i.Atividade.ID,
+			&i.Atividade.UsuarioID,
+			&i.Atividade.Nome,
+			&i.Atividade.NomeChave,
+			&i.Atividade.Descricao,
+			&i.Atividade.Tipo,
+			&i.Atividade.Unidade,
+			&i.Atividade.ValoresRapidos,
+			&i.Atividade.ModoMeta,
+			&i.Atividade.AlvoDia,
+			&i.Atividade.VezesSemana,
+			&i.Atividade.DiasSemana,
+			&i.Atividade.MetaDesde,
+			&i.Atividade.SequenciaDesde,
+			&i.Atividade.ArquivadaEm,
+			&i.Atividade.CriadoEm,
+			&i.Atividade.AtualizadoEm,
+			&i.MetasAnteriores,
 		); err != nil {
 			return nil, err
 		}
@@ -433,18 +453,20 @@ func (q *Queries) ListarMetasAnteriores(ctx context.Context, arg ListarMetasAnte
 	return items, nil
 }
 
-const listarMetasAnterioresAtivas = `-- name: ListarMetasAnterioresAtivas :many
+const listarMetasAnteriores = `-- name: ListarMetasAnteriores :many
 SELECT m.id, m.atividade_id, m.desde, m.ate, m.modo_meta, m.alvo_dia, m.vezes_semana, m.dias_semana FROM metas_anteriores AS m
 JOIN atividades AS a ON a.id = m.atividade_id
-WHERE a.usuario_id = ?1 AND a.arquivada_em IS NULL
-ORDER BY m.atividade_id, m.desde, m.id
+WHERE m.atividade_id = ?1 AND a.usuario_id = ?2
+ORDER BY m.desde, m.id
 `
 
-// Versoes anteriores da meta de TODAS as atividades ativas do usuario: UMA
-// consulta para a Hoje inteira (RNF-04, sem N+1), na ordem que
-// domain.MetaVigente espera.
-func (q *Queries) ListarMetasAnterioresAtivas(ctx context.Context, usuarioID int64) ([]MetaAnterior, error) {
-	rows, err := q.db.QueryContext(ctx, listarMetasAnterioresAtivas, usuarioID)
+type ListarMetasAnterioresParams struct {
+	AtividadeID int64
+	UsuarioID   int64
+}
+
+func (q *Queries) ListarMetasAnteriores(ctx context.Context, arg ListarMetasAnterioresParams) ([]MetaAnterior, error) {
+	rows, err := q.db.QueryContext(ctx, listarMetasAnteriores, arg.AtividadeID, arg.UsuarioID)
 	if err != nil {
 		return nil, err
 	}
@@ -524,57 +546,6 @@ func (q *Queries) ObterAtividade(ctx context.Context, arg ObterAtividadeParams) 
 		&i.ArquivadaEm,
 		&i.CriadoEm,
 		&i.AtualizadoEm,
-	)
-	return i, err
-}
-
-const obterAtividadeComMetas = `-- name: ObterAtividadeComMetas :one
-SELECT a.id, a.usuario_id, a.nome, a.nome_chave, a.descricao, a.tipo, a.unidade, a.valores_rapidos, a.modo_meta, a.alvo_dia, a.vezes_semana, a.dias_semana, a.meta_desde, a.sequencia_desde, a.arquivada_em, a.criado_em, a.atualizado_em,
-       CAST(coalesce((
-           SELECT json_group_array(json_array(v.desde, v.ate, v.modo_meta, v.alvo_dia, v.vezes_semana, v.dias_semana))
-           FROM (SELECT id, atividade_id, desde, ate, modo_meta, alvo_dia, vezes_semana, dias_semana FROM metas_anteriores AS m
-                 WHERE m.atividade_id = a.id ORDER BY m.desde, m.id) AS v
-       ), '[]') AS TEXT) AS metas_anteriores
-FROM atividades AS a
-WHERE a.id = ?1 AND a.usuario_id = ?2
-`
-
-type ObterAtividadeComMetasParams struct {
-	ID        int64
-	UsuarioID int64
-}
-
-type ObterAtividadeComMetasRow struct {
-	Atividade       Atividade
-	MetasAnteriores string
-}
-
-// A atividade e, numa coluna JSON, as versoes anteriores da meta dela
-// ([[desde, ate, modo_meta, alvo_dia, vezes_semana, dias_semana], ...], em
-// ordem de desde): o check-in com htmx avalia a sequencia com a meta da
-// epoca sem uma consulta a mais (RNF-04).
-func (q *Queries) ObterAtividadeComMetas(ctx context.Context, arg ObterAtividadeComMetasParams) (ObterAtividadeComMetasRow, error) {
-	row := q.db.QueryRowContext(ctx, obterAtividadeComMetas, arg.ID, arg.UsuarioID)
-	var i ObterAtividadeComMetasRow
-	err := row.Scan(
-		&i.Atividade.ID,
-		&i.Atividade.UsuarioID,
-		&i.Atividade.Nome,
-		&i.Atividade.NomeChave,
-		&i.Atividade.Descricao,
-		&i.Atividade.Tipo,
-		&i.Atividade.Unidade,
-		&i.Atividade.ValoresRapidos,
-		&i.Atividade.ModoMeta,
-		&i.Atividade.AlvoDia,
-		&i.Atividade.VezesSemana,
-		&i.Atividade.DiasSemana,
-		&i.Atividade.MetaDesde,
-		&i.Atividade.SequenciaDesde,
-		&i.Atividade.ArquivadaEm,
-		&i.Atividade.CriadoEm,
-		&i.Atividade.AtualizadoEm,
-		&i.MetasAnteriores,
 	)
 	return i, err
 }

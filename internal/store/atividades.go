@@ -1,11 +1,14 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"checkin/internal/domain"
@@ -148,48 +151,63 @@ func (s *Store) ObterAtividade(ctx context.Context, usuarioID, id int64) (domain
 	return paraAtividade(a)
 }
 
-// ObterAtividadeComMetas é o ObterAtividade com as versões anteriores da
-// meta (como ListarMetasAnteriores), numa consulta só: o check-in com htmx
-// avalia a sequência da atividade com a meta da época (RN-14, RN-15) sem
-// passar do orçamento de consultas (RNF-04).
-func (s *Store) ObterAtividadeComMetas(ctx context.Context, usuarioID, id int64) (domain.Atividade, []domain.VersaoMeta, error) {
-	l, err := s.q.ObterAtividadeComMetas(ctx, db.ObterAtividadeComMetasParams{ID: id, UsuarioID: usuarioID})
-	if errors.Is(err, sql.ErrNoRows) {
-		return domain.Atividade{}, nil, domain.ErrNaoEncontrado
-	}
+// ListarAtividadesComMetas é o ListarAtividades com as versões anteriores
+// da meta de cada atividade (como ListarMetasAnteriores; só as que já
+// mudaram de meta entram no mapa), numa consulta só: a Hoje e o check-in com
+// htmx avaliam cada dia com a meta da época (RN-14, RN-15) sem passar do
+// orçamento de consultas (RNF-04).
+func (s *Store) ListarAtividadesComMetas(ctx context.Context, usuarioID int64) ([]domain.Atividade, map[int64][]domain.VersaoMeta, error) {
+	linhas, err := s.q.ListarAtividadesComMetas(ctx, usuarioID)
 	if err != nil {
-		return domain.Atividade{}, nil, fmt.Errorf("obter atividade %d: %w", id, err)
+		return nil, nil, fmt.Errorf("listar atividades com metas: %w", err)
 	}
-	a, err := paraAtividade(l.Atividade)
-	if err != nil {
-		return domain.Atividade{}, nil, err
+	atividades := make([]domain.Atividade, len(linhas))
+	anteriores := make(map[int64][]domain.VersaoMeta)
+	for i, l := range linhas {
+		if atividades[i], err = paraAtividade(l.Atividade); err != nil {
+			return nil, nil, err
+		}
+		v, err := lerMetasJSON(l.Atividade.ID, l.MetasAnteriores)
+		if err != nil {
+			return nil, nil, err
+		}
+		if len(v) > 0 {
+			anteriores[l.Atividade.ID] = v
+		}
 	}
-	metas, err := lerMetasJSON(id, l.MetasAnteriores)
-	if err != nil {
-		return domain.Atividade{}, nil, err
-	}
-	return a, metas, nil
+	return atividades, anteriores, nil
 }
 
-// lerMetasJSON lê a coluna metas_anteriores de ObterAtividadeComMetas:
-// [[desde, ate, modo_meta, alvo_dia, vezes_semana, dias_semana], ...], com
-// null nas colunas que não valem no modo.
-func lerMetasJSON(id int64, s string) ([]domain.VersaoMeta, error) {
-	var linhas [][6]json.RawMessage
+// lerMetasJSON lê a coluna metas_anteriores de ListarAtividadesComMetas:
+// [[id, desde, ate, modo_meta, alvo_dia, vezes_semana, dias_semana], ...],
+// com null nas colunas que não valem no modo. A ordem (desde, id, a que
+// domain.MetaVigente espera) é feita aqui: json_group_array não garante a
+// de uma subconsulta.
+func lerMetasJSON(atividadeID int64, s string) ([]domain.VersaoMeta, error) {
+	var linhas [][7]json.RawMessage
 	if err := json.Unmarshal([]byte(s), &linhas); err != nil {
-		return nil, fmt.Errorf("metas anteriores da atividade %d: %w", id, err)
+		return nil, fmt.Errorf("metas anteriores da atividade %d: %w", atividadeID, err)
 	}
-	out := make([]domain.VersaoMeta, len(linhas))
+	ms := make([]db.MetaAnterior, len(linhas))
 	for i, l := range linhas {
-		m := db.MetaAnterior{AtividadeID: id}
+		m := db.MetaAnterior{AtividadeID: atividadeID}
 		var alvo, vezes, dias *int64
 		if err := errors.Join(
-			json.Unmarshal(l[0], &m.Desde), json.Unmarshal(l[1], &m.Ate), json.Unmarshal(l[2], &m.ModoMeta),
-			json.Unmarshal(l[3], &alvo), json.Unmarshal(l[4], &vezes), json.Unmarshal(l[5], &dias),
+			json.Unmarshal(l[0], &m.ID), json.Unmarshal(l[1], &m.Desde), json.Unmarshal(l[2], &m.Ate),
+			json.Unmarshal(l[3], &m.ModoMeta), json.Unmarshal(l[4], &alvo), json.Unmarshal(l[5], &vezes),
+			json.Unmarshal(l[6], &dias),
 		); err != nil {
-			return nil, fmt.Errorf("metas anteriores da atividade %d: %w", id, err)
+			return nil, fmt.Errorf("metas anteriores da atividade %d: %w", atividadeID, err)
 		}
 		m.AlvoDia, m.VezesSemana, m.DiasSemana = deNulo(alvo), deNulo(vezes), deNulo(dias)
+		ms[i] = m
+	}
+	// Desde em AAAA-MM-DD: a ordem do texto é a das datas.
+	slices.SortFunc(ms, func(a, b db.MetaAnterior) int {
+		return cmp.Or(strings.Compare(a.Desde, b.Desde), cmp.Compare(a.ID, b.ID))
+	})
+	out := make([]domain.VersaoMeta, len(ms))
+	for i, m := range ms {
 		var err error
 		if out[i], err = paraVersaoMeta(m); err != nil {
 			return nil, err
@@ -297,34 +315,14 @@ func (s *Store) ListarMetasAnteriores(ctx context.Context, usuarioID, atividadeI
 	return out, nil
 }
 
-// ListarMetasAnterioresAtivas devolve as versões anteriores da meta de todas
-// as atividades ativas do usuário, por atividade (só as que já mudaram de
-// meta), da mais antiga à mais recente: a 3ª consulta da Hoje, sem N+1
-// (RNF-04).
-func (s *Store) ListarMetasAnterioresAtivas(ctx context.Context, usuarioID int64) (map[int64][]domain.VersaoMeta, error) {
-	linhas, err := s.q.ListarMetasAnterioresAtivas(ctx, usuarioID)
-	if err != nil {
-		return nil, fmt.Errorf("listar metas anteriores do usuário %d: %w", usuarioID, err)
-	}
-	out := make(map[int64][]domain.VersaoMeta)
-	for _, l := range linhas {
-		v, err := paraVersaoMeta(l)
-		if err != nil {
-			return nil, err
-		}
-		out[l.AtividadeID] = append(out[l.AtividadeID], v)
-	}
-	return out, nil
-}
-
 func paraVersaoMeta(m db.MetaAnterior) (domain.VersaoMeta, error) {
 	desde, err := domain.ParseData(m.Desde)
 	if err != nil {
-		return domain.VersaoMeta{}, fmt.Errorf("meta anterior %d: desde: %w", m.ID, err)
+		return domain.VersaoMeta{}, fmt.Errorf("meta anterior %d da atividade %d: desde: %w", m.ID, m.AtividadeID, err)
 	}
 	ate, err := domain.ParseData(m.Ate)
 	if err != nil {
-		return domain.VersaoMeta{}, fmt.Errorf("meta anterior %d: ate: %w", m.ID, err)
+		return domain.VersaoMeta{}, fmt.Errorf("meta anterior %d da atividade %d: ate: %w", m.ID, m.AtividadeID, err)
 	}
 	return domain.VersaoMeta{
 		Meta: domain.Meta{

@@ -81,28 +81,21 @@ JOIN atividades AS a ON a.id = m.atividade_id
 WHERE m.atividade_id = @atividade_id AND a.usuario_id = @usuario_id
 ORDER BY m.desde, m.id;
 
--- name: ListarMetasAnterioresAtivas :many
--- Versoes anteriores da meta de TODAS as atividades ativas do usuario: UMA
--- consulta para a Hoje inteira (RNF-04, sem N+1), na ordem que
--- domain.MetaVigente espera.
-SELECT m.* FROM metas_anteriores AS m
-JOIN atividades AS a ON a.id = m.atividade_id
-WHERE a.usuario_id = @usuario_id AND a.arquivada_em IS NULL
-ORDER BY m.atividade_id, m.desde, m.id;
-
--- name: ObterAtividadeComMetas :one
--- A atividade e, numa coluna JSON, as versoes anteriores da meta dela
--- ([[desde, ate, modo_meta, alvo_dia, vezes_semana, dias_semana], ...], em
--- ordem de desde): o check-in com htmx avalia a sequencia com a meta da
--- epoca sem uma consulta a mais (RNF-04).
+-- name: ListarAtividadesComMetas :many
+-- As atividades ativas (como ListarAtividades) e, numa coluna JSON, as
+-- versoes anteriores da meta de cada uma
+-- ([[id, desde, ate, modo_meta, alvo_dia, vezes_semana, dias_semana], ...];
+-- a ordem e feita em Go): a Hoje e o check-in com htmx avaliam cada dia com
+-- a meta da epoca sem uma consulta a mais nem N+1 (RNF-04).
 SELECT sqlc.embed(a),
        CAST(coalesce((
-           SELECT json_group_array(json_array(v.desde, v.ate, v.modo_meta, v.alvo_dia, v.vezes_semana, v.dias_semana))
-           FROM (SELECT * FROM metas_anteriores AS m
-                 WHERE m.atividade_id = a.id ORDER BY m.desde, m.id) AS v
+           SELECT json_group_array(json_array(m.id, m.desde, m.ate, m.modo_meta, m.alvo_dia, m.vezes_semana, m.dias_semana))
+           FROM metas_anteriores AS m
+           WHERE m.atividade_id = a.id
        ), '[]') AS TEXT) AS metas_anteriores
 FROM atividades AS a
-WHERE a.id = @id AND a.usuario_id = @usuario_id;
+WHERE a.usuario_id = @usuario_id AND a.arquivada_em IS NULL
+ORDER BY a.nome_chave, a.id;
 
 -- name: ExcluirAtividade :execrows
 DELETE FROM atividades
