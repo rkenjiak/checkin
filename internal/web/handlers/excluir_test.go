@@ -152,7 +152,7 @@ func TestExcluir_OndeAparece(t *testing.T) {
 	base := "/atividades/" + itoa(academia.ID)
 
 	corpo := esperarStatus(t, a.req("GET", base+"/editar", nil, opcoes{}), http.StatusOK)
-	contem(t, corpo, "Zona de perigo", `href="`+base+`/excluir"`, `hx-get="`+base+`/excluir"`, `hx-sync="#folha-conteudo:abort"`,
+	contem(t, corpo, "Zona de perigo", `href="`+base+`/excluir"`, `hx-get="`+base+`/excluir"`, `hx-sync="#folha-conteudo:replace"`,
 		`hx-target="#folha-conteudo"`, "Excluir…", `<dialog id="folha"`, `id="folha-conteudo"`)
 
 	corpo = esperarStatus(t, a.req("GET", "/atividades/arquivadas", nil, opcoes{}), http.StatusOK)
