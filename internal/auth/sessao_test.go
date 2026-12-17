@@ -167,3 +167,38 @@ func TestSessao_ErrosDistinguemSemSessaoDeExpirada(t *testing.T) {
 		t.Errorf("cookie inválido: %v", err)
 	}
 }
+
+// Cookie adulterado ou vencido nunca gera cookie de renovação.
+func TestSessao_RenovandoNaoRenovaCookieRuim(t *testing.T) {
+	inicio := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	s := NovasSessoes("segredo", false).ComRelogio(func() time.Time { return inicio })
+	rec := httptest.NewRecorder()
+	_ = s.Iniciar(rec, domain.Usuario{ID: 3, Email: "eu@exemplo.com", Nome: "Eu"})
+	bom := cookieDe(t, rec)
+
+	conteudo, mac, _ := strings.Cut(bom.Value, ".")
+	casos := map[string]struct {
+		valor string
+		agora time.Time
+	}{
+		"vencido":            {bom.Value, inicio.Add(duracaoSessao + time.Second)},
+		"MAC adulterado":     {conteudo + "." + strings.Repeat("A", len(mac)), inicio.Add(20 * 24 * time.Hour)},
+		"conteúdo trocado":   {"e30." + mac, inicio.Add(20 * 24 * time.Hour)},
+		"sem ponto":          {"lixo", inicio.Add(20 * 24 * time.Hour)},
+		"assinado por outro": {NovasSessoes("outro", false).assinar(cookieSessao, []byte(`{"exp":9999999999,"d":{}}`)), inicio},
+	}
+	for nome, c := range casos {
+		t.Run(nome, func(t *testing.T) {
+			s.ComRelogio(func() time.Time { return c.agora })
+			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			req.AddCookie(&http.Cookie{Name: cookieSessao, Value: c.valor})
+			rec := httptest.NewRecorder()
+			if _, err := s.UsuarioRenovando(rec, req); !errors.Is(err, ErrSessaoExpirada) {
+				t.Fatalf("erro = %v, quero ErrSessaoExpirada", err)
+			}
+			if cs := rec.Result().Cookies(); len(cs) != 0 {
+				t.Errorf("não deveria gravar cookie, veio %+v", cs)
+			}
+		})
+	}
+}

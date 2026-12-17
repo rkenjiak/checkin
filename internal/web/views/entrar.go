@@ -19,5 +19,5 @@ func (o OpEntrar) href() templ.SafeURL {
 	if o.HrefGoogle == "" {
 		return "/auth/google"
 	}
-	return templ.SafeURL(o.HrefGoogle) //nolint:gosec // montado por auth.URLGoogle, só caminho local
+	return templ.URL(o.HrefGoogle) // montado por auth.URLGoogle; templ.URL ainda sanitiza
 }

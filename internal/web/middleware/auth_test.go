@@ -3,6 +3,7 @@ package middleware_test
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -112,6 +113,26 @@ func TestRequerUsuario_SemSessao(t *testing.T) {
 			status: http.StatusSeeOther, destino: "/entrar?erro=expirou",
 		},
 		{
+			nome: "Referer com host que só começa igual é de outra origem", metodo: http.MethodPost, alvo: "/atividades/3/arquivar",
+			cookie: vencido, cabec: map[string]string{"Referer": "https://example.com.evil.com/atividades/3"},
+			status: http.StatusSeeOther, destino: "/entrar?erro=expirou",
+		},
+		{
+			nome: "Referer com usuário embutido é recusado", metodo: http.MethodPost, alvo: "/atividades/3/arquivar",
+			cookie: vencido, cabec: map[string]string{"Referer": "https://evil.com@example.com/atividades/3"},
+			status: http.StatusSeeOther, destino: "/entrar?erro=expirou",
+		},
+		{
+			nome: "HX-Current-URL sem esquema http(s) é recusado", metodo: http.MethodPost, alvo: "/atividades/3/arquivar", htmx: true,
+			cookie: vencido, cabec: map[string]string{"HX-Current-URL": "ftp://example.com/atividades/3"},
+			status: http.StatusUnauthorized, destino: "/entrar?erro=expirou",
+		},
+		{
+			nome: "host em maiúsculas é a mesma origem", metodo: http.MethodPost, alvo: "/atividades/3/arquivar", htmx: true,
+			cookie: vencido, cabec: map[string]string{"HX-Current-URL": "https://EXAMPLE.com/atividades/3"},
+			status: http.StatusUnauthorized, destino: "/entrar?erro=expirou&volta=%2Fatividades%2F3",
+		},
+		{
 			nome: "GET de caminho //exemplo.com não vira volta", metodo: http.MethodGet, alvo: "//exemplo.com",
 			status: http.StatusSeeOther, destino: "/entrar",
 		},
@@ -145,6 +166,68 @@ func TestRequerUsuario_SemSessao(t *testing.T) {
 			if got := rec.Header().Get(cab); got != c.destino {
 				t.Errorf("%s = %q, quero %q", cab, got, c.destino)
 			}
+			if got := rec.Header().Values("Vary"); !slices.Contains(got, "HX-Request") {
+				t.Errorf("Vary = %q, quero HX-Request", got)
+			}
 		})
+	}
+}
+
+// Sessão vencida ou adulterada: a resposta apaga o cookie (e nunca renova),
+// para a próxima visita ser uma primeira visita, sem "Sua sessão expirou".
+func TestRequerUsuario_ApagaCookieRuim(t *testing.T) {
+	agora := inicio
+	s := auth.NovasSessoes("segredo", false).ComRelogio(func() time.Time { return agora })
+	bom := cookieSessao(t, s)
+	vencido := *bom
+	adulterado := *bom
+	adulterado.Value += "x"
+	agora = inicio.Add(20 * 24 * time.Hour) // estaria no prazo de renovar
+
+	for _, c := range []struct {
+		nome   string
+		cookie *http.Cookie
+		agora  time.Time
+		htmx   bool
+	}{
+		{"vencido", &vencido, inicio.Add(31 * 24 * time.Hour), false},
+		{"vencido (htmx)", &vencido, inicio.Add(31 * 24 * time.Hour), true},
+		{"adulterado", &adulterado, inicio.Add(20 * 24 * time.Hour), false},
+		{"adulterado (htmx)", &adulterado, inicio.Add(20 * 24 * time.Hour), true},
+	} {
+		t.Run(c.nome, func(t *testing.T) {
+			agora = c.agora
+			req := httptest.NewRequest(http.MethodGet, "/atividades", nil)
+			req.AddCookie(c.cookie)
+			if c.htmx {
+				req.Header.Set("HX-Request", "true")
+			}
+			rec := httptest.NewRecorder()
+			protegido(s).ServeHTTP(rec, req)
+			if rec.Code != http.StatusSeeOther && rec.Code != http.StatusUnauthorized {
+				t.Fatalf("status %d", rec.Code)
+			}
+			cs := rec.Result().Cookies()
+			if len(cs) != 1 || cs[0].Name != "checkin_sessao" || cs[0].MaxAge >= 0 || cs[0].Value != "" {
+				t.Fatalf("esperava só o cookie de sessão apagado, veio %+v", cs)
+			}
+
+			// A visita seguinte, sem o cookie, não fala em sessão expirada.
+			rec = httptest.NewRecorder()
+			protegido(s).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/atividades", nil))
+			if got := rec.Header().Get("Location"); got != "/entrar?volta=%2Fatividades" {
+				t.Errorf("visita seguinte: Location = %q", got)
+			}
+		})
+	}
+}
+
+// Sem sessão nenhuma, nada de cookie na resposta.
+func TestRequerUsuario_SemCookieNaoGravaCookie(t *testing.T) {
+	s := auth.NovasSessoes("segredo", false)
+	rec := httptest.NewRecorder()
+	protegido(s).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if cs := rec.Result().Cookies(); len(cs) != 0 {
+		t.Errorf("não deveria gravar cookie, veio %+v", cs)
 	}
 }

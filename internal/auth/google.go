@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -119,7 +120,7 @@ func (g *Google) Callback(w http.ResponseWriter, r *http.Request) {
 	volta := VoltaSegura(est.Volta)
 
 	q := r.URL.Query()
-	if q.Get("state") != est.State {
+	if !iguais(q.Get("state"), est.State) {
 		g.falhar(w, r, volta, "state não confere", nil)
 		return
 	}
@@ -143,7 +144,7 @@ func (g *Google) Callback(w http.ResponseWriter, r *http.Request) {
 		g.falhar(w, r, volta, "verificar ID token", err)
 		return
 	}
-	if idt.Nonce != est.Nonce {
+	if !iguais(idt.Nonce, est.Nonce) {
 		g.falhar(w, r, volta, "nonce não confere", nil)
 		return
 	}
@@ -193,6 +194,12 @@ func (g *Google) permitido(email string) bool {
 func (g *Google) falhar(w http.ResponseWriter, r *http.Request, volta, motivo string, err error) {
 	g.log.WarnContext(r.Context(), "falha no login com Google", "motivo", motivo, "erro", err)
 	http.Redirect(w, r, URLEntrar(volta, ErroLoginFalhou), http.StatusSeeOther)
+}
+
+// iguais compara em tempo constante e recusa vazios (um estado sem state ou
+// nonce nunca confere).
+func iguais(recebido, esperado string) bool {
+	return esperado != "" && subtle.ConstantTimeCompare([]byte(recebido), []byte(esperado)) == 1
 }
 
 func aleatorio() string {

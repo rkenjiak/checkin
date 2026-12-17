@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"checkin/internal/auth"
 	"checkin/internal/domain"
@@ -18,6 +19,10 @@ import (
 //   - htmx: 401 + HX-Redirect: /entrar?volta=<caminho>. O htmx faz uma
 //     navegação completa; a página de login nunca entra num card.
 //   - sem htmx: 303 para /entrar?volta=<caminho>.
+//
+// Sessão vencida ou adulterada também apaga o cookie, para que as próximas
+// visitas não mostrem "Sua sessão expirou" para sempre. As respostas variam
+// com HX-Request (Vary), para nenhum cache trocar o 401 do htmx pelo 303.
 func RequerUsuario(sessoes *auth.Sessoes, usuarioLocal *domain.Usuario) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -25,14 +30,19 @@ func RequerUsuario(sessoes *auth.Sessoes, usuarioLocal *domain.Usuario) Middlewa
 				next.ServeHTTP(w, r.WithContext(auth.ComUsuario(r.Context(), *usuarioLocal)))
 				return
 			}
+			w.Header().Add("Vary", "HX-Request")
 			u, err := sessoes.UsuarioRenovando(w, r)
 			if err != nil {
 				htmx := r.Header.Get("HX-Request") == "true"
+				expirada := errors.Is(err, auth.ErrSessaoExpirada)
+				if expirada {
+					sessoes.Encerrar(w)
+				}
 				erro := ""
 				// "Sua sessão expirou" só quando havia sessão: cookie vencido ou
 				// inválido, ou uma requisição htmx (só sai de uma página do app
 				// já aberta; o navegador apaga o cookie vencido sozinho).
-				if errors.Is(err, auth.ErrSessaoExpirada) || htmx {
+				if expirada || htmx {
 					erro = auth.ErroSessaoExpirada
 				}
 				destino := auth.URLEntrar(caminhoDeVolta(r, htmx), erro)
@@ -65,13 +75,15 @@ func caminhoDeVolta(r *http.Request, htmx bool) string {
 	return "/"
 }
 
-// caminhoLocal extrai caminho+query de uma URL absoluta do próprio host.
+// caminhoLocal extrai caminho+query de uma URL http(s) absoluta do próprio
+// host (sem usuário embutido, ex.: "https://evil.com@example.com/").
 func caminhoLocal(r *http.Request, bruto string) string {
-	if bruto == "" {
+	if bruto == "" || r.Host == "" {
 		return ""
 	}
 	u, err := url.Parse(bruto)
-	if err != nil || u.Host != r.Host {
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil ||
+		!strings.EqualFold(u.Host, r.Host) {
 		return ""
 	}
 	return auth.VoltaSegura(u.RequestURI())
