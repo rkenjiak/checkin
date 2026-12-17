@@ -3,6 +3,7 @@ package domain
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"testing"
 	"time"
 )
@@ -421,15 +422,11 @@ func TestBordasDatas_Meses28A31Dias(t *testing.T) {
 				rMes[d] = 100
 			}
 			rComBordas := Registros{antUltimo: 100, proxPrimeiro: 100}
-			for d, v := range rMes {
-				rComBordas[d] = v
-			}
+			maps.Copy(rComBordas, rMes)
 
 			// Diária cobrindo todos os dias do mês + dia 1 do próximo: m.dias + 1.
 			rMesEProx := Registros{proxPrimeiro: 100}
-			for d, v := range rMes {
-				rMesEProx[d] = v
-			}
+			maps.Copy(rMesEProx, rMes)
 			if e := AvaliarSequencia(diaria, MetaUnica(diaria.Meta()), rMesEProx, proxPrimeiro); e.Atual != m.dias+1 || e.Recorde != m.dias+1 {
 				t.Errorf("diária mês inteiro + 1: %+v; quero %d", e, m.dias+1)
 			}
