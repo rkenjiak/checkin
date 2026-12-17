@@ -15,6 +15,7 @@ import (
 func TestCheckins(t *testing.T) {
 	db, st := abrirMemoria(t)
 	testarCheckins(t, db, st)
+	testarSomarSubtrair(t, st)
 }
 
 // testarCheckins roda nos dois drivers (local e libSQL): o upsert
@@ -122,5 +123,95 @@ func testarCheckins(t *testing.T, db *sql.DB, st *store.Store) {
 	var orfaos int
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM checkins_dia WHERE atividade_id = ?", academia.ID).Scan(&orfaos); err != nil || orfaos != 0 {
 		t.Errorf("registros depois de excluir: %d (%v)", orfaos, err)
+	}
+}
+
+// testarSomarSubtrair roda nos dois drivers: somar acumula com teto
+// 99.999.999 centésimos, subtrair tem piso 0 (dia sem linha continua 0), e as
+// mesmas guardas de dono e "não arquivada" do DefinirCheckin (RF-08).
+func testarSomarSubtrair(t *testing.T, st *store.Store) {
+	t.Helper()
+	ctx := context.Background()
+	dia := func(d int) domain.Data { return domain.NovaData(2026, time.December, d) }
+	u, err := st.SalvarUsuario(ctx, "somar@exemplo.com", "Soma")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bia, err := st.SalvarUsuario(ctx, "bia-somar@exemplo.com", "Bia")
+	if err != nil {
+		t.Fatal(err)
+	}
+	agua, err := st.CriarAtividade(ctx, u.ID, dados(t, domain.EntradaAtividade{
+		Nome: "Água", Tipo: "QUANTIDADE", Unidade: "ml", ValoresRapidos: []string{"250"}, ModoMeta: "DIARIA", AlvoDia: "2000",
+	}), dia(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	somar := func(d domain.Data, v, quero domain.Centesimos) {
+		t.Helper()
+		got, err := st.SomarCheckin(ctx, u.ID, agua.ID, d, v)
+		if err != nil || got != quero {
+			t.Fatalf("somar %d em %s = %d (%v), quero %d", v, d, got, err, quero)
+		}
+	}
+	subtrair := func(d domain.Data, v, quero domain.Centesimos) {
+		t.Helper()
+		got, err := st.SubtrairCheckin(ctx, u.ID, agua.ID, d, v)
+		if err != nil || got != quero {
+			t.Fatalf("subtrair %d em %s = %d (%v), quero %d", v, d, got, err, quero)
+		}
+	}
+
+	somar(dia(16), 250_00, 250_00) // 1º registro do dia: INSERT
+	somar(dia(16), 1000_00, 1250_00)
+	somar(dia(16), 5_20, 1255_20)
+	subtrair(dia(16), 5_20, 1250_00)
+	subtrair(dia(16), 2000_00, 0) // piso 0
+	subtrair(dia(16), 1_00, 0)
+	subtrair(dia(15), 1_00, 0) // dia sem linha: nada a subtrair, sem erro
+
+	// Teto: o total nunca passa de 99.999.999 centésimos (o CHECK do banco).
+	somar(dia(14), domain.ValorMaximoDia-1_00, domain.ValorMaximoDia-1_00)
+	somar(dia(14), 99_999_99, domain.ValorMaximoDia)
+	somar(dia(14), 1, domain.ValorMaximoDia)
+	subtrair(dia(14), 99_999_99, domain.ValorMaximoDia-99_999_99)
+
+	regs, err := st.ListarCheckinsDesde(ctx, u.ID, dia(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	quero := domain.Registros{dia(14): domain.ValorMaximoDia - 99_999_99} // 16/12 voltou a 0 = sem registro
+	if !reflect.DeepEqual(regs[agua.ID], quero) {
+		t.Errorf("registros = %v, quero %v", regs[agua.ID], quero)
+	}
+
+	// Outro usuário e inexistente: 404, nada muda.
+	if _, err := st.SomarCheckin(ctx, bia.ID, agua.ID, dia(16), 1_00); !errors.Is(err, domain.ErrNaoEncontrado) {
+		t.Errorf("somar de outro usuário: %v", err)
+	}
+	if _, err := st.SubtrairCheckin(ctx, bia.ID, agua.ID, dia(14), 1_00); !errors.Is(err, domain.ErrNaoEncontrado) {
+		t.Errorf("subtrair de outro usuário: %v", err)
+	}
+	if _, err := st.SubtrairCheckin(ctx, u.ID, 999999, dia(14), 1_00); !errors.Is(err, domain.ErrNaoEncontrado) {
+		t.Errorf("subtrair de inexistente: %v", err)
+	}
+
+	// Arquivada: não soma nem subtrai (RN-08), com ou sem linha no dia.
+	if _, err := st.ArquivarAtividade(ctx, u.ID, agua.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SomarCheckin(ctx, u.ID, agua.ID, dia(16), 1_00); !errors.Is(err, domain.ErrAtividadeArquivada) {
+		t.Errorf("somar em arquivada: %v", err)
+	}
+	for _, d := range []domain.Data{dia(14), dia(13)} {
+		if _, err := st.SubtrairCheckin(ctx, u.ID, agua.ID, d, 1_00); !errors.Is(err, domain.ErrAtividadeArquivada) {
+			t.Errorf("subtrair em arquivada (%s): %v", d, err)
+		}
+	}
+	if _, err := st.DesarquivarAtividade(ctx, u.ID, agua.ID); err != nil {
+		t.Fatal(err)
+	}
+	if regs, err := st.ListarCheckinsDesde(ctx, u.ID, dia(1)); err != nil || !reflect.DeepEqual(regs[agua.ID], quero) {
+		t.Errorf("arquivada mudou os registros: %v (%v)", regs[agua.ID], err)
 	}
 }

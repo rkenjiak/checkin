@@ -33,6 +33,55 @@ func (s *Store) DefinirCheckin(ctx context.Context, usuarioID, atividadeID int64
 	return domain.Centesimos(v), nil
 }
 
+// SomarCheckin soma delta ao total do dia (Contagem e Quantidade), com teto
+// domain.ValorMaximoDia. Um comando só, como DefinirCheckin; delta já vem
+// validado pelo domínio. Devolve o total novo. Mesmos erros de DefinirCheckin.
+func (s *Store) SomarCheckin(ctx context.Context, usuarioID, atividadeID int64, data domain.Data, delta domain.Centesimos) (domain.Centesimos, error) {
+	v, err := s.q.SomarCheckin(ctx, db.SomarCheckinParams{
+		Data:        data.String(),
+		Delta:       int64(delta),
+		Agora:       s.agoraMs(),
+		AtividadeID: atividadeID,
+		UsuarioID:   usuarioID,
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, s.porQueNaoRegistrou(ctx, usuarioID, atividadeID)
+	}
+	if err != nil {
+		return 0, fmt.Errorf("somar check-in da atividade %d em %s: %w", atividadeID, data, err)
+	}
+	return domain.Centesimos(v), nil
+}
+
+// SubtrairCheckin subtrai delta do total do dia (o "−" e o desfazer), com
+// piso 0. Dia sem registro continua 0 (nada a subtrair, sem erro). Devolve o
+// total novo. Mesmos erros de DefinirCheckin.
+func (s *Store) SubtrairCheckin(ctx context.Context, usuarioID, atividadeID int64, data domain.Data, delta domain.Centesimos) (domain.Centesimos, error) {
+	v, err := s.q.SubtrairCheckin(ctx, db.SubtrairCheckinParams{
+		Delta:       int64(delta),
+		Agora:       s.agoraMs(),
+		AtividadeID: atividadeID,
+		Data:        data.String(),
+		UsuarioID:   usuarioID,
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		// Sem linha no dia: ou a atividade não aceita registro (erro), ou
+		// simplesmente não havia nada para subtrair (total 0).
+		a, err := s.ObterAtividade(ctx, usuarioID, atividadeID)
+		if err != nil {
+			return 0, err
+		}
+		if a.Arquivada() {
+			return 0, domain.ErrAtividadeArquivada
+		}
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("subtrair check-in da atividade %d em %s: %w", atividadeID, data, err)
+	}
+	return domain.Centesimos(v), nil
+}
+
 // porQueNaoRegistrou distingue, depois de um check-in sem linhas, a
 // atividade inexistente (ou de outro usuário) da arquivada.
 func (s *Store) porQueNaoRegistrou(ctx context.Context, usuarioID, id int64) error {
