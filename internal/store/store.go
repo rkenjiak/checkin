@@ -117,6 +117,15 @@ func Novo(sqlDB *sql.DB) *Store {
 	return &Store{db: sqlDB, q: db.New(sqlDB), agora: time.Now}
 }
 
+// ComRelogio troca o relógio dos timestamps técnicos (criado_em,
+// arquivada_em…); nil mantém time.Now. Os testes injetam um fixo.
+func (s *Store) ComRelogio(agora func() time.Time) *Store {
+	if agora != nil {
+		s.agora = agora
+	}
+	return s
+}
+
 // Ping verifica se o banco responde (usado pelo /health).
 func (s *Store) Ping(ctx context.Context) error {
 	return s.db.PingContext(ctx)

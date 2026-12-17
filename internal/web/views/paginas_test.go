@@ -85,11 +85,20 @@ func paginas() map[string]templ.Component {
 	comModelos := FormVazio()
 	comModelos.Atalhos = []AtalhoModelo{{Slug: "a", Nome: "Água", Meta: "2.000 ml por dia"}, {Slug: "b", Nome: "Ler", Meta: "todo dia"}}
 	comModelos.Modelo = "a"
+	arquivada := atividades[0]
+	arquivada.ArquivadaEm = time.Date(2026, 12, 2, 15, 0, 0, 0, time.UTC)
+	nomeArquivado := FormVazio()
+	nomeArquivado.Erros = domain.ErrosValidacao{"nome": domain.ErrNomeArquivado.Mensagem}
 
 	return map[string]templ.Component{
-		"atividades vazia":     PaginaAtividades(p, nil),
-		"atividades com itens": PaginaAtividades(p, atividades),
+		"atividades vazia":     PaginaAtividades(p, nil, 0),
+		"atividades com itens": PaginaAtividades(p, atividades, 3),
+		"só arquivadas":        PaginaAtividades(p, nil, 1),
+		"arquivadas":           PaginaArquivadas(p, []domain.Atividade{arquivada}),
+		"arquivadas vazia":     PaginaArquivadas(p, nil),
 		"atividade":            PaginaAtividade(p, atividades[1]),
+		"atividade arquivada":  PaginaAtividade(p, arquivada),
+		"nome de arquivada":    PaginaFormAtividade(pf, nomeArquivado),
 		"nova":                 PaginaFormAtividade(pf, FormVazio()),
 		"nova com erros":       PaginaFormAtividade(pf, comErros),
 		"nova com modelos":     PaginaFormAtividade(pf, comModelos),

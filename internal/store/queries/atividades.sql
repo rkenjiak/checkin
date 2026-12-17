@@ -3,6 +3,20 @@ SELECT * FROM atividades
 WHERE usuario_id = @usuario_id AND arquivada_em IS NULL
 ORDER BY nome_chave, id;
 
+-- name: ListarArquivadas :many
+SELECT * FROM atividades
+WHERE usuario_id = @usuario_id AND arquivada_em IS NOT NULL
+ORDER BY nome_chave, id;
+
+-- name: ContarArquivadas :one
+SELECT count(*) FROM atividades
+WHERE usuario_id = @usuario_id AND arquivada_em IS NOT NULL;
+
+-- name: NomeArquivado :one
+-- Diz se o nome_chave pertence a uma arquivada (para explicar o UNIQUE).
+SELECT count(*) FROM atividades
+WHERE usuario_id = @usuario_id AND nome_chave = @nome_chave AND arquivada_em IS NOT NULL;
+
 -- name: ObterAtividade :one
 SELECT * FROM atividades
 WHERE id = @id AND usuario_id = @usuario_id;
@@ -38,6 +52,21 @@ SET nome = @nome,
     alvo_dia = sqlc.narg(alvo_dia),
     vezes_semana = sqlc.narg(vezes_semana),
     dias_semana = sqlc.narg(dias_semana),
+    atualizado_em = @agora
+WHERE id = @id AND usuario_id = @usuario_id AND arquivada_em IS NULL
+RETURNING *;
+
+-- name: ArquivarAtividade :one
+-- Idempotente: arquivar de novo mantem a data original.
+UPDATE atividades
+SET arquivada_em = coalesce(arquivada_em, @agora),
+    atualizado_em = @agora
+WHERE id = @id AND usuario_id = @usuario_id
+RETURNING *;
+
+-- name: DesarquivarAtividade :one
+UPDATE atividades
+SET arquivada_em = NULL,
     atualizado_em = @agora
 WHERE id = @id AND usuario_id = @usuario_id
 RETURNING *;

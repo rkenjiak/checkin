@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -211,9 +212,17 @@ func lerDiasSemana(entradas []string) (DiasSemana, bool) {
 // sem diferenciar maiúsculas nem acentos (RN-09).
 var ErrNomeDuplicado = &ErroRegra{Campo: "nome", Mensagem: "Você já tem uma atividade com esse nome."}
 
+// ErrNomeArquivado: o nome colide com uma atividade arquivada, que continua
+// contando para a unicidade (RF-06). O formulário mostra um link para
+// Arquivadas, de onde ela pode ser desarquivada.
+var ErrNomeArquivado = &ErroRegra{Campo: "nome", Mensagem: "Você já tem uma atividade com esse nome, mas ela está arquivada."}
+
+// ErrAtividadeArquivada: arquivada é somente leitura; desarquive para editar.
+var ErrAtividadeArquivada = errors.New("atividade arquivada")
+
 // ErrLimiteAtividades: proteção contra abuso, já que qualquer conta Google pode entrar
-// se ALLOWED_EMAILS não estiver definido.
+// se ALLOWED_EMAILS não estiver definido. As arquivadas contam (RF-06).
 var ErrLimiteAtividades = &ErroRegra{
 	Campo:    CampoGeral,
-	Mensagem: fmt.Sprintf("Você atingiu o limite de %d atividades.", MaxAtividadesPorUsuario),
+	Mensagem: fmt.Sprintf("Você atingiu o limite de %d atividades, contando as arquivadas.", MaxAtividadesPorUsuario),
 }

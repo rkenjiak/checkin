@@ -16,6 +16,7 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 ### Adicionado
 
 - Mudar a meta não reescreve o passado: a nova meta vale a partir de hoje ("A nova meta vale a partir de hoje.") e as metas anteriores ficam guardadas para avaliar os dias e semanas já passados com a meta da época. Mudar a meta mais de uma vez no mesmo dia guarda só a anterior a hoje. Ao escolher outro tipo de meta na edição, o formulário avisa que a sequência e o recorde recomeçam (os registros continuam).
+- Arquivar e desarquivar atividades: [Arquivar] fica na zona de perigo da edição e a página Arquivadas (`/atividades/arquivadas`) lista as arquivadas com a data e [Desarquivar]. A arquivada some de Atividades (que ganha o link "Arquivadas (n)") e sua página fica somente leitura, com a faixa "Atividade arquivada · Desarquivar". Arquivadas continuam contando para o limite de 100 e para nomes repetidos: usar o nome de uma arquivada avisa que ela está arquivada, com link para Arquivadas.
 
 ### Modificado
 

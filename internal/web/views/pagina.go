@@ -208,13 +208,17 @@ func (f FormAtividade) primeiroErro() string {
 // formulário, com o erro de validação dele (se houver). A mensagem de erro
 // fica em idCampo(nome)+"-erro". O primeiro campo com erro ganha autofocus.
 func (f FormAtividade) campo(nome, rotulo string) OpCampo {
-	return OpCampo{
+	o := OpCampo{
 		ID:     f.idCampo(nome),
 		Nome:   nome,
 		Rotulo: rotulo,
 		Erro:   f.Erros[nome],
 		Foco:   nome == f.primeiroErro(),
 	}
+	if nome == "nome" && o.Erro == domain.ErrNomeArquivado.Mensagem {
+		o.AcaoErro = linkArquivadas()
+	}
+	return o
 }
 
 // unidadeMarcada informa se o chip u está escolhido.
@@ -272,6 +276,13 @@ func (f FormAtividade) voltar() string {
 	}
 	return urlAtividade(f.ID)
 }
+
+// URLArquivadas é a página das atividades arquivadas.
+const URLArquivadas = "/atividades/arquivadas"
+
+// VoltarArquivadas é o valor do campo "voltar" do [Desarquivar] da página
+// Arquivadas: depois de desarquivar, volta para ela (e não para a atividade).
+const VoltarArquivadas = "arquivadas"
 
 // URLAtividade é a página da atividade.
 func URLAtividade(id int64) string { return urlAtividade(id) }
@@ -338,4 +349,24 @@ func atributosChipUnidade(grupo OpCampo, i int, sugestoes string) templ.Attribut
 	attrs := grupo.AtributosItem(i)
 	attrs["data-sugestoes"] = sugestoes
 	return attrs
+}
+
+func urlArquivar(id int64) string    { return urlAtividade(id) + "/arquivar" }
+func urlDesarquivar(id int64) string { return urlAtividade(id) + "/desarquivar" }
+
+// rotuloArquivadas é o link de /atividades: "Arquivadas (3)".
+func rotuloArquivadas(n int) string { return fmt.Sprintf("Arquivadas (%d)", n) }
+
+// arquivadaEm é a data de arquivamento em dd/mm/aaaa (São Paulo).
+func arquivadaEm(a domain.Atividade) string {
+	return "arquivada em " + domain.FormatarDataBR(a.ArquivadaEm)
+}
+
+// tituloListaVazia: sem nenhuma ativa, diferencia quem nunca criou de quem
+// arquivou tudo (UX §3.1, "Só arquivadas").
+func tituloListaVazia(arquivadas int) string {
+	if arquivadas > 0 {
+		return "Nenhuma atividade ativa."
+	}
+	return "Você ainda não acompanha nada."
 }

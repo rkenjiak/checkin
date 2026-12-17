@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"checkin/internal/domain"
 )
@@ -193,14 +194,70 @@ func TestFormulario_TetoDeContagemParaSugestoes(t *testing.T) {
 
 func TestPaginaAtividades(t *testing.T) {
 	p := Pagina{Titulo: "Atividades"}
-	vazia := renderizar(t, PaginaAtividades(p, nil))
+	vazia := renderizar(t, PaginaAtividades(p, nil, 0))
 	contemTodos(t, vazia, "Você ainda não acompanha nada.", `href="/atividades/nova"`)
+	naoContemNenhum(t, vazia, "Arquivadas")
 
-	lista := renderizar(t, PaginaAtividades(p, []domain.Atividade{
+	soArquivadas := renderizar(t, PaginaAtividades(p, nil, 2))
+	contemTodos(t, soArquivadas, "Nenhuma atividade ativa.", `href="/atividades/arquivadas"`, "Arquivadas (2)")
+
+	ativas := []domain.Atividade{
 		{ID: 4, Nome: "Beber água", Tipo: domain.TipoQuantidade, Unidade: "ml", ModoMeta: domain.MetaDiaria, AlvoDia: 200000},
-	}))
+	}
+	lista := renderizar(t, PaginaAtividades(p, ativas, 0))
 	contemTodos(t, lista, `href="/atividades/4"`, "Beber água", "Quantidade · 2.000 ml por dia", `href="/atividades/nova"`)
-	naoContemNenhum(t, lista, "Excluir", "hx-confirm")
+	// Arquivar e excluir nunca na lista principal (RF-06).
+	naoContemNenhum(t, lista, "Excluir", "hx-confirm", "Arquivar", "/arquivar", "Arquivadas")
+
+	comArquivadas := renderizar(t, PaginaAtividades(p, ativas, 3))
+	contemTodos(t, comArquivadas, `href="/atividades/arquivadas"`, "Arquivadas (3)")
+	naoContemNenhum(t, comArquivadas, "/arquivar", "/desarquivar")
+}
+
+func TestPaginaArquivadas(t *testing.T) {
+	p := Pagina{Titulo: "Arquivadas"}
+	vazia := renderizar(t, PaginaArquivadas(p, nil))
+	contemTodos(t, vazia, "Nada arquivado.")
+
+	html := renderizar(t, PaginaArquivadas(p, []domain.Atividade{{
+		ID: 7, Nome: "Corrida", Tipo: domain.TipoSimNao, ModoMeta: domain.MetaDiaria, AlvoDia: 100,
+		// 02/12 01:30 UTC ainda é 01/12 em São Paulo.
+		ArquivadaEm: time.Date(2026, 12, 2, 1, 30, 0, 0, time.UTC),
+	}}))
+	contemTodos(t, html, "Corrida", "arquivada em 01/12/2026", `href="/atividades/7"`,
+		`action="/atividades/7/desarquivar"`, `hx-post="/atividades/7/desarquivar"`,
+		`name="voltar" value="arquivadas"`, "Desarquivar", `aria-label="Desarquivar Corrida"`)
+	naoContemNenhum(t, html, "Nada arquivado.")
+}
+
+func TestFormulario_ZonaDePerigoSoNaEdicao(t *testing.T) {
+	p := Pagina{Titulo: "Editar"}
+	nova := renderizar(t, PaginaFormAtividade(p, FormVazio()))
+	naoContemNenhum(t, nova, "Zona de perigo", "/arquivar")
+
+	edicao := renderizar(t, PaginaFormAtividade(p, FormDeAtividade(domain.Atividade{
+		ID: 5, Nome: "Ler", Tipo: domain.TipoSimNao, ModoMeta: domain.MetaDiaria, AlvoDia: 100,
+	})))
+	contemTodos(t, edicao, "Zona de perigo", `action="/atividades/5/arquivar"`, `hx-post="/atividades/5/arquivar"`, "Arquivar")
+	// A zona de perigo fica fora do formulário (que o htmx troca no 422).
+	if strings.Index(edicao, "Zona de perigo") < strings.Index(edicao, "</form>") {
+		t.Error("zona de perigo deveria vir depois do formulário de edição")
+	}
+}
+
+func TestFormulario_NomeDeArquivadaLevaParaArquivadas(t *testing.T) {
+	form := FormVazio()
+	form.Erros = domain.ErrosValidacao{"nome": domain.ErrNomeArquivado.Mensagem}
+	html := renderizar(t, FormularioAtividade(form))
+	contemTodos(t, html, "ela está arquivada", `href="/atividades/arquivadas"`, "Ver arquivadas")
+	// Texto e link separados (na tela e no que o aria-describedby lê): nada
+	// de "arquivada.Ver arquivadas".
+	if !strings.Contains(html, "ela está arquivada. <a ") {
+		t.Errorf("mensagem colada no link: %s", html[strings.Index(html, "ela está arquivada"):][:80])
+	}
+
+	form.Erros = domain.ErrosValidacao{"nome": domain.ErrNomeDuplicado.Mensagem}
+	naoContemNenhum(t, renderizar(t, FormularioAtividade(form)), `href="/atividades/arquivadas"`)
 }
 
 func TestPaginaAtividade(t *testing.T) {
@@ -211,4 +268,11 @@ func TestPaginaAtividade(t *testing.T) {
 	html := renderizar(t, PaginaAtividade(Pagina{Titulo: a.Nome}, a))
 	contemTodos(t, html, "<h1", "Leitura", "Contagem · 10 vezes por dia, 3x por semana", "Antes de dormir",
 		`href="/atividades/9/editar"`, "Editar", "5 vezes")
+	naoContemNenhum(t, html, "Atividade arquivada", "/desarquivar")
+
+	// Arquivada: faixa com [Desarquivar] e somente leitura (sem [Editar]).
+	a.ArquivadaEm = time.Date(2026, 12, 2, 15, 0, 0, 0, time.UTC)
+	html = renderizar(t, PaginaAtividade(Pagina{Titulo: a.Nome}, a))
+	contemTodos(t, html, `role="status"`, "Atividade arquivada", `action="/atividades/9/desarquivar"`, "Desarquivar", "Leitura")
+	naoContemNenhum(t, html, "/editar", `name="voltar"`)
 }

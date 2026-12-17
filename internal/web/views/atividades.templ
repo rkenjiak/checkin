@@ -10,8 +10,9 @@ import (
 const idFormAtividade = "form-atividade"
 
 // PaginaAtividades é a lista das atividades ativas, em ordem alfabética, com
-// o resumo da meta (docs/UX.md §3.7).
-templ PaginaAtividades(p Pagina, atividades []domain.Atividade) {
+// o resumo da meta, e o link "Arquivadas (n)" quando n > 0 (docs/UX.md §3.7).
+// Arquivar e excluir nunca aparecem aqui (RF-06).
+templ PaginaAtividades(p Pagina, atividades []domain.Atividade, arquivadas int) {
 	@Base(p) {
 		<div class="space-y-6">
 			<div class="flex flex-wrap items-center justify-between gap-3">
@@ -26,7 +27,7 @@ templ PaginaAtividades(p Pagina, atividades []domain.Atividade) {
 			if len(atividades) == 0 {
 				@EstadoVazio(OpEstadoVazio{
 					Icone:  IconeList("size-6"),
-					Titulo: "Você ainda não acompanha nada.",
+					Titulo: tituloListaVazia(arquivadas),
 				}) {
 					@Botao(OpBotao{Variante: BotaoPrimario, Href: "/atividades/nova", Classe: "mt-4"}) {
 						@IconePlus("size-5")
@@ -51,11 +52,81 @@ templ PaginaAtividades(p Pagina, atividades []domain.Atividade) {
 					}
 				</ul>
 			}
+			if arquivadas > 0 {
+				<a href={ templ.SafeURL(URLArquivadas) } class="alvo w-full justify-between gap-3 rounded-xl px-5 font-medium text-texto-secundario hover:bg-superficie-sutil">
+					{ rotuloArquivadas(arquivadas) }
+					@IconeChevronRight("size-5 shrink-0 text-texto-suave")
+				</a>
+			}
 		</div>
 	}
 }
 
+// PaginaArquivadas lista as arquivadas com a data e [Desarquivar] (docs/UX.md
+// §3.7). Desarquivar volta para esta página.
+templ PaginaArquivadas(p Pagina, arquivadas []domain.Atividade) {
+	@Base(p) {
+		<div class="space-y-6">
+			@Botao(OpBotao{Variante: BotaoFantasma, Href: "/atividades", Classe: "-ml-2 px-2"}) {
+				@IconeChevronLeft("size-5")
+				Atividades
+			}
+			<h1 class="text-2xl font-semibold">Arquivadas</h1>
+			if len(arquivadas) == 0 {
+				@EstadoVazio(OpEstadoVazio{Icone: IconeList("size-6"), Titulo: "Nada arquivado."})
+			} else {
+				<ul class="divide-y divide-borda overflow-hidden rounded-2xl border border-borda bg-superficie shadow-cartao">
+					for _, a := range arquivadas {
+						<li class="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+							<a href={ templ.SafeURL(urlAtividade(a.ID)) } class="alvo min-w-0 flex-1 flex-col items-start justify-center">
+								<span class="block font-medium break-words">{ a.Nome }</span>
+								<span class="block text-sm text-texto-secundario">{ arquivadaEm(a) }</span>
+							</a>
+							@formDesarquivar(a, VoltarArquivadas)
+						</li>
+					}
+				</ul>
+			}
+		</div>
+	}
+}
+
+// formDesarquivar é o [Desarquivar]: um formulário de um botão (sem JS: POST
+// + 303; com htmx: HX-Redirect). voltar = VoltarArquivadas volta para
+// Arquivadas; vazio, para a página da atividade.
+templ formDesarquivar(a domain.Atividade, voltar string) {
+	<form method="post" action={ templ.SafeURL(urlDesarquivar(a.ID)) } hx-post={ urlDesarquivar(a.ID) } hx-swap="none">
+		if voltar != "" {
+			<input type="hidden" name="voltar" value={ voltar }/>
+		}
+		@Botao(OpBotao{
+			Variante:  BotaoSecundario,
+			Atributos: templ.Attributes{"aria-label": "Desarquivar " + a.Nome},
+		}) {
+			Desarquivar
+		}
+	</form>
+}
+
+// zonaPerigo fica abaixo do formulário de edição (docs/UX.md §3.6): [Arquivar].
+// O "Excluir…" entra com a CI-18.
+templ zonaPerigo(form FormAtividade) {
+	<section class="zona-perigo mt-10" aria-labelledby="zona-perigo-titulo">
+		<h2 id="zona-perigo-titulo" class="zona-perigo-titulo">Zona de perigo</h2>
+		<p class="text-sm text-texto-secundario">
+			Arquivar tira a atividade da Hoje e de Atividades sem apagar o histórico. Dá para desfazer em Arquivadas.
+		</p>
+		<form method="post" action={ templ.SafeURL(urlArquivar(form.ID)) } hx-post={ urlArquivar(form.ID) } hx-swap="none">
+			@Botao(OpBotao{Variante: BotaoSecundario}) {
+				@IconeArchive("size-5")
+				Arquivar
+			}
+		</form>
+	</section>
+}
+
 // PaginaAtividade é a página da atividade: nome, resumo da meta e [Editar].
+// Arquivada: faixa "Atividade arquivada · Desarquivar" e nada editável.
 // O calendário entra na 0.5.0 (docs/ARQUITETURA.md, rotas).
 templ PaginaAtividade(p Pagina, a domain.Atividade) {
 	@Base(p) {
@@ -64,15 +135,23 @@ templ PaginaAtividade(p Pagina, a domain.Atividade) {
 				@IconeChevronLeft("size-5")
 				Atividades
 			}
+			if a.Arquivada() {
+				@Faixa("Atividade arquivada") {
+					@formDesarquivar(a, "")
+				}
+			}
 			@Cartao("space-y-4") {
 				<div class="flex flex-wrap items-start justify-between gap-3">
 					<div class="min-w-0 flex-1">
 						<h1 class="text-2xl font-semibold break-words">{ a.Nome }</h1>
 						<p class="mt-1 text-texto-secundario">{ a.ResumoMeta() }</p>
 					</div>
-					@Botao(OpBotao{Variante: BotaoSecundario, Href: templ.SafeURL(urlAtividade(a.ID) + "/editar")}) {
-						@IconePencil("size-5")
-						Editar
+					// Arquivada é somente leitura (RF-06): sem [Editar].
+					if !a.Arquivada() {
+						@Botao(OpBotao{Variante: BotaoSecundario, Href: templ.SafeURL(urlAtividade(a.ID) + "/editar")}) {
+							@IconePencil("size-5")
+							Editar
+						}
 					}
 				</div>
 				if a.Descricao != "" {
@@ -123,6 +202,9 @@ templ PaginaFormAtividade(p Pagina, form FormAtividade) {
 				@atalhosModelos(form)
 			}
 			@FormularioAtividade(form)
+			if !form.novo() {
+				@zonaPerigo(form)
+			}
 		</div>
 	}
 }
@@ -153,6 +235,11 @@ templ atalhosModelos(form FormAtividade) {
 			}
 		}
 	</section>
+}
+
+// linkArquivadas acompanha o erro de nome de uma arquivada (ErrNomeArquivado).
+templ linkArquivadas() {
+	<a href={ templ.SafeURL(URLArquivadas) } class="alvo font-semibold underline">Ver arquivadas</a>
 }
 
 // FormularioAtividade é o formulário em si. Com htmx, o POST troca só o
