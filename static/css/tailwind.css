@@ -302,6 +302,31 @@
   /* Zona de perigo da edição (UX §3.6): ações que tiram a atividade de uso. */
   .zona-perigo { @apply space-y-3 rounded-2xl border border-perigo-borda p-4 lg:p-5; }
   .zona-perigo-titulo { @apply text-base font-semibold text-perigo-texto; }
+  /* "Excluir…": link vermelho que abre a confirmação (UX §3.6). */
+  .link-perigo {
+    @apply gap-2 rounded-xl px-2 font-semibold text-perigo-texto
+      underline-offset-4 hover:underline;
+  }
+
+  /* Folha / modal (UX §5.4): <dialog> aberto pelo app.js com showModal().
+     Celular: folha inferior com a safe area; PC (≥ 768 px): modal de 420 px. */
+  .folha {
+    @apply m-0 mt-auto w-full max-w-none rounded-t-3xl border border-b-0 border-borda bg-superficie p-4
+      text-texto shadow-flutuante md:m-auto md:max-w-[420px] md:rounded-3xl md:border-b md:p-5;
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+    max-height: calc(100dvh - 2rem);
+  }
+  .folha[open] { animation: folha-subir 200ms ease-out; }
+  .folha::backdrop { background: oklch(0% 0 0 / 0.4); }
+  .folha-cabecalho { @apply mb-3 flex items-center justify-between gap-3; }
+  .folha-fechar {
+    @apply -mr-2 grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg text-texto-secundario
+      hover:bg-superficie-sutil;
+  }
+  @media (width >= 48rem) {
+    .folha { padding-bottom: 1.25rem; }
+    .folha[open] { animation: folha-aparecer 200ms ease-out; }
+  }
 
   /* Opção (radio/checkbox) com cara de cartão, segmento ou chip. O input fica
      por cima, invisível mas clicável e focável; estado e foco aparecem no irmão
@@ -377,6 +402,9 @@
 [data-celebrar] .chip-rapido-primario { animation: var(--animate-carimbo); }
 .pulso-numero { display: inline-block; animation: var(--animate-pulso); }
 .aviso-entrar { animation: var(--animate-entrar); }
+
+@keyframes folha-subir { from { translate: 0 100%; } }
+@keyframes folha-aparecer { from { opacity: 0; scale: 0.98; } }
 
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after {

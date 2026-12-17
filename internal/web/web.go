@@ -67,6 +67,8 @@ func Handler(d Deps) http.Handler {
 	mux.Handle("POST /atividades/{id}/editar", p(h.AtualizarAtividade))
 	mux.Handle("POST /atividades/{id}/arquivar", p(h.ArquivarAtividade))
 	mux.Handle("POST /atividades/{id}/desarquivar", p(h.DesarquivarAtividade))
+	mux.Handle("GET /atividades/{id}/excluir", p(h.ConfirmarExclusao))
+	mux.Handle("POST /atividades/{id}/excluir", p(h.ExcluirAtividade))
 	mux.Handle("POST /atividades/{id}/checkin", p(h.Checkin))
 
 	mux.HandleFunc("/", h.NaoEncontrado)

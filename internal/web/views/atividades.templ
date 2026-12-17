@@ -68,8 +68,9 @@ templ listaAtividades(atividades []domain.Atividade) {
 	</ul>
 }
 
-// PaginaArquivadas lista as arquivadas com a data e [Desarquivar] (docs/UX.md
-// §3.7). Desarquivar volta para esta página.
+// PaginaArquivadas lista as arquivadas com a data, [Desarquivar] e
+// "Excluir…" (docs/UX.md §3.7). Desarquivar e cancelar a exclusão voltam
+// para esta página.
 templ PaginaArquivadas(p Pagina, arquivadas []domain.Atividade) {
 	@Base(p) {
 		<div class="space-y-6">
@@ -88,7 +89,10 @@ templ PaginaArquivadas(p Pagina, arquivadas []domain.Atividade) {
 								<span class="block font-medium break-words">{ a.Nome }</span>
 								<span class="block text-sm text-texto-secundario">{ arquivadaEm(a) }</span>
 							</a>
-							@formDesarquivar(a, VoltarArquivadas)
+							<div class="flex flex-wrap items-center gap-2">
+								@formDesarquivar(a, VoltarArquivadas)
+								@linkExcluir(urlExcluirDeArquivadas(a.ID), "Excluir "+a.Nome+"…")
+							</div>
 						</li>
 					}
 				</ul>
@@ -114,20 +118,24 @@ templ formDesarquivar(a domain.Atividade, voltar string) {
 	</form>
 }
 
-// zonaPerigo fica abaixo do formulário de edição (docs/UX.md §3.6): [Arquivar].
-// O "Excluir…" entra com a CI-18.
+// zonaPerigo fica abaixo do formulário de edição (docs/UX.md §3.6):
+// [Arquivar] (secundário) e "Excluir…" (link vermelho, com confirmação).
 templ zonaPerigo(form FormAtividade) {
 	<section class="zona-perigo mt-10" aria-labelledby="zona-perigo-titulo">
 		<h2 id="zona-perigo-titulo" class="zona-perigo-titulo">Zona de perigo</h2>
 		<p class="text-sm text-texto-secundario">
 			Arquivar tira a atividade da Hoje e de Atividades sem apagar o histórico. Dá para desfazer em Arquivadas.
+			Excluir apaga a atividade e todo o histórico, de vez.
 		</p>
-		<form method="post" action={ templ.SafeURL(urlArquivar(form.ID)) } hx-post={ urlArquivar(form.ID) } hx-swap="none">
-			@Botao(OpBotao{Variante: BotaoSecundario}) {
-				@IconeArchive("size-5")
-				Arquivar
-			}
-		</form>
+		<div class="flex flex-wrap items-center justify-between gap-3">
+			<form method="post" action={ templ.SafeURL(urlArquivar(form.ID)) } hx-post={ urlArquivar(form.ID) } hx-swap="none">
+				@Botao(OpBotao{Variante: BotaoSecundario}) {
+					@IconeArchive("size-5")
+					Arquivar
+				}
+			</form>
+			@linkExcluir(URLExcluir(form.ID), "")
+		</div>
 	</section>
 }
 

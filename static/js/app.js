@@ -162,3 +162,50 @@ function sugerirValores(form, sugestoes) {
       campos[i].value = valor;
     });
 }
+
+// Folha / modal (docs/UX.md §5.4): um <dialog id="folha"> por página. Um
+// link com hx-get → #folha-conteudo carrega o conteúdo; depois da troca,
+// showModal(). Fecha com ✕/[Cancelar] (data-fechar-folha), Esc (nativo do
+// <dialog>) ou toque no fundo; o foco volta a quem abriu. Sem JS, o href do
+// link abre a mesma tela como página.
+let gatilhoFolha = null;
+
+document.addEventListener("htmx:beforeRequest", (evento) => {
+  const alvo = evento.detail.target;
+  if (alvo && alvo.id === "folha-conteudo") gatilhoFolha = evento.detail.elt;
+});
+
+document.addEventListener("htmx:afterSwap", (evento) => {
+  const alvo = evento.detail.target;
+  if (!alvo || alvo.id !== "folha-conteudo") return;
+  const folha = alvo.closest("dialog");
+  if (folha && !folha.open) folha.showModal();
+});
+
+document.addEventListener("click", (evento) => {
+  const folha = document.getElementById("folha");
+  if (!folha || !folha.open) return;
+  // Toque no fundo: o alvo é o próprio <dialog> (o ::backdrop), fora da caixa.
+  if (evento.target === folha) {
+    const caixa = folha.getBoundingClientRect();
+    const dentro =
+      evento.clientX >= caixa.left && evento.clientX <= caixa.right &&
+      evento.clientY >= caixa.top && evento.clientY <= caixa.bottom;
+    if (!dentro) folha.close();
+    return;
+  }
+  if (evento.target.closest("[data-fechar-folha]")) folha.close();
+});
+
+document.addEventListener(
+  "close",
+  (evento) => {
+    const folha = evento.target;
+    if (!(folha instanceof HTMLDialogElement) || folha.id !== "folha") return;
+    const conteudo = document.getElementById("folha-conteudo");
+    if (conteudo) conteudo.replaceChildren();
+    if (gatilhoFolha && gatilhoFolha.isConnected) gatilhoFolha.focus();
+    gatilhoFolha = null;
+  },
+  true, // "close" não borbulha: captura no document
+);
