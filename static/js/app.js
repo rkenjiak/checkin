@@ -46,6 +46,17 @@ function agendarFechamento(aviso) {
   }, DURACAO_AVISO);
 }
 
+// Aviso que já veio do servidor (303 com ?aviso=): some como os outros, e o
+// ?aviso= sai da URL para não voltar ao recarregar.
+document.addEventListener("DOMContentLoaded", () => {
+  document.querySelectorAll('#avisos > [data-aviso]:not([data-tipo="erro"])').forEach(agendarFechamento);
+  const url = new URL(window.location.href);
+  if (url.searchParams.has("aviso")) {
+    url.searchParams.delete("aviso");
+    history.replaceState(history.state, "", url);
+  }
+});
+
 function fecharAviso(aviso) {
   clearTimeout(aviso._timer);
   aviso.remove();

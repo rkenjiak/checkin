@@ -18,12 +18,20 @@ SET nome = ?1,
     tipo = ?4,
     unidade = ?5,
     valores_rapidos = ?6,
+    meta_desde = CASE
+        WHEN modo_meta IS NOT ?7
+          OR alvo_dia IS NOT ?8
+          OR vezes_semana IS NOT ?9
+          OR dias_semana IS NOT ?10
+        THEN CAST(?11 AS TEXT) ELSE meta_desde END,
+    sequencia_desde = CASE
+        WHEN modo_meta IS NOT ?7 THEN CAST(?11 AS TEXT) ELSE sequencia_desde END,
     modo_meta = ?7,
     alvo_dia = ?8,
     vezes_semana = ?9,
     dias_semana = ?10,
-    atualizado_em = ?11
-WHERE id = ?12 AND usuario_id = ?13
+    atualizado_em = ?12
+WHERE id = ?13 AND usuario_id = ?14
 RETURNING id, usuario_id, nome, nome_chave, descricao, tipo, unidade, valores_rapidos, modo_meta, alvo_dia, vezes_semana, dias_semana, meta_desde, sequencia_desde, arquivada_em, criado_em, atualizado_em
 `
 
@@ -38,6 +46,7 @@ type AtualizarAtividadeParams struct {
 	AlvoDia        sql.NullInt64
 	VezesSemana    sql.NullInt64
 	DiasSemana     sql.NullInt64
+	Hoje           string
 	Agora          int64
 	ID             int64
 	UsuarioID      int64
@@ -55,6 +64,7 @@ func (q *Queries) AtualizarAtividade(ctx context.Context, arg AtualizarAtividade
 		arg.AlvoDia,
 		arg.VezesSemana,
 		arg.DiasSemana,
+		arg.Hoje,
 		arg.Agora,
 		arg.ID,
 		arg.UsuarioID,
@@ -202,6 +212,50 @@ func (q *Queries) ListarAtividades(ctx context.Context, usuarioID int64) ([]Ativ
 			&i.ArquivadaEm,
 			&i.CriadoEm,
 			&i.AtualizadoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarMetasAnteriores = `-- name: ListarMetasAnteriores :many
+SELECT m.id, m.atividade_id, m.desde, m.ate, m.modo_meta, m.alvo_dia, m.vezes_semana, m.dias_semana FROM metas_anteriores AS m
+JOIN atividades AS a ON a.id = m.atividade_id
+WHERE m.atividade_id = ?1 AND a.usuario_id = ?2
+ORDER BY m.desde, m.id
+`
+
+type ListarMetasAnterioresParams struct {
+	AtividadeID int64
+	UsuarioID   int64
+}
+
+func (q *Queries) ListarMetasAnteriores(ctx context.Context, arg ListarMetasAnterioresParams) ([]MetaAnterior, error) {
+	rows, err := q.db.QueryContext(ctx, listarMetasAnteriores, arg.AtividadeID, arg.UsuarioID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MetaAnterior{}
+	for rows.Next() {
+		var i MetaAnterior
+		if err := rows.Scan(
+			&i.ID,
+			&i.AtividadeID,
+			&i.Desde,
+			&i.Ate,
+			&i.ModoMeta,
+			&i.AlvoDia,
+			&i.VezesSemana,
+			&i.DiasSemana,
 		); err != nil {
 			return nil, err
 		}

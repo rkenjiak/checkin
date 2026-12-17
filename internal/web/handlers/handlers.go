@@ -76,8 +76,19 @@ func usuario(r *http.Request) domain.Usuario {
 	return u
 }
 
+// avisos são as mensagens que um redirect pode pedir com ?aviso=<chave>
+// (docs/UX.md §5.1): só chaves conhecidas, nunca texto vindo da URL.
+var avisos = map[string]views.OpAviso{
+	avisoMetaNova: {Tipo: views.AvisoSucesso, Mensagem: "A nova meta vale a partir de hoje."},
+}
+
+const avisoMetaNova = "meta-nova"
+
+// comAviso acrescenta ?aviso=<chave> ao destino de um redirect.
+func comAviso(destino, chave string) string { return destino + "?aviso=" + chave }
+
 func (h *Handlers) pagina(r *http.Request, titulo string) views.Pagina {
-	p := views.Pagina{Titulo: titulo, PodeSair: !h.semAuth}
+	p := views.Pagina{Titulo: titulo, PodeSair: !h.semAuth, Aviso: avisos[r.URL.Query().Get("aviso")]}
 	if u, ok := auth.UsuarioDe(r.Context()); ok {
 		p.Usuario = &u
 	}

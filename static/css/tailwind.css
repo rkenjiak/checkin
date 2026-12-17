@@ -236,6 +236,8 @@
   .estado-vazio-icone { @apply mb-2 grid size-12 place-items-center rounded-full bg-superficie-sutil text-texto-suave; }
 
   .nota-condicional { @apply font-normal text-texto-suave; }
+  /* Aviso junto de um campo (ex.: trocar o modo da meta recomeça a sequência). */
+  .nota-aviso { @apply rounded-lg border border-aviso-borda bg-aviso-suave px-3 py-2 text-sm text-aviso-texto; }
 
   /* Opção (radio/checkbox) com cara de cartão, segmento ou chip. O input fica
      por cima, invisível mas clicável e focável; estado e foco aparecem no irmão
@@ -302,6 +304,7 @@
   .form-atividade:not(:has(#meta-semanal:checked)) .so-xsemana { display: none; }
   .form-atividade:not(:has(#meta-dias:checked)) .so-dias { display: none; }
   .form-atividade:not(:has(#unidade-outra:checked)) .so-outra { display: none; }
+  .form-atividade:has([data-modo-salvo]:checked) .so-troca-modo { display: none; }
   .form-atividade .nota-condicional { display: none; }
 }
 

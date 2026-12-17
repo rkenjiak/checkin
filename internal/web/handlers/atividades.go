@@ -139,7 +139,7 @@ func (h *Handlers) AtualizarAtividade(w http.ResponseWriter, r *http.Request) {
 
 	dados, erros := domain.ValidarAtividade(entrada)
 	if erros == nil {
-		_, err := h.store.AtualizarAtividade(r.Context(), usuario(r).ID, a.ID, dados)
+		_, err := h.store.AtualizarAtividade(r.Context(), usuario(r).ID, a.ID, dados, h.hoje())
 		if ev, ok := domain.ComoErrosValidacao(err); ok {
 			erros = ev
 		} else if err != nil {
@@ -150,8 +150,14 @@ func (h *Handlers) AtualizarAtividade(w http.ResponseWriter, r *http.Request) {
 	if erros != nil {
 		form := views.FormDeEntrada(a.ID, entrada, outra, erros)
 		form.MetaAtual = a.DescricaoMeta()
+		form.ModoSalvo = string(a.ModoMeta)
 		h.formInvalido(w, r, "Editar "+a.Nome, form)
 		return
 	}
-	redirecionar(w, r, views.URLAtividade(a.ID))
+	destino := views.URLAtividade(a.ID)
+	if dados.Meta() != a.Meta() {
+		// RN-13: a meta nova vale a partir de hoje; o passado segue com a da época.
+		destino = comAviso(destino, avisoMetaNova)
+	}
+	redirecionar(w, r, destino)
 }
