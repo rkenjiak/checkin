@@ -72,6 +72,10 @@ SET nome = ?1,
     dias_semana = ?10,
     atualizado_em = ?12
 WHERE id = ?13 AND usuario_id = ?14 AND arquivada_em IS NULL
+  -- RN-11: o tipo so muda sem nenhum dia com valor > 0. Verificar e gravar
+  -- no mesmo comando: sem linha devolvida, nada muda.
+  AND (tipo = ?4 OR NOT EXISTS (
+      SELECT 1 FROM checkins_dia AS c WHERE c.atividade_id = atividades.id AND c.valor > 0))
 RETURNING id, usuario_id, nome, nome_chave, descricao, tipo, unidade, valores_rapidos, modo_meta, alvo_dia, vezes_semana, dias_semana, meta_desde, sequencia_desde, arquivada_em, criado_em, atualizado_em
 `
 

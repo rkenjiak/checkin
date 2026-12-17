@@ -37,18 +37,6 @@ func TestNavegacao_AbaAtivaPorRota(t *testing.T) {
 	}
 }
 
-// Hoje (provisória até a CI-14) lista as atividades ativas e é o destino
-// depois de criar uma.
-func TestHoje_ListaAtividades(t *testing.T) {
-	a, u := novoApp(t, true)
-	vazia := esperarStatus(t, a.req("GET", "/", nil, opcoes{}), http.StatusOK)
-	contem(t, vazia, "Hoje", "terça-feira, 15/12/2026", "Você ainda não acompanha nada.")
-
-	at := a.criar(u, "Caminhar")
-	corpo := esperarStatus(t, a.req("GET", "/", nil, opcoes{}), http.StatusOK)
-	contem(t, corpo, "Caminhar", `href="/atividades/`+itoa(at.ID)+`"`)
-}
-
 // Conta: nome, e-mail, versão (a mesma do /health), Novidades, textos
 // informativos, como instalar e [Sair]; sem autenticação não há o que encerrar.
 func TestConta(t *testing.T) {

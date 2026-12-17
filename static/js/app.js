@@ -57,6 +57,17 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 });
 
+// Aviso que chegou por OOB numa resposta htmx (ex.: "Registrado em 15/12
+// (ontem)"): um por vez, e some como os outros (erro não some sozinho).
+document.addEventListener("htmx:load", (evento) => {
+  const aviso = evento.detail.elt;
+  if (!aviso.matches || !aviso.matches("#avisos [data-aviso]")) return;
+  document.querySelectorAll("#avisos [data-aviso]").forEach((outro) => {
+    if (outro !== aviso) fecharAviso(outro);
+  });
+  if (aviso.dataset.tipo !== "erro") agendarFechamento(aviso);
+});
+
 function fecharAviso(aviso) {
   clearTimeout(aviso._timer);
   aviso.remove();

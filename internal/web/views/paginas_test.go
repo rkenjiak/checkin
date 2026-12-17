@@ -74,6 +74,11 @@ func paginas() map[string]templ.Component {
 		{ID: 2, Nome: "Beber água", Tipo: domain.TipoQuantidade, Unidade: "ml", ModoMeta: domain.MetaDiaria,
 			AlvoDia: 200000, ValoresRapidos: domain.ValoresRapidos{25000, 50000}, CriadoEm: time.Now()},
 	}
+	dia16 := domain.NovaData(2026, 12, 16)
+	hoje := domain.MontarHoje(append(atividades,
+		domain.Atividade{ID: 3, Nome: "Meditar", Tipo: domain.TipoSimNao, ModoMeta: domain.MetaDiaria, AlvoDia: 100},
+		domain.Atividade{ID: 4, Nome: "Yoga", Tipo: domain.TipoSimNao, ModoMeta: domain.MetaSemanal, AlvoDia: 100, VezesSemana: 3},
+	), map[int64]domain.Registros{3: {dia16: 100}}, dia16)
 	comErros := FormVazio()
 	comErros.Erros = domain.ErrosValidacao{
 		"nome": "Informe o nome.", "alvo_dia": "Inválido.", "valores_rapidos": "Inválidos.",
@@ -107,8 +112,9 @@ func paginas() map[string]templ.Component {
 		"entrar":               PaginaEntrar(Pagina{Titulo: "Entrar"}, ""),
 		"entrar com erro":      PaginaEntrar(Pagina{Titulo: "Entrar"}, "Não foi possível entrar."),
 		"erro":                 PaginaErro(p, 404, "Página não encontrada."),
-		"hoje vazia":           PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, domain.NovaData(2026, 12, 16), nil),
-		"hoje":                 PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, domain.NovaData(2026, 12, 16), atividades),
+		"hoje vazia":           PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, domain.MontarHoje(nil, nil, dia16), dia16),
+		"hoje":                 PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, hoje, dia16),
+		"check-in (htmx)":      RespostaCheckin(hoje, dia16, 1, OpAviso{Tipo: AvisoSucesso, Mensagem: "Registrado em 15/12 (ontem)"}),
 		"conta":                PaginaConta(Pagina{Titulo: "Conta", Usuario: usuario, PodeSair: true, Aba: AbaConta}, OpConta{Versao: "0.3.0", Commit: "abc1234"}),
 		"novidades":            PaginaNovidades(Pagina{Titulo: "Novidades", Usuario: usuario, Aba: AbaConta}, LerChangelog(changelogTeste)),
 		"vitrine":              vitrine(),
@@ -149,7 +155,7 @@ func TestPaginas_CompativeisComCSP(t *testing.T) {
 // classesAlvo garantem alvo ≥ 44 × 44 px no tailwind.css (min-h-11/size-11+).
 // Checkbox/radio do Marcador e da Opcao não contam: o alvo é o <label> em
 // volta (TestPaginas_InterativosComAlvoMinimo os pula por isso).
-var classesAlvo = []string{"botao", "chip-rapido", "botao-checkin", "aviso-fechar", "campo", "alvo", "pular-conteudo", "aba-topo", "aba-inferior"}
+var classesAlvo = []string{"botao", "chip-rapido", "botao-checkin", "aviso-fechar", "campo", "alvo", "pular-conteudo", "aba-topo", "aba-inferior", "card-hoje-corpo"}
 
 func TestPaginas_InterativosComAlvoMinimo(t *testing.T) {
 	for nome, c := range paginas() {

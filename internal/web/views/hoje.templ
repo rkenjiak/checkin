@@ -1,0 +1,120 @@
+package views
+
+import "checkin/internal/domain"
+
+// PaginaHoje é a aba Hoje (/, RF-07): data por extenso, o resumo "X de Y
+// feitas" (RN-22), "Para hoje" em ordem alfabética e "Fora de hoje" num
+// <details> recolhido (RN-16). hoje é a data de São Paulo calculada pelo
+// handler; h.Dia é o dia exibido.
+// Estados vazios (primeiro uso, dia livre) e a virada do dia: CI-17.
+templ PaginaHoje(p Pagina, h domain.Hoje, hoje domain.Data) {
+	@Base(p) {
+		<div class="space-y-6">
+			<div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+				<div class="min-w-0">
+					<h1 class="text-2xl font-semibold">Hoje</h1>
+					<p class="mt-1 text-texto-secundario">{ dataPorExtenso(h.Dia) }</p>
+				</div>
+				<p class="text-sm font-medium tabular-nums text-texto-secundario" aria-live="polite" aria-atomic="true">
+					<span id={ idResumoHoje }>{ textoResumo(h.Resumo) }</span>
+				</p>
+			</div>
+			if h.Vazia() {
+				@EstadoVazio(OpEstadoVazio{Icone: IconeCircleCheck("size-6"), Titulo: "Você ainda não acompanha nada."}) {
+					@Botao(OpBotao{Variante: BotaoPrimario, Href: URLNova, Classe: "mt-4"}) {
+						@IconePlus("size-5")
+						Nova atividade
+					}
+				}
+			} else {
+				if len(h.ParaHoje) > 0 {
+					<section aria-labelledby="para-hoje" class="space-y-3">
+						<h2 id="para-hoje" class="titulo-secao">Para hoje</h2>
+						@listaCards(cardsDe(h, hoje, h.ParaHoje))
+					</section>
+				}
+				if len(h.ForaDeHoje) > 0 {
+					<details class="group space-y-3">
+						<summary class="alvo titulo-secao cursor-pointer gap-2 rounded-lg">
+							@IconeChevronRight("size-4 transition-transform group-open:rotate-90")
+							Fora de hoje ({ len(h.ForaDeHoje) })
+						</summary>
+						@listaCards(cardsDe(h, hoje, h.ForaDeHoje))
+					</details>
+				}
+				@Botao(OpBotao{Variante: BotaoFantasma, Href: URLNova, Classe: "w-full md:hidden"}) {
+					@IconePlus("size-5")
+					Nova atividade
+				}
+			}
+		</div>
+	}
+}
+
+templ listaCards(cards []cardHoje) {
+	<ul class="space-y-3">
+		for _, c := range cards {
+			<li>
+				@CardHoje(c)
+			</li>
+		}
+	</ul>
+}
+
+// CardHoje é o card de uma atividade na Hoje. O corpo é um link para a
+// atividade; a ação fica à direita (zona do polegar). Com htmx, o POST troca
+// só este <article> (id estável), no mesmo lugar e na mesma seção.
+templ CardHoje(c cardHoje) {
+	<article id={ idCard(c.Atividade.ID) } class="cartao card-hoje">
+		<a href={ templ.SafeURL(urlAtividade(c.Atividade.ID)) } class="card-hoje-corpo">
+			<span class="block font-semibold break-words">{ c.Atividade.Nome }</span>
+			<span class="block text-sm font-medium text-texto-secundario">{ c.progresso() }</span>
+			if d := c.detalhe(); d != "" {
+				<span class="block text-sm text-texto-suave">{ d }</span>
+			}
+			if v, m, ok := c.barra(); ok {
+				<span class="mt-2 block max-w-48">
+					@BarraProgresso(v, m)
+				</span>
+			}
+		</a>
+		if c.simNao() {
+			<form method="post" action={ templ.SafeURL(URLCheckin(c.Atividade.ID)) } { c.atributosFormCheckin()... }>
+				<input type="hidden" name="acao" value={ AcaoDefinir }/>
+				<input type="hidden" name="feito" value={ c.feitoDesejado() }/>
+				<input type="hidden" name="data" value={ c.Dia.String() }/>
+				@BotaoCheckin(OpCheckin{
+					Rotulo:    c.rotuloCheckin(),
+					Feito:     c.Valor > 0,
+					Atributos: templ.Attributes{"id": idBotaoCheckin(c.Atividade.ID)},
+				})
+			</form>
+		}
+	</article>
+}
+
+// RespostaCheckin é a resposta htmx do check-in: o card novo e, por OOB, o
+// resumo do cabeçalho e o aviso (quando houver).
+templ RespostaCheckin(h domain.Hoje, hoje domain.Data, id int64, aviso OpAviso) {
+	if c, ok := h.Card(id); ok {
+		@CardHoje(cardHoje{CardHoje: c, Dia: h.Dia, EhHoje: h.Dia == hoje})
+	}
+	<span id={ idResumoHoje } hx-swap-oob="innerHTML">{ textoResumo(h.Resumo) }</span>
+	@AvisoOOB(aviso)
+}
+
+// AvisoOOB acrescenta um aviso à região #avisos (erros em #avisos-erro) por
+// OOB; o app.js agenda o fechamento. Sem mensagem, nada.
+templ AvisoOOB(aviso OpAviso) {
+	if aviso.Mensagem != "" {
+		if aviso.tipoOuInfo() == AvisoErro {
+			<div hx-swap-oob="beforeend:#avisos-erro">
+				@Aviso(aviso)
+			</div>
+		} else {
+			<div hx-swap-oob="beforeend:#avisos">
+				@Aviso(aviso)
+			</div>
+		}
+	}
+}

@@ -188,7 +188,9 @@ func (s *Store) CriarAtividade(ctx context.Context, usuarioID int64, d domain.Da
 //     meta_desde já era hoje, só sobrescreve: nenhuma versão nova);
 //   - se o modo mudou, sequencia_desde = hoje (a sequência recomeça);
 //   - nome, descrição, tipo, unidade e valores rápidos não mexem em nenhuma das
-//     duas.
+//     duas;
+//   - o tipo só muda se nenhum dia tiver valor > 0 (RN-11): a guarda fica no
+//     WHERE, então com registros nada muda (domain.ErrTipoComRegistros).
 //
 // hoje é a data de São Paulo, calculada pelo handler. Arquivada é somente
 // leitura: domain.ErrAtividadeArquivada.
@@ -211,7 +213,7 @@ func (s *Store) AtualizarAtividade(ctx context.Context, usuarioID, id int64, d d
 	})
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		return domain.Atividade{}, s.porQueNaoAtualizou(ctx, usuarioID, id)
+		return domain.Atividade{}, s.porQueNaoAtualizou(ctx, usuarioID, id, d.Tipo)
 	case violaUnicidade(err):
 		return domain.Atividade{}, s.nomeDuplicado(ctx, usuarioID, d.NomeChave)
 	case err != nil:
@@ -259,14 +261,18 @@ func paraVersaoMeta(m db.MetaAnterior) (domain.VersaoMeta, error) {
 }
 
 // porQueNaoAtualizou distingue, depois de um UPDATE sem linhas, a atividade
-// inexistente (ou de outro usuário) da arquivada.
-func (s *Store) porQueNaoAtualizou(ctx context.Context, usuarioID, id int64) error {
+// inexistente (ou de outro usuário), a arquivada e a troca de tipo com
+// registros (RN-11).
+func (s *Store) porQueNaoAtualizou(ctx context.Context, usuarioID, id int64, tipo domain.TipoRegistro) error {
 	a, err := s.ObterAtividade(ctx, usuarioID, id)
 	if err != nil {
 		return err
 	}
 	if a.Arquivada() {
 		return domain.ErrAtividadeArquivada
+	}
+	if a.Tipo != tipo {
+		return domain.ErrTipoComRegistros
 	}
 	return fmt.Errorf("atualizar atividade %d: nenhuma linha alterada", id)
 }

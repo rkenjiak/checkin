@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -28,9 +29,21 @@ type app struct {
 	handler http.Handler
 	store   *store.Store
 	sessoes *auth.Sessoes
+	// consultas conta os comandos enviados ao banco (RNF-04).
+	consultas *atomic.Int64
 }
 
+// agoraPadrao é o relógio dos testes: 01h00 UTC de 16/12 = 22h00 de terça,
+// 15/12, em São Paulo.
+var agoraPadrao = time.Date(2026, 12, 16, 1, 0, 0, 0, time.UTC)
+
 func novoApp(t *testing.T, semAuth bool) (*app, domain.Usuario) {
+	t.Helper()
+	return novoAppEm(t, semAuth, agoraPadrao)
+}
+
+// novoAppEm é o app com o relógio parado no instante dado.
+func novoAppEm(t *testing.T, semAuth bool, instante time.Time) (*app, domain.Usuario) {
 	t.Helper()
 	ctx := context.Background()
 	sqlDB, err := store.Abrir(ctx, store.Memoria, "")
@@ -41,8 +54,9 @@ func novoApp(t *testing.T, semAuth bool) (*app, domain.Usuario) {
 	if _, err := store.Migrar(ctx, sqlDB); err != nil {
 		t.Fatal(err)
 	}
-	agora := func() time.Time { return time.Date(2026, 12, 16, 1, 0, 0, 0, time.UTC) }
-	st := store.Novo(sqlDB).ComRelogio(agora)
+	agora := func() time.Time { return instante }
+	consultas := new(atomic.Int64)
+	st := store.Novo(sqlDB).ComRelogio(agora).ComContador(consultas)
 	u, err := st.SalvarUsuario(ctx, "ana@exemplo.com", "Ana Souza")
 	if err != nil {
 		t.Fatal(err)
@@ -59,7 +73,7 @@ func novoApp(t *testing.T, semAuth bool) (*app, domain.Usuario) {
 	if semAuth {
 		deps.UsuarioLocal = &u
 	}
-	return &app{t: t, handler: web.Handler(deps), store: st, sessoes: deps.Sessoes}, u
+	return &app{t: t, handler: web.Handler(deps), store: st, sessoes: deps.Sessoes, consultas: consultas}, u
 }
 
 type opcoes struct {

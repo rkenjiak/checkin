@@ -86,11 +86,6 @@ func semBarra(p Pagina) Pagina {
 	return p
 }
 
-// dataPorExtenso: "quarta-feira, 16/12/2026".
-func dataPorExtenso(d domain.Data) string {
-	return domain.NomeDia(d.DiaSemana()) + ", " + d.FormatarBR()
-}
-
 // htmxConfig: por padrão o htmx 2 não troca o conteúdo em respostas 4xx;
 // liberamos o 422 para exibir os erros de validação do formulário.
 // includeIndicatorStyles=false evita o <style> inline e allowEval=false

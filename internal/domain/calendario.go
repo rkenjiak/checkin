@@ -97,3 +97,17 @@ func DataCalendario(t time.Time) string {
 func FormatarDataBR(t time.Time) string {
 	return DataDe(t).FormatarBR()
 }
+
+// Ano, Mes e Dia são os componentes da data.
+func (d Data) Ano() int        { return d.ano }
+func (d Data) Mes() time.Month { return d.mes }
+func (d Data) Dia() int        { return d.dia }
+
+// InicioSemana é a segunda-feira ≤ d (RN-02: semana de segunda a domingo,
+// atravessando o ano; nunca agrupar por número de semana).
+func InicioSemana(d Data) Data {
+	return d.SomarDias(-((int(d.DiaSemana()) + 6) % 7))
+}
+
+// InicioMes é o dia 1 do mês de d.
+func InicioMes(d Data) Data { return NovaData(d.ano, d.mes, 1) }

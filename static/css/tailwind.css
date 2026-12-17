@@ -161,11 +161,18 @@
   body { @apply bg-fundo font-sans text-base text-texto antialiased; }
   :focus-visible { outline: 2px solid var(--cor-marca); outline-offset: 2px; }
   .htmx-swapping { opacity: 0; transition: opacity 150ms ease-out; }
+  summary { list-style: none; }
+  summary::-webkit-details-marker { display: none; }
 }
 
 /* 4. Componentes (usados pelos componentes Templ) */
 @layer components {
   .cartao { @apply rounded-2xl border border-borda bg-superficie p-4 shadow-cartao lg:p-5; }
+
+  /* Hoje: corpo do card = link para a atividade; ação à direita (zona do polegar). */
+  .card-hoje { @apply flex items-center gap-3; }
+  .card-hoje-corpo { @apply -m-2 block min-h-11 min-w-0 flex-1 rounded-xl p-2 hover:bg-superficie-sutil; }
+  .titulo-secao { @apply text-xs font-semibold tracking-wide text-texto-secundario uppercase; }
 
   .botao {
     @apply inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-2 rounded-xl px-4

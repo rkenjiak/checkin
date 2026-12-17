@@ -186,17 +186,6 @@ func (h *Handlers) NaoEncontrado(w http.ResponseWriter, r *http.Request) {
 	h.naoEncontrado(w, r)
 }
 
-// Hoje: GET / — aba Hoje. Provisória até a CI-14: lista as atividades
-// ativas, sem check-in.
-func (h *Handlers) Hoje(w http.ResponseWriter, r *http.Request) {
-	atividades, err := h.store.ListarAtividades(r.Context(), usuario(r).ID)
-	if err != nil {
-		h.erroInterno(w, r, err)
-		return
-	}
-	h.render(w, r, http.StatusOK, views.PaginaHoje(h.paginaComAviso(r, "Hoje"), h.hoje(), atividades))
-}
-
 // Conta: GET /conta — aba Conta: quem está logado, versão (a mesma do
 // /health), Novidades, como instalar e [Sair].
 func (h *Handlers) Conta(w http.ResponseWriter, r *http.Request) {
