@@ -77,6 +77,10 @@ func executar() error {
 	}
 	st := store.Novo(sqlDB)
 
+	for _, aviso := range cfg.Avisos() {
+		log.Warn(aviso)
+	}
+
 	deps := web.Deps{
 		Store:   st,
 		Sessoes: auth.NovasSessoes(cfg.SegredoAuth, cfg.CookiesSeguros()),
@@ -87,17 +91,14 @@ func executar() error {
 	}
 
 	if cfg.GoogleAtivo() {
+		deps.Acesso = auth.NovoAcesso(cfg.Admins, cfg.EmailsPermitidos, st)
 		deps.Google, err = auth.NovoGoogle(ctx, auth.ConfigGoogle{
-			ClientID:         cfg.GoogleID,
-			ClientSecret:     cfg.GoogleSegredo,
-			BaseURL:          cfg.BaseURL,
-			EmailsPermitidos: cfg.EmailsPermitidos,
-		}, deps.Sessoes, st, log)
+			ClientID:     cfg.GoogleID,
+			ClientSecret: cfg.GoogleSegredo,
+			BaseURL:      cfg.BaseURL,
+		}, deps.Acesso, deps.Sessoes, st, log)
 		if err != nil {
 			return err
-		}
-		if len(cfg.EmailsPermitidos) == 0 {
-			log.Warn("ALLOWED_EMAILS vazio: qualquer conta Google com e-mail verificado pode entrar")
 		}
 	} else {
 		local, err := st.SalvarUsuario(ctx, emailLocal, nomeLocal)
@@ -105,7 +106,7 @@ func executar() error {
 			return err
 		}
 		deps.UsuarioLocal = &local
-		log.Warn("rodando SEM autenticação: todas as requisições usam o usuário local")
+		log.Warn("rodando SEM autenticação: todas as requisições usam o usuário local (admin)")
 	}
 
 	srv := &http.Server{
@@ -147,4 +148,7 @@ func novoLogger(cfg config.Config) *slog.Logger {
 }
 
 // Garante em tempo de compilação que o store satisfaz o que o login precisa.
-var _ auth.RepositorioUsuarios = (*store.Store)(nil)
+var (
+	_ auth.RepositorioUsuarios    = (*store.Store)(nil)
+	_ auth.FonteEmailsAutorizados = (*store.Store)(nil)
+)

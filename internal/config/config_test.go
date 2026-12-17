@@ -1,6 +1,7 @@
 package config_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -167,5 +168,90 @@ func TestVercelDeduzBaseURL(t *testing.T) {
 	base["BASE_URL"] = "https://checkin.exemplo.com"
 	if c, _ = carregar(t, base); c.BaseURL != "https://checkin.exemplo.com" {
 		t.Errorf("BASE_URL explícita deveria vencer: %q", c.BaseURL)
+	}
+}
+
+// RN-24 e RF-15: combinações de ADMIN_EMAILS, ALLOWED_EMAILS e ALLOW_NO_AUTH.
+func TestAdminsEEmailsPermitidos(t *testing.T) {
+	producaoGoogle := func(extra map[string]string) map[string]string {
+		v := map[string]string{
+			"APP_ENV":              "production",
+			"GOOGLE_CLIENT_ID":     "id",
+			"GOOGLE_CLIENT_SECRET": "segredo",
+			"BASE_URL":             "https://checkin.exemplo.com",
+			"AUTH_SECRET":          strings.Repeat("x", 32),
+		}
+		for k, val := range extra {
+			v[k] = val
+		}
+		return v
+	}
+	const erroListas = "sem ADMIN_EMAILS nem ALLOWED_EMAILS"
+	const avisoLegado = "ALLOWED_EMAILS está descontinuada"
+
+	casos := []struct {
+		nome       string
+		vars       map[string]string
+		erro       string // trecho esperado; vazio = sobe
+		admins     []string
+		permitidos []string
+		aviso      string // trecho esperado em Avisos(); vazio = nenhum aviso de legado
+	}{
+		{
+			nome: "produção com Google e nenhuma lista recusa subir",
+			vars: producaoGoogle(nil), erro: erroListas,
+		},
+		{
+			nome: "produção com Google e listas só com espaços e vírgulas recusa subir",
+			vars: producaoGoogle(map[string]string{"ADMIN_EMAILS": " , ,", "ALLOWED_EMAILS": " "}), erro: erroListas,
+		},
+		{
+			nome:   "produção com ADMIN_EMAILS sobe, normalizado e sem repetidos",
+			vars:   producaoGoogle(map[string]string{"ADMIN_EMAILS": " Dono@Exemplo.com, ,dono@exemplo.com ,outra@exemplo.com"}),
+			admins: []string{"dono@exemplo.com", "outra@exemplo.com"},
+		},
+		{
+			nome:       "produção só com ALLOWED_EMAILS sobe com aviso de descontinuada",
+			vars:       producaoGoogle(map[string]string{"ALLOWED_EMAILS": "Eu@Exemplo.com"}),
+			permitidos: []string{"eu@exemplo.com"}, aviso: avisoLegado,
+		},
+		{
+			nome:   "produção com as duas variáveis",
+			vars:   producaoGoogle(map[string]string{"ADMIN_EMAILS": "dono@exemplo.com", "ALLOWED_EMAILS": "eu@exemplo.com"}),
+			admins: []string{"dono@exemplo.com"}, permitidos: []string{"eu@exemplo.com"}, aviso: avisoLegado,
+		},
+		{
+			nome: "produção com Google, sem listas e ALLOW_NO_AUTH=true sobe",
+			vars: producaoGoogle(map[string]string{"ALLOW_NO_AUTH": "true"}),
+		},
+		{
+			nome: "produção sem Google com ALLOW_NO_AUTH=true dispensa as listas",
+			vars: map[string]string{"APP_ENV": "production", "ALLOW_NO_AUTH": "true"},
+		},
+		{
+			nome: "desenvolvimento com Google e sem listas sobe (só a tabela libera)",
+			vars: map[string]string{"GOOGLE_CLIENT_ID": "id", "GOOGLE_CLIENT_SECRET": "segredo"},
+		},
+	}
+	for _, c := range casos {
+		t.Run(c.nome, func(t *testing.T) {
+			cfg, err := carregar(t, c.vars)
+			if c.erro != "" {
+				if err == nil || !strings.Contains(err.Error(), c.erro) {
+					t.Fatalf("esperava erro com %q, veio %v", c.erro, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("deveria subir, veio %v", err)
+			}
+			if !slices.Equal(cfg.Admins, c.admins) || !slices.Equal(cfg.EmailsPermitidos, c.permitidos) {
+				t.Errorf("Admins = %q, EmailsPermitidos = %q; quero %q e %q", cfg.Admins, cfg.EmailsPermitidos, c.admins, c.permitidos)
+			}
+			avisos := strings.Join(cfg.Avisos(), "\n")
+			if temAviso := strings.Contains(avisos, avisoLegado); temAviso != (c.aviso != "") {
+				t.Errorf("aviso de ALLOWED_EMAILS descontinuada = %v, avisos: %q", temAviso, avisos)
+			}
+		})
 	}
 }
