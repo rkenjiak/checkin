@@ -119,9 +119,40 @@ templ PaginaFormAtividade(p Pagina, form FormAtividade) {
 					}
 				</h1>
 			</div>
+			if form.novo() && len(form.Atalhos) > 0 {
+				@atalhosModelos(form)
+			}
 			@FormularioAtividade(form)
 		</div>
 	}
+}
+
+// atalhosModelos são os cartões de modelo pronto (RF-05, UX §3.6): links
+// comuns (funcionam sem JS) que só pré-preenchem o formulário abaixo.
+templ atalhosModelos(form FormAtividade) {
+	<section class="mb-8" aria-labelledby="modelos-titulo">
+		<h2 id="modelos-titulo" class="rotulo">Comece de um modelo</h2>
+		<ul class="grid grid-cols-2 gap-2 lg:grid-cols-3">
+			for _, m := range form.Atalhos {
+				<li>
+					<a
+						href={ templ.SafeURL(m.URL()) }
+						class="alvo h-full w-full flex-col items-start justify-center rounded-2xl border-2 border-borda bg-superficie px-4 py-3 shadow-cartao hover:bg-superficie-sutil aria-[current=true]:border-destaque"
+						{ form.atributosAtalho(m)... }
+					>
+						<span class="font-medium break-words">{ m.Nome }</span>
+						<span class="text-sm text-texto-secundario tabular-nums">{ m.Meta }</span>
+					</a>
+				</li>
+			}
+		</ul>
+		if form.Modelo != "" {
+			@Botao(OpBotao{Variante: BotaoFantasma, Href: "/atividades/nova", Classe: "mt-2 -ml-2 px-2"}) {
+				@IconePencil("size-5")
+				Criar do zero
+			}
+		}
+	</section>
 }
 
 // FormularioAtividade é o formulário em si. Com htmx, o POST troca só o

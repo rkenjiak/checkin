@@ -3,6 +3,7 @@ package handlers_test
 import (
 	"context"
 	"encoding/json"
+	"html"
 	"io"
 	"log/slog"
 	"net/http"
@@ -706,3 +707,119 @@ func TestCriar_DiasFixosSemJS(t *testing.T) {
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
+
+var slugsModelos = []string{"agua", "academia", "corrida", "estudar", "ler", "meditar"}
+
+var (
+	reInputForm = regexp.MustCompile(`(?s)<input\b[^>]*>`)
+	reAttrNome  = regexp.MustCompile(`\sname="([^"]*)"`)
+	reAttrValor = regexp.MustCompile(`\svalue="([^"]*)"`)
+	reAttrTipo  = regexp.MustCompile(`\stype="([^"]*)"`)
+	reMarcado   = regexp.MustCompile(`\schecked[\s>/]`)
+)
+
+// valoresDoForm é o que o navegador enviaria do formulário renderizado, sem
+// mexer em nada: campos de texto com o value, radios/checkboxes marcados.
+func valoresDoForm(corpo string) url.Values {
+	v := url.Values{}
+	for _, in := range reInputForm.FindAllString(corpo, -1) {
+		nome := reAttrNome.FindStringSubmatch(in)
+		if nome == nil {
+			continue
+		}
+		valor := ""
+		if m := reAttrValor.FindStringSubmatch(in); m != nil {
+			valor = html.UnescapeString(m[1])
+		}
+		if t := reAttrTipo.FindStringSubmatch(in); t != nil && (t[1] == "radio" || t[1] == "checkbox") && !reMarcado.MatchString(in) {
+			continue
+		}
+		v.Add(nome[1], valor)
+	}
+	return v
+}
+
+func TestNova_AtalhosDeModelos(t *testing.T) {
+	a, _ := novoApp(t, true)
+	corpo := esperarStatus(t, a.req("GET", "/atividades/nova", nil, opcoes{}), http.StatusOK)
+	contem(t, corpo, "Comece de um modelo", "Beber água", "2.000 ml por dia", "5 km em seg, qua, sex")
+	for _, s := range slugsModelos {
+		contem(t, corpo, `href="/atividades/nova?modelo=`+s+`"`)
+	}
+	naoContem(t, corpo, `aria-current="true"`, "Criar do zero")
+}
+
+func TestNova_ModeloPreenche(t *testing.T) {
+	for _, htmx := range []bool{false, true} {
+		a, u := novoApp(t, true)
+		corpo := esperarStatus(t, a.req("GET", "/atividades/nova?modelo=agua", nil, opcoes{htmx: htmx}), http.StatusOK)
+		contem(t, corpo, `value="Beber água"`, `href="/atividades/nova?modelo=agua" class=`, `aria-current="true"`, "Criar do zero")
+		v := valoresDoForm(corpo)
+		if v.Get("tipo") != "QUANTIDADE" || v.Get("unidade_opcao") != "ml" || v.Get("modo_meta") != "DIARIA" ||
+			v.Get("alvo_dia") != "2000" || strings.Join(v["valor_rapido"], " ") != "250 500 1000" {
+			t.Errorf("htmx=%v: formulário = %v", htmx, v)
+		}
+		// Nada é gravado até salvar.
+		if lista, err := a.store.ListarAtividades(context.Background(), u.ID); err != nil || len(lista) != 0 {
+			t.Errorf("htmx=%v: abrir o modelo gravou algo: %v %v", htmx, lista, err)
+		}
+	}
+}
+
+func TestNova_ModeloDesconhecidoAbreVazio(t *testing.T) {
+	a, _ := novoApp(t, true)
+	corpo := esperarStatus(t, a.req("GET", "/atividades/nova?modelo=nao-existe", nil, opcoes{}), http.StatusOK)
+	contem(t, corpo, "Comece de um modelo", `placeholder="Ex.: Beber água"`)
+	naoContem(t, corpo, `aria-current="true"`, `value="Beber água"`, "erro-campo")
+	if v := valoresDoForm(corpo); v.Get("nome") != "" || v.Get("tipo") != "SIM_NAO" {
+		t.Errorf("formulário = %v", v)
+	}
+}
+
+// Cada modelo, salvo sem mexer, cria a atividade com o nome, a meta do
+// cartão e os valores rápidos de RF-05 (em centésimos).
+func TestNova_ModeloSalvoSemMexer(t *testing.T) {
+	type esperado struct{ nome, resumo, valores string }
+	quero := map[string]esperado{
+		"agua":     {"Beber água", "Quantidade · 2.000 ml por dia", "25000,50000,100000"},
+		"academia": {"Academia", "Sim/não · 3x por semana", ""},
+		"corrida":  {"Corrida", "Quantidade · 5 km em seg, qua, sex", "300,500,1000"},
+		"estudar":  {"Estudar", "Quantidade · 60 min por dia", "1500,3000,6000"},
+		"ler":      {"Ler", "Quantidade · 10 páginas por dia", "500,1000,2000"},
+		"meditar":  {"Meditar", "Sim/não · todo dia", ""},
+	}
+	a, u := novoApp(t, true)
+	for _, s := range slugsModelos {
+		corpo := esperarStatus(t, a.req("GET", "/atividades/nova?modelo="+s, nil, opcoes{}), http.StatusOK)
+		res := a.req("POST", "/atividades/nova", valoresDoForm(corpo), opcoes{})
+		esperarStatus(t, res, http.StatusSeeOther)
+	}
+	lista, err := a.store.ListarAtividades(context.Background(), u.ID)
+	if err != nil || len(lista) != len(slugsModelos) {
+		t.Fatalf("lista = %v, %v", lista, err)
+	}
+	porNome := map[string]esperado{}
+	for _, at := range lista {
+		porNome[at.Nome] = esperado{at.Nome, at.ResumoMeta(), at.ValoresRapidos.Serializar()}
+	}
+	for s, e := range quero {
+		if got, ok := porNome[e.nome]; !ok || got != e {
+			t.Errorf("%s: gravado %+v; quero %+v", s, got, e)
+		}
+	}
+}
+
+func TestNova_ModeloComNomeExistente(t *testing.T) {
+	a, u := novoApp(t, true)
+	a.criar(u, "beber agua")
+	corpo := esperarStatus(t, a.req("GET", "/atividades/nova?modelo=agua", nil, opcoes{}), http.StatusOK)
+	naoContem(t, corpo, "erro-campo")
+	form := valoresDoForm(corpo)
+
+	corpo = esperarStatus(t, a.req("POST", "/atividades/nova", form, opcoes{htmx: true}), http.StatusUnprocessableEntity)
+	contem(t, corpo, "Você já tem uma atividade com esse nome.", `value="Beber água"`)
+	naoContem(t, corpo, "Comece de um modelo") // htmx troca só o formulário
+
+	corpo = esperarStatus(t, a.req("POST", "/atividades/nova", form, opcoes{}), http.StatusUnprocessableEntity)
+	contem(t, corpo, "Você já tem uma atividade com esse nome.", "Comece de um modelo")
+}

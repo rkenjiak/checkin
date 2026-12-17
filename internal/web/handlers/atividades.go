@@ -82,9 +82,11 @@ func (h *Handlers) ListarAtividades(w http.ResponseWriter, r *http.Request) {
 	h.render(w, r, http.StatusOK, views.PaginaAtividades(h.paginaComAviso(r, "Atividades"), atividades))
 }
 
-// NovaAtividade: GET /atividades/nova
+// NovaAtividade: GET /atividades/nova[?modelo=<slug>] — com um modelo
+// conhecido, o formulário vem pré-preenchido; slug desconhecido abre vazio.
 func (h *Handlers) NovaAtividade(w http.ResponseWriter, r *http.Request) {
-	h.render(w, r, http.StatusOK, views.PaginaFormAtividade(h.paginaComAviso(r, "Nova atividade"), views.FormVazio()))
+	form := formNova(r.URL.Query().Get("modelo"))
+	h.render(w, r, http.StatusOK, views.PaginaFormAtividade(h.paginaComAviso(r, "Nova atividade"), form))
 }
 
 // CriarAtividade: POST /atividades/nova
@@ -103,7 +105,9 @@ func (h *Handlers) CriarAtividade(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if erros != nil {
-		h.formInvalido(w, r, "Nova atividade", views.FormDeEntrada(0, entrada, outra, erros))
+		form := views.FormDeEntrada(0, entrada, outra, erros)
+		form.Atalhos = atalhosModelos // página inteira (sem htmx) igual à do GET
+		h.formInvalido(w, r, "Nova atividade", form)
 		return
 	}
 	redirecionar(w, r, destinoAposCriar)
