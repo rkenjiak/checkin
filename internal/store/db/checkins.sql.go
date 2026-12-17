@@ -92,3 +92,73 @@ func (q *Queries) ListarCheckinsDesde(ctx context.Context, arg ListarCheckinsDes
 	}
 	return items, nil
 }
+
+const somarCheckin = `-- name: SomarCheckin :one
+INSERT INTO checkins_dia (atividade_id, data, valor, atualizado_em)
+SELECT a.id, CAST(?1 AS TEXT), min(CAST(?2 AS INTEGER), 99999999), CAST(?3 AS INTEGER)
+FROM atividades AS a
+WHERE a.id = ?4 AND a.usuario_id = ?5 AND a.arquivada_em IS NULL
+ON CONFLICT (atividade_id, data) DO UPDATE
+    SET valor = min(checkins_dia.valor + excluded.valor, 99999999),
+        atualizado_em = excluded.atualizado_em
+RETURNING valor
+`
+
+type SomarCheckinParams struct {
+	Data        string
+	Delta       int64
+	Agora       int64
+	AtividadeID int64
+	UsuarioID   int64
+}
+
+// Soma ao total do dia (contagem e quantidade), com teto 99999999
+// centesimos. Mesma guarda de dono e "nao arquivada" do DefinirCheckin.
+func (q *Queries) SomarCheckin(ctx context.Context, arg SomarCheckinParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, somarCheckin,
+		arg.Data,
+		arg.Delta,
+		arg.Agora,
+		arg.AtividadeID,
+		arg.UsuarioID,
+	)
+	var valor int64
+	err := row.Scan(&valor)
+	return valor, err
+}
+
+const subtrairCheckin = `-- name: SubtrairCheckin :one
+UPDATE checkins_dia
+SET valor = max(valor - CAST(?1 AS INTEGER), 0),
+    atualizado_em = CAST(?2 AS INTEGER)
+WHERE atividade_id = ?3
+  AND data = CAST(?4 AS TEXT)
+  AND atividade_id IN (
+      SELECT a.id FROM atividades AS a
+      WHERE a.usuario_id = ?5 AND a.arquivada_em IS NULL)
+RETURNING valor
+`
+
+type SubtrairCheckinParams struct {
+	Delta       int64
+	Agora       int64
+	AtividadeID int64
+	Data        string
+	UsuarioID   int64
+}
+
+// Subtrai do total do dia (o "-" e o desfazer), com piso 0. Nenhuma linha
+// devolvida = dia sem linha, atividade inexistente, de outro usuario ou
+// arquivada (o store distingue depois).
+func (q *Queries) SubtrairCheckin(ctx context.Context, arg SubtrairCheckinParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, subtrairCheckin,
+		arg.Delta,
+		arg.Agora,
+		arg.AtividadeID,
+		arg.Data,
+		arg.UsuarioID,
+	)
+	var valor int64
+	err := row.Scan(&valor)
+	return valor, err
+}

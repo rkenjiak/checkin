@@ -16,12 +16,43 @@ const idResumoHoje = "resumo-hoje"
 func idCard(id int64) string         { return fmt.Sprintf("atividade-%d", id) }
 func idBotaoCheckin(id int64) string { return fmt.Sprintf("checkin-%d", id) }
 
+// Contagem e Quantidade: o POST troca só o corpo do card (#corpo-N) e o [−]
+// (#menos-N, por OOB). Os formulários de [+] ficam no lugar: a fila do htmx
+// (hx-sync="closest article:queue all") guarda o formulário que disparou, e
+// um formulário trocado no meio da fila faria os toques seguintes se perderem.
+func idCorpo(id int64) string     { return fmt.Sprintf("corpo-%d", id) }
+func idProgresso(id int64) string { return fmt.Sprintf("progresso-%d", id) }
+func idMenos(id int64) string     { return fmt.Sprintf("menos-%d", id) }
+func idBotaoMais(id int64) string { return fmt.Sprintf("mais-%d", id) }
+func idDetalhe(id int64) string   { return fmt.Sprintf("detalhe-%d", id) }
+func idFormValor(id int64) string { return fmt.Sprintf("valor-%d", id) }
+
+// IDFormValor é o id do formulário com campo livre no card (Quantidade sem
+// valores rápidos), alvo da troca quando o valor digitado é inválido.
+func IDFormValor(id int64) string { return idFormValor(id) }
+
 // URLCheckin é o POST de check-in da atividade.
 func URLCheckin(id int64) string { return urlAtividade(id) + "/checkin" }
 
-// AcaoDefinir é a ação do check-in que define o total do dia (Sim/não: feito
-// 1 ou 0). Somar e subtrair entram com a CI-15.
-const AcaoDefinir = "definir"
+// URLRegistrar é a folha [⋯] (com htmx) ou a página (sem JS) do dia exibido.
+func URLRegistrar(id int64, data domain.Data) string {
+	return urlAtividade(id) + "/registrar?data=" + data.String()
+}
+
+// Ações do check-in (docs/ARQUITETURA.md): definir o total (Sim/não: feito
+// 1 ou 0), somar e subtrair (Contagem e Quantidade: valor).
+const (
+	AcaoDefinir  = "definir"
+	AcaoSomar    = "somar"
+	AcaoSubtrair = "subtrair"
+)
+
+// De onde veio o valor do check-in (campo origem): decide onde um valor
+// inválido é mostrado (na folha ou no campo do card).
+const (
+	OrigemFolha = "folha"
+	OrigemCard  = "card"
+)
 
 var nomesMes = [...]string{
 	"janeiro", "fevereiro", "março", "abril", "maio", "junho",
@@ -109,17 +140,6 @@ func (c cardHoje) feitoNoDia() string { return "Feito " + c.quando() }
 // progresso é o texto principal do card (RF-09).
 func (c cardHoje) progresso() string {
 	a := c.Atividade
-	if !c.simNao() {
-		// Contagem e Quantidade: os controles entram com a CI-15.
-		unidade := a.UnidadeExibida()
-		if a.ModoMeta == domain.MetaSemMeta {
-			if c.Valor == 0 {
-				return "Nada " + c.quando()
-			}
-			return c.rotuloDia() + ": " + c.Valor.ComUnidade(unidade)
-		}
-		return c.Valor.String() + " de " + a.AlvoDia.ComUnidade(unidade)
-	}
 	switch a.ModoMeta {
 	case domain.MetaSemanal:
 		if c.BatidaAntes {
@@ -127,23 +147,49 @@ func (c cardHoje) progresso() string {
 		}
 		return fmt.Sprintf("%d de %d nesta semana", c.NaSemana, a.VezesSemana)
 	case domain.MetaDiasFixos:
-		if c.Feito {
+		if c.Feito && c.simNao() {
 			return c.feitoNoDia()
 		}
-		if !c.Programado {
+		if !c.Programado && c.Valor == 0 {
 			return "Próxima: " + domain.NomeCurtoDia(c.Proxima)
 		}
-		return c.rotuloDia() + ": pendente"
+		if c.simNao() {
+			return c.rotuloDia() + ": pendente"
+		}
 	case domain.MetaSemMeta:
+		if c.simNao() && c.Feito {
+			return c.feitoNoDia()
+		}
+	}
+	if c.simNao() {
 		if c.Feito {
 			return c.feitoNoDia()
 		}
-		return "Nada " + c.quando()
+		if a.ModoMeta == domain.MetaSemMeta {
+			return "Nada " + c.quando()
+		}
+		return "Pendente"
 	}
-	if c.Feito {
-		return c.feitoNoDia()
+	return c.progressoDia()
+}
+
+// progressoDia é o total do dia de Contagem e Quantidade: "1.250 de 2.000
+// ml", com " ✓" acima do alvo ("2.300 de 2.000 ml ✓"); em Sem meta, "Hoje: 3
+// copos" / "Nada hoje" (RF-09). Números em pt-BR e a unidade cadastrada.
+func (c cardHoje) progressoDia() string {
+	a := c.Atividade
+	unidade := a.UnidadeExibida()
+	if a.ModoMeta == domain.MetaSemMeta {
+		if c.Valor == 0 {
+			return "Nada " + c.quando()
+		}
+		return c.rotuloDia() + ": " + c.Valor.ComUnidade(unidade)
 	}
-	return "Pendente"
+	s := c.Valor.String() + " de " + a.AlvoDia.ComUnidade(unidade)
+	if c.Valor > a.AlvoDia {
+		s += " ✓"
+	}
+	return s
 }
 
 // detalhe é a linha secundária: o estado do dia no X por semana e os dias no
@@ -151,9 +197,13 @@ func (c cardHoje) progresso() string {
 func (c cardHoje) detalhe() string {
 	switch c.Atividade.ModoMeta {
 	case domain.MetaSemanal:
-		if c.simNao() && c.Feito {
-			return c.feitoNoDia()
+		if c.simNao() {
+			if c.Feito {
+				return c.feitoNoDia()
+			}
+			return ""
 		}
+		return c.rotuloDia() + ": " + c.progressoDia()
 	case domain.MetaSemMeta:
 		if c.DiasNoMes == 1 {
 			return "1 dia neste mês"
@@ -163,19 +213,154 @@ func (c cardHoje) detalhe() string {
 	return ""
 }
 
-// barra: só onde há progresso a acompanhar (X por semana; Contagem e
-// Quantidade com meta). Sim/não diário e Sem meta não têm barra (UX §3.1).
+// barra: só onde há progresso a acompanhar (X por semana: os dias da
+// semana; Contagem e Quantidade: o total do dia). Sim/não diário, Sem meta e
+// Dias fixos fora do dia sem registro não têm barra (UX §3.1).
 func (c cardHoje) barra() (valor, maximo float64, ok bool) {
 	a := c.Atividade
 	switch {
 	case a.ModoMeta == domain.MetaSemMeta:
 		return 0, 0, false
-	case a.ModoMeta == domain.MetaSemanal && c.simNao():
+	case a.ModoMeta == domain.MetaSemanal:
 		return float64(c.NaSemana), float64(a.VezesSemana), true
-	case !c.simNao():
-		return float64(c.Valor), float64(a.AlvoDia), true
+	case c.simNao():
+		return 0, 0, false
+	case a.ModoMeta == domain.MetaDiasFixos && !c.Programado && c.Valor == 0:
+		return 0, 0, false
 	}
-	return 0, 0, false
+	return float64(c.Valor), float64(a.AlvoDia), true
+}
+
+func (c cardHoje) contagem() bool { return c.Atividade.Tipo == domain.TipoContagem }
+
+// rotuloValor é o rótulo de um valor rápido, vindo só da atividade (nunca de
+// um mapa por unidade): Contagem "+5"; Quantidade "+250 ml".
+func (c cardHoje) rotuloValor(v domain.Centesimos) string {
+	if c.contagem() {
+		return "+" + v.String()
+	}
+	return "+" + v.ComUnidade(c.Atividade.Unidade)
+}
+
+// noDia: "" hoje; " em 15/12" em outro dia (para os rótulos acessíveis).
+func (c cardHoje) noDia() string {
+	if c.EhHoje {
+		return ""
+	}
+	return " em " + diaCurto(c.Dia)
+}
+
+// quantoValor: Contagem "5"; Quantidade "250 ml" (rótulos acessíveis).
+func (c cardHoje) quantoValor(v domain.Centesimos) string {
+	if c.contagem() {
+		return v.String()
+	}
+	return v.ComUnidade(c.Atividade.Unidade)
+}
+
+// rotuloAdicionar: "Adicionar 250 ml a Beber água" (UX §7); o progresso vem
+// por aria-describedby, que acompanha as trocas do corpo do card.
+func (c cardHoje) rotuloAdicionar(v domain.Centesimos) string {
+	return "Adicionar " + c.quantoValor(v) + " a " + c.Atividade.Nome + c.noDia()
+}
+
+// rotuloRemover: "Remover 1 de Questões".
+func (c cardHoje) rotuloRemover(v domain.Centesimos) string {
+	return "Remover " + c.quantoValor(v) + " de " + c.Atividade.Nome + c.noDia()
+}
+
+// rotuloMais é o [⋯]: "Mais valores para Beber água".
+func (c cardHoje) rotuloMais() string { return "Mais valores para " + c.Atividade.Nome + c.noDia() }
+
+// modoNumero é o teclado do campo livre: inteiro na Contagem.
+func (c cardHoje) modoNumero() string {
+	if c.contagem() {
+		return "numeric"
+	}
+	return "decimal"
+}
+
+// temMais: o [⋯] aparece quando há valores rápidos (RF-03).
+func (c cardHoje) temMais() bool { return len(c.Atividade.ValoresRapidos) > 0 }
+
+// chipFaltam: "faltam 750 ml" na folha, quando faltar menos que o maior
+// valor rápido (RF-08).
+func (c cardHoje) chipFaltam() (domain.Centesimos, bool) {
+	return c.Atividade.ChipFaltam(c.Valor)
+}
+
+func (c cardHoje) rotuloFaltam(f domain.Centesimos) string {
+	return "faltam " + f.ComUnidade(c.Atividade.UnidadeExibida())
+}
+
+func (c cardHoje) rotuloAdicionarFaltam(f domain.Centesimos) string {
+	return "Adicionar o que falta, " + f.ComUnidade(c.Atividade.UnidadeExibida()) + ", a " + c.Atividade.Nome + c.noDia()
+}
+
+// tituloFolha: "Beber água · hoje" / "Beber água · em 15/12".
+func (c cardHoje) tituloFolha() string { return c.Atividade.Nome + " · " + c.quando() }
+
+// atributosSomar: o [+] e os chips do card trocam só o corpo; toques rápidos
+// entram em fila no card e todos somam (UX §5.1).
+func (c cardHoje) atributosSomar() templ.Attributes {
+	return templ.Attributes{
+		"hx-post":   URLCheckin(c.Atividade.ID),
+		"hx-target": "#" + idCorpo(c.Atividade.ID),
+		"hx-swap":   "outerHTML",
+		"hx-sync":   "closest article:queue all",
+	}
+}
+
+// atributosSubtrair: subtrair não é idempotente; o 2º toque em voo é
+// descartado e o botão fica desabilitado até a resposta (UX §5.1).
+func (c cardHoje) atributosSubtrair() templ.Attributes {
+	return templ.Attributes{
+		"id":               idMenos(c.Atividade.ID) + "-botao",
+		"hx-post":          URLCheckin(c.Atividade.ID),
+		"hx-target":        "#" + idCorpo(c.Atividade.ID),
+		"hx-swap":          "outerHTML",
+		"hx-sync":          "this:drop",
+		"hx-disabled-elt":  "this",
+		"aria-label":       c.rotuloRemover(domain.PassoMenos),
+		"aria-describedby": c.descricaoAcoes(),
+	}
+}
+
+// descricaoAcoes é o aria-describedby dos botões do card: o progresso e a
+// linha de detalhe (ex.: "Hoje: 3 de 10 vezes" no X por semana).
+func (c cardHoje) descricaoAcoes() string {
+	return idProgresso(c.Atividade.ID) + " " + idDetalhe(c.Atividade.ID)
+}
+
+// atributosCampoCard: o campo livre do card (Quantidade sem valores
+// rápidos). Em erro, a resposta troca só este formulário.
+func (c cardHoje) atributosCampoCard() templ.Attributes {
+	return templ.Attributes{
+		"hx-post":   URLCheckin(c.Atividade.ID),
+		"hx-target": "#" + idCorpo(c.Atividade.ID),
+		"hx-swap":   "outerHTML",
+		"hx-sync":   "this:drop",
+	}
+}
+
+// atributosFolha: os formulários da folha trocam o corpo do card na Hoje; o
+// app.js fecha a folha depois de um 2xx. Chips e campo livre sincronizam na
+// folha inteira: um segundo envio em voo (de qualquer formulário) é
+// descartado, nunca somado em paralelo.
+func (c cardHoje) atributosFolha() templ.Attributes {
+	return templ.Attributes{
+		"hx-post":   URLCheckin(c.Atividade.ID),
+		"hx-target": "#" + idCorpo(c.Atividade.ID),
+		"hx-swap":   "outerHTML",
+		"hx-sync":   "#" + IDFolhaConteudo + ":drop",
+	}
+}
+
+// OpValor é o estado de um campo livre de valor com erro: o texto digitado
+// e a mensagem.
+type OpValor struct {
+	Digitado string
+	Erro     string
 }
 
 // atributosFormCheckin: com htmx, troca só o card (outerHTML) e ignora um
@@ -187,4 +372,14 @@ func (c cardHoje) atributosFormCheckin() templ.Attributes {
 		"hx-swap":   "outerHTML",
 		"hx-sync":   "this:drop",
 	}
+}
+
+// atributosChipFolha: cada chip é um submit com o próprio valor (o htmx 2
+// envia o botão que submeteu); o 1º recebe o foco ao abrir a folha.
+func atributosChipFolha(v domain.Centesimos, foco bool) templ.Attributes {
+	attrs := templ.Attributes{"name": "valor", "value": v.Entrada()}
+	if foco {
+		attrs["autofocus"] = true
+	}
+	return attrs
 }

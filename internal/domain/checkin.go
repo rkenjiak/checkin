@@ -46,3 +46,67 @@ func LerFeito(s string) (Centesimos, error) {
 	}
 	return 0, ErrCheckinAcao
 }
+
+// ValorMaximoDia é o teto do total de um dia (o CHECK de checkins_dia):
+// somar além disso fica no teto.
+const ValorMaximoDia Centesimos = 99_999_999
+
+// CampoValorCheckin é o campo do formulário com o valor a somar ou subtrair.
+const CampoValorCheckin = "valor"
+
+// LerValorCheckin lê o valor a somar ou subtrair (valor rápido ou digitado)
+// com as regras do tipo (RF-03): Contagem, inteiro de 1 a 999; Quantidade,
+// de 0,01 a 99.999,99. Sim/não não soma: ErrCheckinAcao. Valor inválido vira
+// um ErroRegra no campo "valor", com a mensagem para o usuário.
+func LerValorCheckin(tipo TipoRegistro, s string) (Centesimos, error) {
+	if tipo != TipoContagem && tipo != TipoQuantidade {
+		return 0, ErrCheckinAcao
+	}
+	v, msg := ValorDoTipo(tipo, s)
+	if msg != "" {
+		return 0, &ErroRegra{Campo: CampoValorCheckin, Mensagem: msg}
+	}
+	return v, nil
+}
+
+// PassoMenos é o que o [−] da Contagem subtrai: sempre 1 (RN-05).
+const PassoMenos Centesimos = 1_00
+
+// Passo é o valor do botão principal do card (RF-03): o 1º valor rápido ou,
+// sem valores rápidos, 1 na Contagem. Quantidade sem valores rápidos não tem
+// passo (o card mostra o campo + Adicionar): 0.
+func (a Atividade) Passo() Centesimos {
+	if len(a.ValoresRapidos) > 0 {
+		return a.ValoresRapidos[0]
+	}
+	if a.Tipo == TipoContagem {
+		return 1_00
+	}
+	return 0
+}
+
+// Maior é o maior valor rápido (0 sem valores).
+func (v ValoresRapidos) Maior() Centesimos {
+	var m Centesimos
+	for _, c := range v {
+		m = max(m, c)
+	}
+	return m
+}
+
+// Faltam é quanto falta para o alvo do dia com o total dado (0 se já
+// cumpriu, em Sem meta e no Sim/não).
+func (a Atividade) Faltam(total Centesimos) Centesimos {
+	if a.Tipo == TipoSimNao || a.ModoMeta == MetaSemMeta {
+		return 0
+	}
+	return max(a.AlvoDia-total, 0)
+}
+
+// ChipFaltam diz se a folha "registrar" mostra o chip "faltam X" (RF-08): só
+// quando falta alguma coisa e menos que o maior valor rápido (senão um valor
+// rápido já resolve, ou passa do alvo de uma vez).
+func (a Atividade) ChipFaltam(total Centesimos) (Centesimos, bool) {
+	f := a.Faltam(total)
+	return f, f > 0 && f < a.ValoresRapidos.Maior()
+}

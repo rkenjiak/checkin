@@ -59,11 +59,16 @@ func mensagemRegistrado(aviso string, hoje domain.Data) string {
 	return views.MensagemRegistrado(d, hoje)
 }
 
-// Checkin: POST /atividades/{id}/checkin (RF-08). Campos: acao=definir,
-// feito=1|0 (o estado desejado: idempotente) e data (a data exibida).
+// Checkin: POST /atividades/{id}/checkin (RF-08). Campos: acao, data (a
+// data exibida) e, conforme a ação, feito ou valor:
+//   - definir, feito=1|0 (Sim/não; o estado desejado: idempotente);
+//   - somar/subtrair, valor (Contagem e Quantidade; piso 0, teto
+//     99.999.999 centésimos).
+//
 // Data futura, arquivada ou dados inválidos → 422; outro usuário → 404.
-// Com htmx: o card novo + resumo e aviso por OOB. Sem JS: 303 para a Hoje
-// (ou para voltar), com o aviso quando data ≠ hoje.
+// Com htmx: o card (Sim/não) ou o corpo do card (Contagem e Quantidade) +
+// resumo e aviso por OOB. Sem JS: 303 para a Hoje (ou para voltar), com o
+// aviso quando data ≠ hoje.
 func (h *Handlers) Checkin(w http.ResponseWriter, r *http.Request) {
 	hoje := h.hoje() // uma vez por requisição (RN-01, E2)
 	a, ok := h.obterAtividade(w, r)
@@ -81,24 +86,36 @@ func (h *Handlers) Checkin(w http.ResponseWriter, r *http.Request) {
 		h.checkinInvalido(w, r, domain.ErrCheckinArquivada)
 		return
 	}
-	if f.Get("acao") != views.AcaoDefinir || a.Tipo != domain.TipoSimNao {
-		// Somar e subtrair (Contagem e Quantidade) entram com a CI-15.
-		h.checkinInvalido(w, r, domain.ErrCheckinAcao)
-		return
-	}
-	valor, err := domain.LerFeito(f.Get("feito"))
-	if err != nil {
-		h.checkinInvalido(w, r, err)
-		return
-	}
 
 	u := usuario(r)
-	if _, err := h.store.DefinirCheckin(r.Context(), u.ID, a.ID, data, valor); err != nil {
-		if errors.Is(err, domain.ErrAtividadeArquivada) { // arquivada entre a leitura e o INSERT
-			h.checkinInvalido(w, r, domain.ErrCheckinArquivada)
+	acao := f.Get("acao")
+	switch {
+	case acao == views.AcaoDefinir && a.Tipo == domain.TipoSimNao:
+		valor, err := domain.LerFeito(f.Get("feito"))
+		if err != nil {
+			h.checkinInvalido(w, r, err)
 			return
 		}
-		h.tratarErro(w, r, err)
+		_, err = h.store.DefinirCheckin(r.Context(), u.ID, a.ID, data, valor)
+		if !h.gravou(w, r, err) {
+			return
+		}
+	case (acao == views.AcaoSomar || acao == views.AcaoSubtrair) && a.Tipo != domain.TipoSimNao:
+		valor, err := domain.LerValorCheckin(a.Tipo, f.Get("valor"))
+		if err != nil {
+			h.valorInvalido(w, r, a.ID, data, hoje, err)
+			return
+		}
+		if acao == views.AcaoSomar {
+			_, err = h.store.SomarCheckin(r.Context(), u.ID, a.ID, data, valor)
+		} else {
+			_, err = h.store.SubtrairCheckin(r.Context(), u.ID, a.ID, data, valor)
+		}
+		if !h.gravou(w, r, err) {
+			return
+		}
+	default:
+		h.checkinInvalido(w, r, domain.ErrCheckinAcao)
 		return
 	}
 
@@ -123,13 +140,107 @@ func (h *Handlers) Checkin(w http.ResponseWriter, r *http.Request) {
 	h.render(w, r, http.StatusOK, views.RespostaCheckin(v, hoje, a.ID, aviso))
 }
 
-// checkinInvalido responde 422 com a mensagem do erro. Com htmx, o card fica
-// como está (HX-Reswap: none) e o aviso de erro chega por OOB; sem JS, a
-// página de erro.
+// gravou trata o erro de um comando de check-in; false = já respondeu.
+func (h *Handlers) gravou(w http.ResponseWriter, r *http.Request, err error) bool {
+	switch {
+	case err == nil:
+		return true
+	case errors.Is(err, domain.ErrAtividadeArquivada): // arquivada entre a leitura e o comando
+		h.checkinInvalido(w, r, domain.ErrCheckinArquivada)
+	default:
+		h.tratarErro(w, r, err)
+	}
+	return false
+}
+
+// valorInvalido responde 422 a um valor de somar/subtrair inválido, com a
+// mensagem onde ele foi digitado: na folha (com htmx, troca o conteúdo da
+// folha; sem JS, a página da folha) ou no campo do card (com htmx, troca só
+// esse formulário). Um valor que não veio de um campo (chip forjado) vira o
+// aviso de erro, como os outros 422.
+func (h *Handlers) valorInvalido(w http.ResponseWriter, r *http.Request, id int64, data, hoje domain.Data, err error) {
+	ev, ok := domain.ComoErrosValidacao(err)
+	if !ok {
+		h.checkinInvalido(w, r, err)
+		return
+	}
+	origem := r.PostForm.Get("origem")
+	if ehHTMX(r) && origem != views.OrigemFolha && origem != views.OrigemCard {
+		h.checkinInvalido(w, r, err)
+		return
+	}
+	v, errHoje := h.montarHoje(r.Context(), usuario(r).ID, data)
+	if errHoje != nil {
+		h.erroInterno(w, r, errHoje)
+		return
+	}
+	op := views.OpValor{Digitado: r.PostForm.Get("valor"), Erro: ev[domain.CampoValorCheckin]}
+	switch {
+	case !ehHTMX(r):
+		h.render(w, r, statusInvalido, views.PaginaRegistrar(h.pagina(r, "Registrar"), v, hoje, id, op))
+	case origem == views.OrigemFolha:
+		w.Header().Set("HX-Retarget", "#"+views.IDFolhaConteudo)
+		w.Header().Set("HX-Reswap", "innerHTML")
+		h.render(w, r, statusInvalido, views.FolhaRegistrar(v, hoje, id, op))
+	default:
+		w.Header().Set("HX-Retarget", "#"+views.IDFormValor(id))
+		w.Header().Set("HX-Reswap", "outerHTML")
+		h.render(w, r, statusInvalido, views.RespostaCampoValor(v, hoje, id, op))
+	}
+}
+
+// Registrar: GET /atividades/{id}/registrar?data=AAAA-MM-DD — a folha [⋯]
+// de Contagem e Quantidade (docs/UX.md §3.3): com htmx, só o conteúdo do
+// <dialog>; sem JS, a mesma folha como página. Sim/não não tem folha (404);
+// data inválida ou futura e arquivada → 422 (com htmx, a folha não abre e o
+// aviso de erro chega por OOB).
+func (h *Handlers) Registrar(w http.ResponseWriter, r *http.Request) {
+	hoje := h.hoje()
+	a, ok := h.obterAtividade(w, r)
+	if !ok {
+		return
+	}
+	if a.Tipo == domain.TipoSimNao {
+		h.naoEncontrado(w, r)
+		return
+	}
+	data := hoje
+	if s := r.URL.Query().Get("data"); s != "" {
+		d, err := domain.ValidarDataCheckin(s, hoje)
+		if err != nil {
+			h.checkinInvalido(w, r, err)
+			return
+		}
+		data = d
+	}
+	if a.Arquivada() {
+		h.checkinInvalido(w, r, domain.ErrCheckinArquivada)
+		return
+	}
+	v, err := h.montarHoje(r.Context(), usuario(r).ID, data)
+	if err != nil {
+		h.erroInterno(w, r, err)
+		return
+	}
+	if ehHTMX(r) {
+		h.render(w, r, http.StatusOK, views.FolhaRegistrar(v, hoje, a.ID, views.OpValor{}))
+		return
+	}
+	h.render(w, r, http.StatusOK, views.PaginaRegistrar(h.pagina(r, "Registrar"), v, hoje, a.ID, views.OpValor{}))
+}
+
+// checkinInvalido responde 422 com a mensagem do erro. Com htmx, nada é
+// trocado (HX-Reswap: none) e a mensagem chega por OOB: no #folha-erro se o
+// pedido veio de dentro da folha (origem=folha; o resto da página fica atrás
+// do <dialog>), senão no aviso de erro. Sem JS, a página de erro.
 func (h *Handlers) checkinInvalido(w http.ResponseWriter, r *http.Request, err error) {
 	msg := err.Error()
 	if ehHTMX(r) {
 		w.Header().Set("HX-Reswap", "none")
+		if r.PostForm.Get("origem") == views.OrigemFolha {
+			h.render(w, r, statusInvalido, views.ErroFolhaOOB(msg))
+			return
+		}
 		h.render(w, r, statusInvalido, views.AvisoOOB(views.OpAviso{Tipo: views.AvisoErro, Mensagem: msg}))
 		return
 	}

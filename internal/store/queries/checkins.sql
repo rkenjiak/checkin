@@ -24,3 +24,29 @@ WHERE a.usuario_id = @usuario_id
   AND c.data >= @desde
   AND c.valor > 0
 ORDER BY c.atividade_id, c.data;
+
+-- name: SomarCheckin :one
+-- Soma ao total do dia (contagem e quantidade), com teto 99999999
+-- centesimos. Mesma guarda de dono e "nao arquivada" do DefinirCheckin.
+INSERT INTO checkins_dia (atividade_id, data, valor, atualizado_em)
+SELECT a.id, CAST(@data AS TEXT), min(CAST(@delta AS INTEGER), 99999999), CAST(@agora AS INTEGER)
+FROM atividades AS a
+WHERE a.id = @atividade_id AND a.usuario_id = @usuario_id AND a.arquivada_em IS NULL
+ON CONFLICT (atividade_id, data) DO UPDATE
+    SET valor = min(checkins_dia.valor + excluded.valor, 99999999),
+        atualizado_em = excluded.atualizado_em
+RETURNING valor;
+
+-- name: SubtrairCheckin :one
+-- Subtrai do total do dia (o "-" e o desfazer), com piso 0. Nenhuma linha
+-- devolvida = dia sem linha, atividade inexistente, de outro usuario ou
+-- arquivada (o store distingue depois).
+UPDATE checkins_dia
+SET valor = max(valor - CAST(@delta AS INTEGER), 0),
+    atualizado_em = CAST(@agora AS INTEGER)
+WHERE atividade_id = @atividade_id
+  AND data = CAST(@data AS TEXT)
+  AND atividade_id IN (
+      SELECT a.id FROM atividades AS a
+      WHERE a.usuario_id = @usuario_id AND a.arquivada_em IS NULL)
+RETURNING valor;
