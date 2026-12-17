@@ -124,6 +124,7 @@ A coluna "Desde" diz em que versão cada rota passa a existir com esse papel.
 | GET/POST | `/admin` | E-mails autorizados: lista / adiciona (só admin; senão 404) | 0.3.0 |
 | POST | `/admin/emails/{id}/remover` | Remove um e-mail autorizado (com confirmação) | 0.3.0 |
 | GET | `/manifest.webmanifest` | Manifest do PWA (`application/manifest+json`) | 0.3.0 |
+| GET | `/apple-touch-icon.png`, `/apple-touch-icon-precomposed.png` | Ícone do iOS na raiz, onde o Safari procura quando a página não aponta um | 0.3.0 |
 | GET | `/sw.js`, `/offline` | Service worker (na raiz) e página offline | 0.6.0 |
 
 Saem com a 0.2.0: `POST /atividades` (vira `POST /atividades/nova`),
@@ -423,6 +424,7 @@ sempre a mesma versão.
 |---|---|
 | `make dev` | templ watch + tailwind watch + air (hot reload) |
 | `make generate` | templ + sqlc + CSS minificado |
+| `make icones` | regera os PNG dos ícones (favicon, iOS, PWA) a partir dos SVG em `static/img` e `assets` (precisa do ImageMagick; os PNG são commitados) |
 | `make test` | testes com race detector |
 | `make lint` | gofmt + go vet + golangci-lint |
 | `make vuln` | govulncheck: vulnerabilidades conhecidas que o código realmente chama (também no CI e toda segunda) |

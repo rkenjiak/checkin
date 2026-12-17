@@ -1,0 +1,42 @@
+package handlers_test
+
+import (
+	"net/http"
+	"testing"
+)
+
+// Manifest e apple-touch-icon ficam na raiz e são públicos (o navegador os
+// busca sem sessão).
+func TestPWA_RotasPublicasNaRaiz(t *testing.T) {
+	a, _ := novoApp(t, false)
+	res := a.req("GET", "/manifest.webmanifest", nil, opcoes{})
+	corpo := esperarStatus(t, res, http.StatusOK)
+	if ct := res.Header.Get("Content-Type"); ct != "application/manifest+json" {
+		t.Errorf("Content-Type = %q", ct)
+	}
+	contem(t, corpo, `"start_url": "/"`, `"display": "standalone"`, `"Nova atividade"`)
+
+	for _, caminho := range []string{"/apple-touch-icon.png", "/apple-touch-icon-precomposed.png"} {
+		res := a.req("GET", caminho, nil, opcoes{})
+		esperarStatus(t, res, http.StatusOK)
+		if ct := res.Header.Get("Content-Type"); ct != "image/png" {
+			t.Errorf("%s: Content-Type = %q", caminho, ct)
+		}
+	}
+}
+
+// O <head> aponta favicon (só o ✓), reserva PNG, apple-touch-icon, manifest
+// e as metas do iOS, também na tela de login.
+func TestPWA_HeadComIconesEMetas(t *testing.T) {
+	a, _ := novoApp(t, false)
+	corpo := esperarStatus(t, a.req("GET", "/entrar", nil, opcoes{}), http.StatusOK)
+	contem(t, corpo,
+		`<link rel="icon" href="/static/img/favicon.svg?v=`,
+		`<link rel="icon" href="/static/img/favicon-32.png?v=`,
+		`<link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png?v=`,
+		`<link rel="manifest" href="/manifest.webmanifest">`,
+		`<meta name="apple-mobile-web-app-capable" content="yes">`,
+		`<meta name="apple-mobile-web-app-title" content="CheckIn">`,
+		`<meta name="apple-mobile-web-app-status-bar-style" content="default">`,
+	)
+}

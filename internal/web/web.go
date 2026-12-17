@@ -44,6 +44,9 @@ func Handler(d Deps) http.Handler {
 	// Públicas
 	mux.HandleFunc("GET /health", h.Health)
 	mux.Handle("GET /static/", static.Handler())
+	mux.Handle("GET "+static.CaminhoManifest, static.ManifestHandler())
+	mux.Handle("GET /apple-touch-icon.png", static.AppleTouchIconHandler())
+	mux.Handle("GET /apple-touch-icon-precomposed.png", static.AppleTouchIconHandler())
 	mux.HandleFunc("GET "+auth.CaminhoLogin, h.Entrar)
 	mux.HandleFunc("POST /sair", h.Sair)
 	if d.Google != nil {
