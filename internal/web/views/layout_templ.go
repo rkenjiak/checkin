@@ -185,7 +185,7 @@ func Base(p Pagina) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "</main><div id=\"aviso\" role=\"alert\" hidden class=\"fixed inset-x-4 bottom-4 mx-auto flex max-w-md items-start gap-3 rounded-xl bg-texto px-4 py-3 text-sm text-fundo shadow-flutuante\"><p data-mensagem class=\"flex-1\"></p><button type=\"button\" data-fechar-aviso class=\"text-fundo\" aria-label=\"Fechar aviso\">✕</button></div></body></html>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "</main><div id=\"aviso\" role=\"alert\" hidden class=\"fixed inset-x-4 bottom-4 mx-auto flex max-w-md items-start gap-3 rounded-xl bg-texto px-4 py-3 text-sm text-fundo shadow-flutuante\"><p data-mensagem class=\"flex-1\"></p><button type=\"button\" data-fechar-aviso class=\"text-fundo focus-visible:outline-fundo\" aria-label=\"Fechar aviso\">✕</button></div></body></html>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

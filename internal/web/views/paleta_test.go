@@ -1,6 +1,7 @@
 package views
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -16,10 +17,20 @@ var rePaletaPadrao = regexp.MustCompile(
 	`(?:^|[\s"':])(?:[a-z0-9-]+-)?` +
 		`(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)` +
 		`-(?:50|[1-9]00|950)\b` +
-		`|(?:^|[\s"':])(?:[a-z0-9-]+-)?(?:white|black)(?:/\d+)?(?:$|[\s"'])`)
+		`|(?:^|[\s"':])[a-z0-9-]+-(?:white|black)(?:/\d+)?(?:$|[\s"'])`)
 
 func TestTemplates_SemPaletaPadraoDoTailwind(t *testing.T) {
-	arquivos, err := filepath.Glob("*.templ")
+	// Recursivo, como o @source do tailwind.css (**/*.templ).
+	var arquivos []string
+	err := filepath.WalkDir(".", func(caminho string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !d.IsDir() && strings.HasSuffix(caminho, ".templ") {
+			arquivos = append(arquivos, caminho)
+		}
+		return nil
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,17 +52,18 @@ func TestTemplates_SemPaletaPadraoDoTailwind(t *testing.T) {
 
 func TestRePaletaPadrao(t *testing.T) {
 	casos := map[string]bool{
-		`class="bg-stone-50"`:            true,
-		`class="text-amber-600"`:         true,
-		`class="hover:bg-red-50/40 p-2"`: true,
-		`class="bg-white"`:               true,
-		`class="p-2 text-black"`:         true,
-		`class="ring-white/20"`:          true,
-		`class="bg-fundo text-texto"`:    false,
-		`class="selo selo-marca"`:        false,
-		`class="border-borda-forte"`:     false,
-		`class="whitespace-nowrap"`:      false,
-		`<p>Ex.: azul-claro</p>`:         false,
+		`class="bg-stone-50"`:             true,
+		`class="text-amber-600"`:          true,
+		`class="hover:bg-red-50/40 p-2"`:  true,
+		`class="bg-white"`:                true,
+		`class="p-2 text-black"`:          true,
+		`class="ring-white/20"`:           true,
+		`class="bg-fundo text-texto"`:     false,
+		`class="selo selo-marca"`:         false,
+		`class="border-borda-forte"`:      false,
+		`class="whitespace-nowrap"`:       false,
+		`<p>Ex.: azul-claro</p>`:          false,
+		`<p>fundo "white" ou "black"</p>`: false,
 	}
 	for entrada, esperado := range casos {
 		if got := rePaletaPadrao.MatchString(entrada); got != esperado {
