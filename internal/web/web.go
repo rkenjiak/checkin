@@ -39,7 +39,7 @@ func Handler(d Deps) http.Handler {
 		Store: d.Store, Sessoes: d.Sessoes, SemAuth: d.UsuarioLocal != nil,
 		Log: d.Log, Versao: d.Versao, Commit: d.Commit, Agora: d.Agora,
 	})
-	protegido := mw.RequerUsuario(d.Sessoes, d.Acesso, d.UsuarioLocal)
+	protegido := mw.RequerUsuario(d.Sessoes, d.Acesso, d.UsuarioLocal, d.Log)
 	p := func(f http.HandlerFunc) http.Handler { return protegido(f) }
 
 	mux := http.NewServeMux()

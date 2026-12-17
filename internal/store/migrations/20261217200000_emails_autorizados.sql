@@ -5,8 +5,8 @@
 -- limite de 500 num comando so.
 CREATE TABLE emails_autorizados (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
-    email          TEXT    NOT NULL UNIQUE COLLATE NOCASE,
-    adicionado_por TEXT    NOT NULL, -- e-mail do admin
+    email          TEXT    NOT NULL UNIQUE COLLATE NOCASE CHECK (trim(email) <> ''),
+    adicionado_por TEXT    NOT NULL CHECK (trim(adicionado_por) <> ''), -- e-mail do admin
     criado_em      INTEGER NOT NULL  -- epoch ms, UTC
 );
 

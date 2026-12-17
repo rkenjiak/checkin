@@ -7,13 +7,56 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pressly/goose/v3"
+
 	"checkin/internal/domain"
 	"checkin/internal/store"
+	"checkin/internal/store/migrations"
 )
 
 func TestEmailsAutorizados(t *testing.T) {
 	sqlDB, _ := abrirMemoria(t)
 	testarEmailsAutorizados(t, sqlDB)
+}
+
+// A migração 20261217200000 desce e sobe de novo: some a tabela e a coluna
+// ultimo_login_em, e voltam com os CHECKs.
+func TestMigracaoEmailsAutorizados_DownUp(t *testing.T) {
+	ctx := context.Background()
+	sqlDB, _ := abrirMemoria(t)
+	provider, err := goose.NewProvider(goose.DialectSQLite3, sqlDB, migrations.FS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const versao = 20261217200000
+	contar := func() (tabela, coluna int) {
+		t.Helper()
+		if err := sqlDB.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'emails_autorizados'").Scan(&tabela); err != nil {
+			t.Fatal(err)
+		}
+		if err := sqlDB.QueryRowContext(ctx, "SELECT count(*) FROM pragma_table_info('usuarios') WHERE name = 'ultimo_login_em'").Scan(&coluna); err != nil {
+			t.Fatal(err)
+		}
+		return tabela, coluna
+	}
+	if tab, col := contar(); tab != 1 || col != 1 {
+		t.Fatalf("antes do down: tabela=%d coluna=%d", tab, col)
+	}
+	if _, err := provider.DownTo(ctx, versao-1); err != nil {
+		t.Fatal(err)
+	}
+	if tab, col := contar(); tab != 0 || col != 0 {
+		t.Fatalf("depois do down: tabela=%d coluna=%d", tab, col)
+	}
+	if _, err := provider.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if tab, col := contar(); tab != 1 || col != 1 {
+		t.Fatalf("depois do up: tabela=%d coluna=%d", tab, col)
+	}
+	if _, err := sqlDB.ExecContext(ctx, "INSERT INTO emails_autorizados (email, adicionado_por, criado_em) VALUES ('', 'dono@exemplo.com', 0)"); err == nil {
+		t.Error("depois do up o CHECK deveria continuar valendo")
+	}
 }
 
 // testarEmailsAutorizados roda nos dois drivers (local e libSQL): unicidade
@@ -38,6 +81,22 @@ func testarEmailsAutorizados(t *testing.T, sqlDB *sql.DB) {
 	// Mesmo gravado por fora sem normalizar, o COLLATE NOCASE barra o repetido.
 	if _, err := sqlDB.ExecContext(ctx, "INSERT INTO emails_autorizados (email, adicionado_por, criado_em) VALUES ('BIA@GMAIL.COM', 'x', 0)"); err == nil {
 		t.Error("o UNIQUE deveria ignorar maiúsculas")
+	}
+	// E-mail vazio: erro de domínio antes do banco; o CHECK barra quem grava
+	// por fora (e-mail ou admin em branco).
+	if _, err := st.AdicionarEmailAutorizado(ctx, "   ", "dono@exemplo.com"); !errors.Is(err, domain.ErrEmailAutorizadoVazio) {
+		t.Errorf("e-mail vazio: %v", err)
+	}
+	for _, q := range []string{
+		"INSERT INTO emails_autorizados (email, adicionado_por, criado_em) VALUES ('  ', 'dono@exemplo.com', 0)",
+		"INSERT INTO emails_autorizados (email, adicionado_por, criado_em) VALUES ('ze@exemplo.com', ' ', 0)",
+	} {
+		if _, err := sqlDB.ExecContext(ctx, q); err == nil {
+			t.Errorf("o CHECK deveria recusar: %s", q)
+		}
+	}
+	if _, err := st.AdicionarEmailAutorizado(ctx, "ze@exemplo.com", " "); err == nil {
+		t.Error("adicionado_por vazio deveria ser recusado pelo CHECK")
 	}
 	caio, err := st.AdicionarEmailAutorizado(ctx, "caio@exemplo.com", "dono@exemplo.com")
 	if err != nil {

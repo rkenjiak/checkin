@@ -16,6 +16,10 @@ var ErrLimiteEmailsAutorizados = &ErroRegra{
 	Mensagem: fmt.Sprintf("A lista chegou ao limite de %d e-mails.", MaxEmailsAutorizados),
 }
 
+// ErrEmailAutorizadoVazio: o e-mail a autorizar ficou vazio depois de
+// normalizado (RF-15).
+var ErrEmailAutorizadoVazio = &ErroRegra{Campo: "email", Mensagem: "Informe um e-mail."}
+
 // ErrEmailJaAutorizado: o e-mail já está na lista (RF-15).
 var ErrEmailJaAutorizado = &ErroRegra{Campo: "email", Mensagem: "Esse e-mail já está na lista."}
 

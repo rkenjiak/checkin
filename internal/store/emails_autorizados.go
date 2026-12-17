@@ -12,11 +12,16 @@ import (
 
 // AdicionarEmailAutorizado grava email (normalizado) na allow list. A
 // contagem do limite (RN-27) e a inserção são um comando só, atômico sem
-// transação. Erros: domain.ErrLimiteEmailsAutorizados e
-// domain.ErrEmailJaAutorizado (inclusive com outras maiúsculas).
+// transação. Erros: domain.ErrEmailAutorizadoVazio,
+// domain.ErrLimiteEmailsAutorizados e domain.ErrEmailJaAutorizado (inclusive
+// com outras maiúsculas).
 func (s *Store) AdicionarEmailAutorizado(ctx context.Context, email, adicionadoPor string) (domain.EmailAutorizado, error) {
+	email = domain.NormalizarEmail(email)
+	if email == "" {
+		return domain.EmailAutorizado{}, domain.ErrEmailAutorizadoVazio
+	}
 	e, err := s.q.AdicionarEmailAutorizado(ctx, db.AdicionarEmailAutorizadoParams{
-		Email:         domain.NormalizarEmail(email),
+		Email:         email,
 		AdicionadoPor: domain.NormalizarEmail(adicionadoPor),
 		Agora:         s.agoraMs(),
 		Limite:        domain.MaxEmailsAutorizados,

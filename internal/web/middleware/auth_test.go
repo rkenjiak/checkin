@@ -3,6 +3,7 @@ package middleware_test
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -27,13 +28,15 @@ func (f *fonte) EmailsLiberados(context.Context) ([]string, error) {
 	return append([]string(nil), f.emails...), f.err
 }
 
+var logDescartado = slog.New(slog.DiscardHandler)
+
 func protegido(s *auth.Sessoes) http.Handler {
 	return protegidoCom(s, auth.NovoAcesso(nil, nil, &fonte{emails: []string{"ana@exemplo.com"}}))
 }
 
 // protegidoCom responde com o e-mail do usuário do contexto e, se admin, " (admin)".
 func protegidoCom(s *auth.Sessoes, acesso *auth.Acesso) http.Handler {
-	return mw.RequerUsuario(s, acesso, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return mw.RequerUsuario(s, acesso, nil, logDescartado)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		u, _ := auth.UsuarioDe(r.Context())
 		_, _ = w.Write([]byte(u.Email))
 		if u.Admin {
@@ -335,7 +338,7 @@ func TestRequerUsuario_Admin(t *testing.T) {
 // Modo sem auth (dev): o usuário local é admin.
 func TestRequerUsuario_UsuarioLocalEhAdmin(t *testing.T) {
 	local := &domain.Usuario{ID: 1, Email: "local@checkin.local", Nome: "Você"}
-	h := mw.RequerUsuario(auth.NovasSessoes("segredo", false), nil, local)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := mw.RequerUsuario(auth.NovasSessoes("segredo", false), nil, local, logDescartado)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		u, _ := auth.UsuarioDe(r.Context())
 		if !u.Admin || u.Email != local.Email {
 			t.Errorf("usuário local = %+v, quero admin", u)
@@ -366,5 +369,5 @@ func TestRequerUsuario_ExigeAcesso(t *testing.T) {
 			t.Error("esperava pânico sem Acesso nem usuário local")
 		}
 	}()
-	mw.RequerUsuario(auth.NovasSessoes("segredo", false), nil, nil)
+	mw.RequerUsuario(auth.NovasSessoes("segredo", false), nil, nil, logDescartado)
 }

@@ -30,8 +30,9 @@ import (
 // sempre. As respostas variam com HX-Request (Vary), para nenhum cache trocar
 // o 401 do htmx pelo 303.
 //
-// acesso só pode ser nil no modo sem autenticação.
-func RequerUsuario(sessoes *auth.Sessoes, acesso *auth.Acesso, usuarioLocal *domain.Usuario) Middleware {
+// acesso só pode ser nil no modo sem autenticação. log recebe as falhas ao
+// conferir o acesso e ao renovar a sessão.
+func RequerUsuario(sessoes *auth.Sessoes, acesso *auth.Acesso, usuarioLocal *domain.Usuario, log *slog.Logger) Middleware {
 	if usuarioLocal == nil && acesso == nil {
 		panic("middleware.RequerUsuario: sem usuário local, o controle de acesso é obrigatório")
 	}
@@ -58,7 +59,7 @@ func RequerUsuario(sessoes *auth.Sessoes, acesso *auth.Acesso, usuarioLocal *dom
 			}
 			pode, err := acesso.PodeEntrar(r.Context(), u.Email)
 			if err != nil {
-				slog.ErrorContext(r.Context(), "conferir acesso", "erro", err)
+				log.ErrorContext(r.Context(), "conferir acesso", "erro", err)
 				http.Error(w, "Não deu para conferir seu acesso agora. Tente de novo em instantes.", http.StatusServiceUnavailable)
 				return
 			}
@@ -71,7 +72,7 @@ func RequerUsuario(sessoes *auth.Sessoes, acesso *auth.Acesso, usuarioLocal *dom
 			// Só renova depois de conferir o acesso: quem perdeu o acesso
 			// nunca ganha um cookie novo.
 			if err := sessoes.Renovar(w, u, expira); err != nil {
-				slog.ErrorContext(r.Context(), "renovar sessão", "erro", err)
+				log.ErrorContext(r.Context(), "renovar sessão", "erro", err)
 			}
 			u.Admin = acesso.EhAdmin(u.Email)
 			next.ServeHTTP(w, r.WithContext(auth.ComUsuario(r.Context(), u)))

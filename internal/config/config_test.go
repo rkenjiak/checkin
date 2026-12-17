@@ -188,6 +188,7 @@ func TestAdminsEEmailsPermitidos(t *testing.T) {
 	}
 	const erroListas = "sem ADMIN_EMAILS nem ALLOWED_EMAILS"
 	const avisoLegado = "ALLOWED_EMAILS está descontinuada"
+	const avisoSemListas = "sem ADMIN_EMAILS nem ALLOWED_EMAILS: só entram"
 
 	casos := []struct {
 		nome       string
@@ -196,6 +197,7 @@ func TestAdminsEEmailsPermitidos(t *testing.T) {
 		admins     []string
 		permitidos []string
 		aviso      string // trecho esperado em Avisos(); vazio = nenhum aviso de legado
+		semListas  bool   // espera o aviso de Google ativo sem nenhuma lista
 	}{
 		{
 			nome: "produção com Google e nenhuma lista recusa subir",
@@ -222,7 +224,7 @@ func TestAdminsEEmailsPermitidos(t *testing.T) {
 		},
 		{
 			nome: "produção com Google, sem listas e ALLOW_NO_AUTH=true sobe",
-			vars: producaoGoogle(map[string]string{"ALLOW_NO_AUTH": "true"}),
+			vars: producaoGoogle(map[string]string{"ALLOW_NO_AUTH": "true"}), semListas: true,
 		},
 		{
 			nome: "produção sem Google com ALLOW_NO_AUTH=true dispensa as listas",
@@ -230,7 +232,7 @@ func TestAdminsEEmailsPermitidos(t *testing.T) {
 		},
 		{
 			nome: "desenvolvimento com Google e sem listas sobe (só a tabela libera)",
-			vars: map[string]string{"GOOGLE_CLIENT_ID": "id", "GOOGLE_CLIENT_SECRET": "segredo"},
+			vars: map[string]string{"GOOGLE_CLIENT_ID": "id", "GOOGLE_CLIENT_SECRET": "segredo"}, semListas: true,
 		},
 	}
 	for _, c := range casos {
@@ -251,6 +253,9 @@ func TestAdminsEEmailsPermitidos(t *testing.T) {
 			avisos := strings.Join(cfg.Avisos(), "\n")
 			if temAviso := strings.Contains(avisos, avisoLegado); temAviso != (c.aviso != "") {
 				t.Errorf("aviso de ALLOWED_EMAILS descontinuada = %v, avisos: %q", temAviso, avisos)
+			}
+			if temAviso := strings.Contains(avisos, avisoSemListas); temAviso != c.semListas {
+				t.Errorf("aviso de sem listas = %v, quero %v; avisos: %q", temAviso, c.semListas, avisos)
 			}
 		})
 	}

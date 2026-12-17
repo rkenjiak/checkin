@@ -62,6 +62,9 @@ type Google struct {
 // NovoGoogle busca a configuração do provedor (discovery) e monta o cliente.
 // Quem pode entrar é decidido por acesso (RN-23).
 func NovoGoogle(ctx context.Context, cfg ConfigGoogle, acesso *Acesso, sessoes *Sessoes, usuarios RepositorioUsuarios, log *slog.Logger) (*Google, error) {
+	if acesso == nil {
+		panic("auth.NovoGoogle: o controle de acesso é obrigatório")
+	}
 	provedor, err := oidc.NewProvider(ctx, emissorGoogle)
 	if err != nil {
 		return nil, fmt.Errorf("descobrir provedor OIDC do Google: %w", err)
@@ -168,7 +171,9 @@ func (g *Google) Callback(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !permitido {
-		g.log.WarnContext(r.Context(), "login recusado", "email", email, "verificado", claims.EmailVerificado)
+		// Só o domínio: o e-mail de quem não tem acesso não vai para o log.
+		_, dominio, _ := strings.Cut(email, "@")
+		g.log.WarnContext(r.Context(), "login recusado", "dominio", dominio, "verificado", claims.EmailVerificado)
 		http.Redirect(w, r, URLEntrar(volta, ErroLoginNaoPermitido), http.StatusSeeOther)
 		return
 	}

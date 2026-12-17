@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -35,10 +36,23 @@ type Acesso struct {
 }
 
 // NovoAcesso cria o controle de acesso. admins = ADMIN_EMAILS, legado =
-// ALLOWED_EMAILS (ambos já normalizados pelo config, mas PodeEntrar normaliza
-// de novo).
+// ALLOWED_EMAILS. As listas são copiadas e normalizadas: quem chamou pode
+// mexer nas suas sem afetar o controle. fonte é obrigatória (falha na
+// montagem, não na primeira requisição).
 func NovoAcesso(admins, legado []string, fonte FonteEmailsAutorizados) *Acesso {
-	return &Acesso{admins: admins, legado: legado, fonte: fonte, agora: time.Now}
+	if fonte == nil {
+		panic("auth.NovoAcesso: fonte de e-mails autorizados é obrigatória")
+	}
+	return &Acesso{admins: normalizarLista(admins), legado: normalizarLista(legado), fonte: fonte, agora: time.Now}
+}
+
+// normalizarLista devolve uma cópia de lista com cada e-mail normalizado.
+func normalizarLista(lista []string) []string {
+	copia := slices.Clone(lista)
+	for i, e := range copia {
+		copia[i] = domain.NormalizarEmail(e)
+	}
+	return copia
 }
 
 // ComRelogio troca o relógio do cache (testes); nil mantém o atual.
@@ -52,16 +66,20 @@ func (a *Acesso) ComRelogio(agora func() time.Time) *Acesso {
 // EhAdmin informa se email está em ADMIN_EMAILS.
 func (a *Acesso) EhAdmin(email string) bool { return domain.EhAdmin(email, a.admins) }
 
-// Admins devolve ADMIN_EMAILS (tela de administração).
-func (a *Acesso) Admins() []string { return a.admins }
+// Admins devolve uma cópia de ADMIN_EMAILS (tela de administração).
+func (a *Acesso) Admins() []string { return slices.Clone(a.admins) }
 
-// Legado devolve ALLOWED_EMAILS (tela de administração).
-func (a *Acesso) Legado() []string { return a.legado }
+// Legado devolve uma cópia de ALLOWED_EMAILS (tela de administração).
+func (a *Acesso) Legado() []string { return slices.Clone(a.legado) }
 
 // PodeEntrar aplica a RN-23. Admin e lista legada não dependem do banco (um
 // admin entra mesmo com o banco fora do ar); para os demais, consulta a allow
 // list em cache, recarregando-a se tiver mais de 60 s.
+// E-mail vazio nunca entra e não consulta o banco.
 func (a *Acesso) PodeEntrar(ctx context.Context, email string) (bool, error) {
+	if domain.NormalizarEmail(email) == "" {
+		return false, nil
+	}
 	if domain.PodeEntrar(email, a.admins, nil, a.legado) {
 		return true, nil
 	}
@@ -92,6 +110,9 @@ func (a *Acesso) autorizados(ctx context.Context) ([]string, error) {
 	if a.valido && agora.Sub(a.carregadoEm) < ValidadeCacheAcesso && !agora.Before(a.carregadoEm) {
 		return a.cache, nil
 	}
+	// Vencido: descarta antes de reler, para um erro não deixar a lista
+	// velha para trás.
+	a.cache, a.valido = nil, false
 	lista, err := a.fonte.EmailsLiberados(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("carregar e-mails autorizados: %w", err)
