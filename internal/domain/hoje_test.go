@@ -92,7 +92,7 @@ func TestMontarHoje_ResumoECards(t *testing.T) {
 		4: registros(100, dez(16)),
 		5: registros(100, dez(15)),
 	}
-	h := MontarHoje(atividades, regs, dez(16))
+	h := MontarHoje(atividades, regs, dez(16), dez(16))
 
 	nomes := func(cs []CardHoje) (out []string) {
 		for _, c := range cs {
@@ -133,13 +133,13 @@ func TestMontarHoje_ResumoECards(t *testing.T) {
 
 	// Desfeito hoje: 1 de 2, sem "tudo feito".
 	regs[4] = Registros{dez(16): 0}
-	if h := MontarHoje(atividades, regs, dez(16)); h.Resumo != (ResumoHoje{Feitas: 1, Total: 2}) || h.Resumo.TudoFeito() {
+	if h := MontarHoje(atividades, regs, dez(16), dez(16)); h.Resumo != (ResumoHoje{Feitas: 1, Total: 2}) || h.Resumo.TudoFeito() {
 		t.Errorf("resumo depois de desfazer = %+v", h.Resumo)
 	}
 	if (ResumoHoje{}).TudoFeito() {
 		t.Error("0 de 0 não é tudo feito")
 	}
-	if !MontarHoje(nil, nil, dez(16)).Vazia() {
+	if !MontarHoje(nil, nil, dez(16), dez(16)).Vazia() {
 		t.Error("sem atividades deveria ser vazia")
 	}
 }

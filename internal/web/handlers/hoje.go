@@ -19,21 +19,22 @@ import (
 // URL.
 const avisoCheckin = "checkin."
 
-// Hoje: GET / — aba Hoje (RF-07). Duas consultas (atividades ativas e os
-// registros da janela), sem N+1 (RNF-04); seções e resumo em Go puro. Uma
-// 3ª, barata, só quando o que já foi lido não basta para o estado da tela:
-// sem atividade ativa (a janela nem é lida), quantas arquivadas (primeiro
-// uso ou "só arquivadas");
-// com atividades e nenhum registro na janela, se há algum check-in (dica).
+// Hoje: GET / — aba Hoje (RF-07). Duas consultas (atividades ativas e todos
+// os registros delas), sem N+1 (RNF-04); seções, resumo, sequência e recorde
+// em Go puro. Uma 3ª, barata, só quando o que já foi lido não basta para o
+// estado da tela: sem atividade ativa (os registros nem são lidos), quantas
+// arquivadas (primeiro uso ou "só arquivadas"); com atividades ativas e
+// nenhum registro nelas, se há algum check-in (dica: pode haver nas
+// arquivadas).
 func (h *Handlers) Hoje(w http.ResponseWriter, r *http.Request) {
 	hoje := h.hoje()
 	u := usuario(r)
-	d, err := h.lerHoje(r.Context(), u.ID, hoje)
+	d, err := h.lerHoje(r.Context(), u.ID, domain.DataMinimaCheckin)
 	if err != nil {
 		h.erroInterno(w, r, err)
 		return
 	}
-	v := domain.MontarHoje(d.atividades, d.registros, hoje)
+	v := domain.MontarHoje(d.atividades, d.registros, hoje, hoje)
 	op := views.OpHoje{Aviso: mensagemCheckin(r.URL.Query().Get("aviso"), v, hoje)}
 	switch {
 	case len(d.atividades) == 0:
@@ -56,36 +57,40 @@ func (h *Handlers) Hoje(w http.ResponseWriter, r *http.Request) {
 	h.render(w, r, http.StatusOK, views.PaginaHoje(p, v, hoje, op))
 }
 
-// dadosHoje são as duas leituras da Hoje: atividades ativas e os registros
-// da janela do dia.
+// dadosHoje são as duas leituras da Hoje: atividades ativas e todo o
+// histórico de registros delas desde desde: DataMinimaCheckin quando a
+// sequência é exibida (ela começa no primeiro registro, RN-19; o recorde
+// olha o histórico inteiro, RN-20), senão só a janela do dia
+// (InicioJanelaHoje).
 type dadosHoje struct {
 	atividades []domain.Atividade
 	registros  map[int64]domain.Registros
 }
 
-func (h *Handlers) lerHoje(ctx context.Context, usuarioID int64, dia domain.Data) (dadosHoje, error) {
+func (h *Handlers) lerHoje(ctx context.Context, usuarioID int64, desde domain.Data) (dadosHoje, error) {
 	atividades, err := h.store.ListarAtividades(ctx, usuarioID)
 	if err != nil {
 		return dadosHoje{}, err
 	}
 	if len(atividades) == 0 {
-		// Sem atividade ativa não há card: a janela não importa.
+		// Sem atividade ativa não há card: os registros não importam.
 		return dadosHoje{registros: map[int64]domain.Registros{}}, nil
 	}
-	registros, err := h.store.ListarCheckinsDesde(ctx, usuarioID, domain.InicioJanelaHoje(dia))
+	registros, err := h.store.ListarCheckinsDesde(ctx, usuarioID, desde)
 	if err != nil {
 		return dadosHoje{}, err
 	}
 	return dadosHoje{atividades: atividades, registros: registros}, nil
 }
 
-// montarHoje lê o necessário para a Hoje do dia e monta as seções.
+// montarHoje lê o necessário para a Hoje do dia e monta as seções, sem a
+// sequência: quem usa (folha [⋯], campo com erro) não mostra o selo.
 func (h *Handlers) montarHoje(ctx context.Context, usuarioID int64, dia domain.Data) (domain.Hoje, error) {
-	d, err := h.lerHoje(ctx, usuarioID, dia)
+	d, err := h.lerHoje(ctx, usuarioID, domain.InicioJanelaHoje(dia))
 	if err != nil {
 		return domain.Hoje{}, err
 	}
-	return domain.MontarHoje(d.atividades, d.registros, dia), nil
+	return domain.MontarHojeSemSequencia(d.atividades, d.registros, dia), nil
 }
 
 // chaveAvisoCheckin é o ?aviso= do 303 de um check-in sem JS.
@@ -178,8 +183,14 @@ func (h *Handlers) Checkin(w http.ResponseWriter, r *http.Request) {
 		if !ehHTMX(r) && acao == views.AcaoDefinir {
 			return true
 		}
+		// Sem JS, só o total do dia importa: basta a janela. Com htmx, o
+		// card devolvido mostra a sequência: todo o histórico.
+		desde := domain.InicioJanelaHoje(data)
+		if ehHTMX(r) {
+			desde = domain.DataMinimaCheckin
+		}
 		var err error
-		antes, err = h.lerHoje(r.Context(), u.ID, data)
+		antes, err = h.lerHoje(r.Context(), u.ID, desde)
 		if err != nil {
 			h.erroInterno(w, r, err)
 			return false
@@ -251,10 +262,10 @@ func (h *Handlers) Checkin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A dica inline (RF-07) só está na Hoje enquanto o usuário não tem
-	// check-in nenhum, e então a janela lida antes também estava vazia: um
+	// check-in nenhum, e então os registros lidos antes também estavam vazios: um
 	// registro aqui pode ser o 1º, e a resposta manda HX-Trigger:
 	// limpar-dica, sem consulta a mais. O app.js remove a dica se ela
-	// estiver na página; se não estava (check-ins antigos, fora da janela),
+	// estiver na página; se não estava (check-ins só em arquivadas),
 	// o evento não faz nada.
 	if len(antes.registros) == 0 && total > 0 {
 		w.Header().Set("HX-Trigger", views.EventoLimparDica)
@@ -263,17 +274,19 @@ func (h *Handlers) Checkin(w http.ResponseWriter, r *http.Request) {
 	// lugar. O antes do card é o total logo antes DESTE comando (o devolvido
 	// menos o que ele mudou), não o lido: com outro registro no meio, só o
 	// comando que de fato cruzou a meta celebra. O depois é o total
-	// devolvido.
+	// devolvido. Só o card devolvido mostra o selo: a sequência (que olha
+	// todo o histórico) é avaliada uma vez, só para ele, no depois.
 	if antes.registros[a.ID] == nil {
 		antes.registros[a.ID] = domain.Registros{}
 	}
-	resumoAntes := domain.MontarHoje(antes.atividades, antes.registros, data).Resumo
+	resumoAntes := domain.MontarHojeSemSequencia(antes.atividades, antes.registros, data).Resumo
 	if acao != views.AcaoDefinir {
 		antes.registros[a.ID][data] = lido
 	}
-	vAntes := domain.MontarHoje(antes.atividades, antes.registros, data)
+	vAntes := domain.MontarHojeSemSequencia(antes.atividades, antes.registros, data)
 	antes.registros[a.ID][data] = total
-	v := domain.MontarHoje(antes.atividades, antes.registros, data)
+	v := domain.MontarHojeSemSequencia(antes.atividades, antes.registros, data)
+	v.AvaliarSequenciaDe(a.ID, antes.registros[a.ID], hoje)
 	reg := views.OpRegistro{Atividade: a, Acao: acao, Valor: valor, Dia: data, Hoje: hoje}
 	cAntes, ok1 := vAntes.Card(a.ID)
 	cDepois, ok2 := v.Card(a.ID)

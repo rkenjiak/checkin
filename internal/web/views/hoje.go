@@ -344,6 +344,50 @@ func (c cardHoje) detalhe() string {
 	return ""
 }
 
+// selo é o texto do selo de sequência (RF-10): "12 dias", "3 semanas", "5
+// seguidos" (Dias fixos); vazio quando não há sequência (0 ou Sem meta).
+func (c cardHoje) selo() string {
+	e := c.Sequencia
+	if !e.TemSequencia || e.Atual == 0 {
+		return ""
+	}
+	um, varios := "dia", "dias"
+	switch e.Modo {
+	case domain.MetaSemanal:
+		um, varios = "semana", "semanas"
+	case domain.MetaDiasFixos:
+		um, varios = "seguido", "seguidos"
+	}
+	if e.Atual == 1 {
+		return "1 " + um
+	}
+	return fmt.Sprintf("%d %s", e.Atual, varios)
+}
+
+// varianteSelo: neutra quando em risco (nada de alarme, RF-10); senão a
+// da marca.
+func (c cardHoje) varianteSelo() VarianteSelo {
+	if c.Sequencia.EmRisco {
+		return SeloPendente
+	}
+	return SeloMarca
+}
+
+// risco é a dica neutra ao lado do selo em risco: "faça hoje para manter" /
+// "faltam 2 até domingo" (X por semana).
+func (c cardHoje) risco() string {
+	e := c.Sequencia
+	switch {
+	case !e.EmRisco:
+		return ""
+	case e.Modo == domain.MetaSemanal && e.Faltam == 1:
+		return "falta 1 até domingo"
+	case e.Modo == domain.MetaSemanal:
+		return fmt.Sprintf("faltam %d até domingo", e.Faltam)
+	}
+	return "faça hoje para manter"
+}
+
 // barra: só onde há progresso a acompanhar (X por semana: os dias da
 // semana; Contagem e Quantidade: o total do dia). Sim/não diário, Sem meta e
 // Dias fixos fora do dia sem registro não têm barra (UX §3.1).
