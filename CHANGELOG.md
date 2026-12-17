@@ -22,6 +22,14 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 - Você continua conectado enquanto usar o CheckIn ao menos a cada 15 dias: a sessão se renova sozinha por mais 30 dias. Se ela expirar, o app avisa "Sua sessão expirou. Entre de novo." e, depois de entrar, volta para a tela em que você estava. A tela de entrada explica que usamos só seu nome e e-mail e mostra mensagens mais claras quando a conta não tem acesso ou o login com o Google falha ou é cancelado.
 - **Excluir** uma atividade de vez, na zona de perigo de Editar ou em Arquivadas (nunca na lista): antes, uma confirmação diz o que se perde ("Excluir “Academia”? Isso apaga 37 dias de registro. Não dá para desfazer.") e só o botão **Excluir de vez** apaga a atividade, os registros e as metas anteriores. Abre como folha por cima da tela (ou como página, sem JavaScript); [Cancelar], ✕, Esc ou um toque fora fecham sem apagar nada.
 
+### Modificado
+
+- Quem pode entrar agora é definido por administradores: os e-mails em `ADMIN_EMAILS` sempre entram, e os demais precisam estar na lista de e-mails autorizados guardada no banco (a tela para cadastrar chega em seguida). O acesso é conferido a cada uso: quem sai da lista perde o acesso em até 1 minuto, mesmo com a sessão aberta, e vê "Esta conta não tem acesso ao CheckIn." (os dados não são apagados). Lista vazia não libera mais qualquer conta Google: em produção, sem `ADMIN_EMAILS` nem `ALLOWED_EMAILS` o app recusa subir. O app passa a guardar a data do último login.
+
+### Descontinuado
+
+- `ALLOWED_EMAILS`: continua liberando a entrada, mas avisa no log ao subir e sai depois da 1.0. Use `ADMIN_EMAILS` para os administradores e cadastre os demais e-mails na lista do banco.
+
 ### Corrigido
 
 - Corrida de migrações no boot: quando duas instâncias iniciam juntas contra o mesmo banco (ex.: partidas a frio na Vercel contra o Turso), `goose_db_version` agora impõe unicidade em `version_id` para evitar aplicação duplicada e a instância que perde a corrida espera, confere se ainda há pendências e tenta de novo em vez de sair com erro.
