@@ -30,9 +30,11 @@ func RequerUsuario(sessoes *auth.Sessoes, usuarioLocal *domain.Usuario) Middlewa
 				next.ServeHTTP(w, r.WithContext(auth.ComUsuario(r.Context(), *usuarioLocal)))
 				return
 			}
-			w.Header().Add("Vary", "HX-Request")
 			u, err := sessoes.UsuarioRenovando(w, r)
 			if err != nil {
+				// A recusa varia com HX-Request; a página autenticada já ganha
+				// o Vary no render dos handlers.
+				w.Header().Add("Vary", "HX-Request")
 				htmx := r.Header.Get("HX-Request") == "true"
 				expirada := errors.Is(err, auth.ErrSessaoExpirada)
 				if expirada {
