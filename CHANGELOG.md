@@ -13,6 +13,10 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ## [Não lançado]
 
+### Modificado
+
+- Novo visual "Caderno Vivo": fundo de papel creme, tinta carvão e laranja terracota, com textos e botões mais legíveis (contraste mínimo de 4,5:1). O app passa a ficar escuro sozinho quando o celular ou computador está no modo escuro.
+
 ### Corrigido
 
 - `/health` na Vercel mostra a versão lançada (lida do CHANGELOG no build da imagem) em vez de `dev`; nos previews, com o sufixo `-preview`.
