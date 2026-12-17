@@ -74,6 +74,24 @@ func paginas() map[string]templ.Component {
 		{ID: 2, Nome: "Beber água", Tipo: domain.TipoQuantidade, Unidade: "ml", ModoMeta: domain.MetaDiaria,
 			AlvoDia: 200000, ValoresRapidos: domain.ValoresRapidos{25000, 50000}, CriadoEm: time.Now()},
 	}
+	dia16 := domain.NovaData(2026, 12, 16)
+	hoje := domain.MontarHoje(append(atividades,
+		domain.Atividade{ID: 3, Nome: "Meditar", Tipo: domain.TipoSimNao, ModoMeta: domain.MetaDiaria, AlvoDia: 100},
+		domain.Atividade{ID: 4, Nome: "Yoga", Tipo: domain.TipoSimNao, ModoMeta: domain.MetaSemanal, AlvoDia: 100, VezesSemana: 3},
+		// Contagem com valor > 0 ([−] visível) e Quantidade sem valores rápidos
+		// (campo no card), com detalhe (X por semana e Sem meta).
+		domain.Atividade{ID: 5, Nome: "Questões", Tipo: domain.TipoContagem, Unidade: "questões", ModoMeta: domain.MetaSemanal,
+			AlvoDia: 1000, VezesSemana: 3, ValoresRapidos: domain.ValoresRapidos{500, 1000}},
+		domain.Atividade{ID: 6, Nome: "Corrida", Tipo: domain.TipoQuantidade, Unidade: "quilômetros percorridos", ModoMeta: domain.MetaSemMeta},
+		domain.Atividade{ID: 7, Nome: "Copos", Tipo: domain.TipoContagem, ModoMeta: domain.MetaDiaria, AlvoDia: 800},
+	), map[int64]domain.Registros{3: {dia16: 100}, 5: {dia16: 300}, 6: {dia16: 520}, 7: {dia16: 200}, 2: {dia16: 125000}}, dia16)
+	dia15 := domain.NovaData(2026, 12, 15)
+	reg := func(id int64, acao string, v domain.Centesimos, dia domain.Data, f domain.Fechamento) OpRegistro {
+		c, _ := hoje.Card(id)
+		return OpRegistro{Atividade: c.Atividade, Acao: acao, Valor: v, Dia: dia, Hoje: dia16, Fechou: f}
+	}
+	pr := Pagina{Titulo: "Registrar", Usuario: usuario}
+	erroValor := OpValor{Digitado: "5,255", Erro: "Use no máximo 2 casas decimais."}
 	comErros := FormVazio()
 	comErros.Erros = domain.ErrosValidacao{
 		"nome": "Informe o nome.", "alvo_dia": "Inválido.", "valores_rapidos": "Inválidos.",
@@ -90,24 +108,77 @@ func paginas() map[string]templ.Component {
 	nomeArquivado := FormVazio()
 	nomeArquivado.Erros = domain.ErrosValidacao{"nome": domain.ErrNomeArquivado.Mensagem}
 
+	usuarioAdmin := &domain.Usuario{ID: 1, Nome: "Ana Souza", Email: "ana@exemplo.com", Admin: true}
+	pAdmin := Pagina{Titulo: "Administração", Usuario: usuarioAdmin, PodeSair: true, Aba: AbaConta}
+	emailBia := domain.EmailAutorizado{
+		ID: 1, Email: "bia@exemplo.com", AdicionadoPor: "ana@exemplo.com",
+		CriadoEm:      time.Date(2026, 12, 17, 15, 0, 0, 0, time.UTC),
+		PrimeiroLogin: time.Date(2026, 12, 18, 15, 0, 0, 0, time.UTC),
+		UltimoLogin:   time.Date(2027, 1, 2, 15, 0, 0, 0, time.UTC),
+	}
+	emailCaio := domain.EmailAutorizado{
+		ID: 2, Email: "caio@exemplo.com", AdicionadoPor: "ana@exemplo.com",
+		CriadoEm: time.Date(2026, 12, 18, 15, 0, 0, 0, time.UTC),
+	}
+	dadosAdmin := DadosAdmin{
+		Admins:      []string{"ana@exemplo.com"},
+		Legado:      []string{"legado@exemplo.com"},
+		Autorizados: []domain.EmailAutorizado{emailBia, emailCaio},
+	}
+	dadosAdminErro := dadosAdmin
+	dadosAdminErro.Form = FormAdminEmail{Email: "invalido", Erro: "Informe um e-mail válido."}
+
 	return map[string]templ.Component{
-		"atividades vazia":     PaginaAtividades(p, nil, 0),
-		"atividades com itens": PaginaAtividades(p, atividades, 3),
-		"só arquivadas":        PaginaAtividades(p, nil, 1),
-		"arquivadas":           PaginaArquivadas(p, []domain.Atividade{arquivada}),
-		"arquivadas vazia":     PaginaArquivadas(p, nil),
-		"atividade":            PaginaAtividade(p, atividades[1]),
-		"atividade arquivada":  PaginaAtividade(p, arquivada),
-		"nome de arquivada":    PaginaFormAtividade(pf, nomeArquivado),
-		"nova":                 PaginaFormAtividade(pf, FormVazio()),
-		"nova com erros":       PaginaFormAtividade(pf, comErros),
-		"nova com modelos":     PaginaFormAtividade(pf, comModelos),
-		"editar com erro":      PaginaFormAtividade(pf, edicao),
-		"formulário (htmx)":    FormularioAtividade(comErros),
-		"entrar":               PaginaEntrar(Pagina{Titulo: "Entrar"}, ""),
-		"entrar com erro":      PaginaEntrar(Pagina{Titulo: "Entrar"}, "Não foi possível entrar."),
-		"erro":                 PaginaErro(p, 404, "Página não encontrada."),
-		"vitrine":              vitrine(),
+		"atividades vazia":           PaginaAtividades(p, nil, 0),
+		"atividades com itens":       PaginaAtividades(p, atividades, 3),
+		"só arquivadas":              PaginaAtividades(p, nil, 1),
+		"arquivadas":                 PaginaArquivadas(p, []domain.Atividade{arquivada}),
+		"arquivadas vazia":           PaginaArquivadas(p, nil),
+		"atividade":                  PaginaAtividade(p, atividades[1]),
+		"atividade arquivada":        PaginaAtividade(p, arquivada),
+		"nome de arquivada":          PaginaFormAtividade(pf, nomeArquivado),
+		"nova":                       PaginaFormAtividade(pf, FormVazio()),
+		"nova com erros":             PaginaFormAtividade(pf, comErros),
+		"nova com modelos":           PaginaFormAtividade(pf, comModelos),
+		"editar com erro":            PaginaFormAtividade(pf, edicao),
+		"formulário (htmx)":          FormularioAtividade(comErros),
+		"entrar":                     PaginaEntrar(Pagina{Titulo: "Entrar"}, OpEntrar{}),
+		"entrar com erro":            PaginaEntrar(Pagina{Titulo: "Entrar"}, OpEntrar{Erro: "Não deu para entrar. Tente de novo."}),
+		"erro":                       PaginaErro(p, 404, "Página não encontrada."),
+		"hoje vazia":                 PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, domain.MontarHoje(nil, nil, dia16), dia16, OpHoje{}),
+		"hoje primeiro uso":          PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, domain.MontarHoje(nil, nil, dia16), dia16, OpHoje{Modelos: comModelos.Atalhos}),
+		"hoje só arquivadas":         PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, domain.MontarHoje(nil, nil, dia16), dia16, OpHoje{Arquivadas: 2}),
+		"hoje com dica":              PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, hoje, dia16, OpHoje{Dica: true}),
+		"hoje":                       PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, hoje, dia16, OpHoje{}),
+		"hoje sem JS":                PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, hoje, dia16, OpHoje{Aviso: "Beber água +250 ml"}),
+		"check-in (htmx)":            RespostaCheckin(hoje, dia16, 1, reg(1, AcaoDefinir, 100, dia15, domain.FechouNada), true),
+		"check-in fechou dia":        RespostaCheckin(hoje, dia16, 3, reg(3, AcaoDefinir, 100, dia16, domain.FechouDia), true),
+		"check-in contagem":          RespostaCheckin(hoje, dia16, 5, reg(5, AcaoSomar, 500, dia16, domain.FechouSemana), true),
+		"check-in contagem 1":        RespostaCheckin(hoje, dia16, 7, reg(7, AcaoSubtrair, 100, dia16, domain.FechouNada), true),
+		"check-in quantidade":        RespostaCheckin(hoje, dia16, 6, reg(6, AcaoSomar, 520, dia16, domain.FechouNada), true),
+		"check-in com chip":          RespostaCheckin(hoje, dia16, 2, reg(2, AcaoSomar, 25000, dia16, domain.FechouDia), true),
+		"campo do card (422)":        RespostaCampoValor(hoje, dia16, 6, erroValor),
+		"folha registrar":            FolhaRegistrar(hoje, dia16, 2, OpValor{}),
+		"folha com erro":             FolhaRegistrar(hoje, dia16, 5, erroValor),
+		"folha sem chips":            FolhaRegistrar(hoje, dia16, 6, OpValor{}),
+		"registrar":                  PaginaRegistrar(pr, hoje, dia16, 2, OpValor{}),
+		"registrar com erro":         PaginaRegistrar(pr, hoje, dia16, 6, erroValor),
+		"erro na folha (htmx)":       ErroFolhaOOB("Desarquive a atividade para registrar."),
+		"conta":                      PaginaConta(Pagina{Titulo: "Conta", Usuario: usuario, PodeSair: true, Aba: AbaConta}, OpConta{Versao: "0.3.0", Commit: "abc1234"}),
+		"novidades":                  PaginaNovidades(Pagina{Titulo: "Novidades", Usuario: usuario, Aba: AbaConta}, LerChangelog(changelogTeste)),
+		"conta admin":                PaginaConta(Pagina{Titulo: "Conta", Usuario: usuarioAdmin, PodeSair: true, Aba: AbaConta}, OpConta{Versao: "0.3.0", Commit: "abc1234"}),
+		"admin":                      PaginaAdmin(pAdmin, dadosAdmin),
+		"admin vazia":                PaginaAdmin(pAdmin, DadosAdmin{}),
+		"admin com erro":             PaginaAdmin(pAdmin, dadosAdminErro),
+		"admin form (htmx)":          FormularioAdminEmail(dadosAdminErro.Form),
+		"admin adicionar (htmx)":     RespostaAdminAdicionar(dadosAdmin, OpAviso{Tipo: AvisoSucesso, Mensagem: "bia@exemplo.com pode entrar."}),
+		"admin remover lista (htmx)": RespostaAdminLista(dadosAdmin, OpAviso{Tipo: AvisoSucesso, Mensagem: "E-mail removido."}),
+		"admin remover folha (htmx)": FolhaRemoverEmail(emailCaio),
+		"admin remover página":       PaginaRemoverEmail(pAdmin, emailCaio),
+		"excluir":                    PaginaExclusao(pf, ConfirmarExclusao{Atividade: atividades[1], Dias: 37}),
+		"excluir arquivada":          PaginaExclusao(pf, ConfirmarExclusao{Atividade: arquivada, Voltar: VoltarArquivadas}),
+		"excluir (htmx)":             FolhaExclusao(ConfirmarExclusao{Atividade: atividades[1], Dias: 1}),
+		"vitrine":                    vitrine(),
 	}
 }
 
@@ -145,7 +216,7 @@ func TestPaginas_CompativeisComCSP(t *testing.T) {
 // classesAlvo garantem alvo ≥ 44 × 44 px no tailwind.css (min-h-11/size-11+).
 // Checkbox/radio do Marcador e da Opcao não contam: o alvo é o <label> em
 // volta (TestPaginas_InterativosComAlvoMinimo os pula por isso).
-var classesAlvo = []string{"botao", "chip-rapido", "botao-checkin", "aviso-fechar", "campo", "alvo", "pular-conteudo"}
+var classesAlvo = []string{"botao", "chip-rapido", "botao-checkin", "aviso-fechar", "campo", "alvo", "pular-conteudo", "aba-topo", "aba-inferior", "card-hoje-corpo", "folha-fechar", "aviso-acao"}
 
 func TestPaginas_InterativosComAlvoMinimo(t *testing.T) {
 	for nome, c := range paginas() {
@@ -191,7 +262,7 @@ func temAlguma(classes, permitidas []string) bool {
 }
 
 func TestLayout_RegiaoDeAvisosUnica(t *testing.T) {
-	html := renderizar(t, PaginaEntrar(Pagina{}, ""))
+	html := renderizar(t, PaginaEntrar(Pagina{}, OpEntrar{}))
 	if n := strings.Count(html, `id="avisos"`); n != 1 {
 		t.Fatalf("id=\"avisos\" aparece %d vezes, esperado 1", n)
 	}

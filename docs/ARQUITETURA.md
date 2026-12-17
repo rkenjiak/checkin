@@ -120,9 +120,11 @@ A coluna "Desde" diz em que versão cada rota passa a existir com esse papel.
 | GET | `/atividades/{id}/registrar` | Folha `[⋯]`: valores rápidos + campo livre | 0.3.0 |
 | GET/POST | `/atividades/{id}/dias/{data}` | Editor do dia: define o total | 0.5.0 |
 | GET | `/conta` | Conta, versão, Sobre, sair | 0.3.0 |
+| GET | `/novidades` | CHANGELOG embutido no binário (link da Conta) | 0.3.0 |
 | GET/POST | `/admin` | E-mails autorizados: lista / adiciona (só admin; senão 404) | 0.3.0 |
 | POST | `/admin/emails/{id}/remover` | Remove um e-mail autorizado (com confirmação) | 0.3.0 |
 | GET | `/manifest.webmanifest` | Manifest do PWA (`application/manifest+json`) | 0.3.0 |
+| GET | `/apple-touch-icon.png`, `/apple-touch-icon-precomposed.png` | Ícone do iOS na raiz, onde o Safari procura quando a página não aponta um | 0.3.0 |
 | GET | `/sw.js`, `/offline` | Service worker (na raiz) e página offline | 0.6.0 |
 
 Saem com a 0.2.0: `POST /atividades` (vira `POST /atividades/nova`),
@@ -176,12 +178,22 @@ Só `GET` e `POST`, para que tudo funcione também sem JavaScript.
   outro). A validade (30 dias) fica dentro do conteúdo assinado. Sem estado no servidor.
   Para derrubar todas as sessões, troque `AUTH_SECRET`. A partir da 0.3.0 a
   sessão é **deslizante**: quando faltam < 15 dias, a resposta leva um cookie novo de 30 dias.
-- **Sessão expirada**: sem htmx, 303 para `/entrar`. Com `HX-Request: true`, a
-  resposta é **401 com `HX-Redirect: /entrar?volta=<caminho>`**: o htmx 2 trata
-  o `HX-Redirect` antes de decidir a troca (o status não importa) e faz uma
-  navegação completa, então a página de login nunca é injetada num card. O
-  `volta` (0.3.0) só aceita caminho local (começa com `/` e não com `//`); depois
-  do login, o callback redireciona para ele.
+- **Sessão expirada**: sem htmx, 303 para `/entrar?volta=<caminho>`. Com
+  `HX-Request: true`, a resposta é **401 sem corpo com `HX-Redirect:
+  /entrar?volta=<caminho>`**: o htmx 2 trata o `HX-Redirect` antes de decidir a
+  troca (o status não importa) e faz uma navegação completa, então a página de
+  login nunca é injetada num card. O `volta` (0.3.0) só aceita caminho local
+  (`auth.VoltaSegura`: começa com `/`, não com `//` nem `/\`, sem esquema, host
+  ou caracteres de controle, e não aponta para `/entrar`, `/auth/*` ou `/sair`);
+  é omitido quando é `/`. Num GET sem htmx, `volta` é a própria URL; num
+  pedido htmx ou num POST, é a página onde a pessoa estava (`HX-Current-URL`
+  ou `Referer` da mesma origem; sem isso, `/`). O `volta` passa de `/entrar`
+  para `/auth/google?volta=` e viaja no cookie assinado do estado OAuth; o
+  callback redireciona para ele (e o mantém nas falhas, para a nova tentativa).
+  O middleware acrescenta `erro=expirou` ("Sua sessão expirou. Entre de novo.")
+  quando havia sessão: cookie vencido/inválido ou pedido htmx (que só sai de
+  uma página do app já aberta, já que o navegador apaga o cookie vencido
+  sozinho). Uma primeira visita sem cookie não vê a mensagem.
 - **Cookies**: `HttpOnly`, `SameSite=Lax`, `Secure` quando `BASE_URL` é `https://`.
 - **CSRF**: `http.CrossOriginProtection` recusa com 403 qualquer método não seguro
   cujo `Sec-Fetch-Site`/`Origin` indique outra origem. Todos os navegadores
@@ -189,16 +201,49 @@ Só `GET` e `POST`, para que tudo funcione também sem JavaScript.
   mas não carregam o cookie da vítima.
 - **Login com Google**: Authorization Code + PKCE (S256), `state` e `nonce`
   num cookie assinado de 10 minutos, ID token verificado pelo `go-oidc`. Exige
-  `email_verified`. Até a 0.3.0, `ALLOWED_EMAILS` restringe quem entra (vazio =
-  qualquer conta, com aviso no log; por isso existe o limite de 100 atividades por usuário).
+  `email_verified` (e-mail não verificado nunca entra, nem sendo admin). Quem
+  entra é decidido por `auth.Acesso` (ver Administração abaixo); e-mails são
+  comparados sempre por `domain.NormalizarEmail` (minúsculas, sem espaços nas
+  pontas) no login, no middleware e na tabela. O callback grava
+  `usuarios.ultimo_login_em`.
+- **Login dentro do PWA instalado (0.3.0)**: o fluxo é o mesmo do navegador,
+  sem popup nem JS: `/auth/google` → Google → `/auth/google/callback` são
+  navegações completas de nível superior, então os cookies `SameSite=Lax`
+  (estado OAuth e sessão) são enviados na volta do Google. No iOS em modo
+  standalone, a página do Google (fora do `scope`) abre numa folha do
+  Safari dentro do app; o redirect para o callback (dentro do `scope`) volta
+  ao app. O armazenamento de cookies do PWA no iOS é separado do Safari: entrar
+  no Safari não loga o app instalado, e vice-versa. O roteiro manual abaixo
+  precisa ser executado e registrado no PR da CI-13 a cada mudança no login;
+  o que precisar de ajuste fica anotado aqui.
+
+  | # | Passo (iOS Safari standalone e Android Chrome instalado) | Esperado |
+  |---|---|---|
+  | 1 | Instalar pelo "Adicionar à Tela de Início" / "Instalar app", abrir pelo ícone sem sessão | `/entrar` em tela cheia, com "Usamos só seu nome e e-mail." |
+  | 2 | [Entrar com Google] e escolher uma conta autorizada | Volta ao app instalado (não ao Safari/Chrome) já na Hoje, sem barra de endereço |
+  | 3 | Fechar o app (tirar da multitarefa) e reabrir pelo ícone | Continua logado |
+  | 4 | Em `/entrar`, [Entrar com Google] e cancelar/fechar a folha do Google | `/entrar` com "Não deu para entrar. Tente de novo." (ou a própria `/entrar`, se a folha fechar sem redirect) |
+  | 5 | Entrar com conta não autorizada | "Esta conta não tem acesso ao CheckIn." + [Usar outra conta], que reabre o seletor de contas |
+  | 6 | Logado numa página interna, trocar `AUTH_SECRET` no servidor (ou apagar o cookie) e tocar numa ação htmx | Navegação completa para `/entrar` com "Sua sessão expirou."; depois de entrar, volta à página interna |
+  | 7 | Abrir um link do app vindo de fora (ex.: mensagem) com o app instalado | Registrar se abre no app ou no navegador (comportamento do sistema, sem ajuste no app) |
+
+  Resultado da execução: _pendente (registrar no PR da CI-13)_.
 - **Administração e e-mails autorizados (0.3.0)**: `ADMIN_EMAILS` (vírgulas)
   define os admins; eles cadastram a allow list na tabela `emails_autorizados`
   pela tela `/admin`. Entra quem é admin, está na tabela ou em `ALLOWED_EMAILS`
   (legado, descontinuada). A sessão continua sem estado, então o middleware de
   auth confere o acesso **a cada requisição** contra um cache em memória da
   lista (60 s; invalidado quando o próprio processo altera a lista) e devolve
-  o mesmo tratamento de sessão expirada se o e-mail saiu. Em produção, sem
-  `ADMIN_EMAILS` nem `ALLOWED_EMAILS`, o app recusa subir. `/admin` dá 404 para
+  o mesmo tratamento de sessão expirada se o e-mail saiu (htmx: 401 +
+  `HX-Redirect`; sem htmx: 303; cookie apagado e nunca renovado), com
+  `/entrar?erro=nao-permitido`. O cache guarda a lista inteira (uma consulta a
+  cada 60 s por instância, igual para todos); admins e `ALLOWED_EMAILS` não
+  consultam o banco. Sem conseguir ler a lista, ninguém de fora do ambiente
+  entra (503 no middleware, "falhou" no login). O admin é calculado a cada
+  requisição (`domain.Usuario.Admin`), nunca guardado na sessão; no modo sem
+  auth, o usuário local é admin. Em produção com Google, sem
+  `ADMIN_EMAILS` nem `ALLOWED_EMAILS` o app recusa subir (exceto com
+  `ALLOW_NO_AUTH=true`). `/admin` dá 404 para
   quem não é admin (não revela que existe). Regras em
   [REQUISITOS.md](REQUISITOS.md#86-acesso-e-administração).
 - **Produção recusa iniciar sem auth**: com `APP_ENV=production`, sem
@@ -206,7 +251,8 @@ Só `GET` e `POST`, para que tudo funcione também sem JavaScript.
   (ex.: atrás de uma VPN ou de um proxy com autenticação própria). Também
   exige `AUTH_SECRET` com 32+ caracteres quando o Google está ativo.
 - **Modo sem auth** (dev, ou `ALLOW_NO_AUTH=true`): um usuário local
-  (`local@checkin.local`) é criado na subida e usado em todas as requisições.
+  (`local@checkin.local`) é criado na subida e usado em todas as requisições;
+  ele é admin.
 - **Cabeçalhos**: CSP restrita a `'self'` (sem scripts/estilos inline — por isso
   `includeIndicatorStyles: false` no htmx e o JS próprio em `static/js/app.js`),
   `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, HSTS sob HTTPS.
@@ -422,6 +468,7 @@ sempre a mesma versão.
 |---|---|
 | `make dev` | templ watch + tailwind watch + air (hot reload) |
 | `make generate` | templ + sqlc + CSS minificado |
+| `make icones` | regera os PNG dos ícones (favicon, iOS, PWA) a partir dos SVG em `static/img` e `assets` (precisa do ImageMagick; os PNG são commitados) |
 | `make test` | testes com race detector |
 | `make lint` | gofmt + go vet + golangci-lint |
 | `make vuln` | govulncheck: vulnerabilidades conhecidas que o código realmente chama (também no CI e toda segunda) |
@@ -444,7 +491,8 @@ constrói o `Dockerfile` e roda a imagem como Vercel Function. Na Vercel:
    `TURSO_AUTH_TOKEN`.
 2. Variáveis do projeto (Production): `PORT=8080` (a Vercel assume a porta 80
    sem ela), `AUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
-   `ALLOWED_EMAILS`. `APP_ENV=production` já vem da imagem.
+   `ADMIN_EMAILS`. `APP_ENV=production` já vem da imagem. `ALLOWED_EMAILS`
+   ainda funciona, mas está descontinuada (aviso no log).
 3. `BASE_URL` é opcional: sem ela o app usa o domínio de produção da Vercel
    (`VERCEL_PROJECT_PRODUCTION_URL`). Defina-a ao usar domínio próprio. O
    callback do Google é `$BASE_URL/auth/google/callback`.
@@ -472,7 +520,7 @@ O commit do `/health` vem de `VERCEL_GIT_COMMIT_SHA`; a versão, da última rele
   de produção, porque o preview roda as migrações da `develop`.
 - **Sem login no preview**: o preview roda com `ALLOW_NO_AUTH=true` (usuário
   local único), definida **só no ambiente Preview**. As variáveis do Google
-  (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`) e `ALLOWED_EMAILS` ficam **só em
+  (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`) e `ADMIN_EMAILS` ficam **só em
   Production**: se `GOOGLE_CLIENT_ID` chegar ao preview, o login com Google
   liga e o callback não bate com o domínio. Quem barra o acesso ao preview é a
   Deployment Protection da Vercel (Vercel Authentication), que precisa ficar
@@ -487,7 +535,7 @@ docker run -d --name checkin -p 8080:8080 -v checkin-dados:/data \
   -e BASE_URL=https://checkin.exemplo.com \
   -e AUTH_SECRET="$(openssl rand -base64 32)" \
   -e GOOGLE_CLIENT_ID=... -e GOOGLE_CLIENT_SECRET=... \
-  -e ALLOWED_EMAILS=voce@gmail.com \
+  -e ADMIN_EMAILS=voce@gmail.com \
   checkin:<versao>
 ```
 

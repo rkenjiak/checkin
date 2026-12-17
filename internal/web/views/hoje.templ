@@ -1,0 +1,475 @@
+package views
+
+import "checkin/internal/domain"
+
+// PaginaHoje é a aba Hoje (/, RF-07): data por extenso, o resumo "X de Y
+// feitas" (RN-22), "Para hoje" em ordem alfabética e "Fora de hoje" num
+// <details> recolhido (RN-16). hoje é a data de São Paulo calculada pelo
+// handler; h.Dia é o dia exibido. Estados (docs/UX.md §3.1–3.2): primeiro
+// uso (nenhuma atividade: a Hoje vazia é o onboarding), só arquivadas, dia
+// livre ("Fora de hoje" aberto) e a dica inline enquanto não há check-in.
+// O <body data-hoje> é a data de São Paulo: o app.js recarrega a Hoje quando
+// o dia vira (§5.5).
+templ PaginaHoje(p Pagina, h domain.Hoje, hoje domain.Data, op OpHoje) {
+	@Base(comDataHoje(p, hoje)) {
+		<div class="space-y-6">
+			<div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+				<div class="min-w-0">
+					<h1 class="text-2xl font-semibold">Hoje</h1>
+					<p class="mt-1 text-texto-secundario">{ dataPorExtenso(h.Dia) }</p>
+				</div>
+				<p class="text-sm font-medium tabular-nums text-texto-secundario" aria-live="polite" aria-atomic="true">
+					<span id={ idResumoHoje }>{ textoResumo(h, hoje) }</span>
+				</p>
+			</div>
+			if op.Aviso != "" {
+				<p role="status" class="faixa-registro">{ op.Aviso }</p>
+			}
+			switch {
+				case h.Vazia() && op.Arquivadas > 0:
+					@EstadoVazio(OpEstadoVazio{
+						Icone:  IconeArchive("size-6"),
+						Titulo: "Nenhuma atividade ativa.",
+						Texto:  textoSoArquivadas(op.Arquivadas),
+					}) {
+						<div class="mt-4 flex flex-wrap justify-center gap-2">
+							@Botao(OpBotao{Variante: BotaoSecundario, Href: URLArquivadas}) {
+								@IconeArchive("size-5")
+								Ver arquivadas
+							}
+							@Botao(OpBotao{Variante: BotaoPrimario, Href: URLNova}) {
+								@IconePlus("size-5")
+								Nova atividade
+							}
+						</div>
+					}
+				case h.Vazia():
+					@primeiroUso(p, op.Modelos)
+				default:
+					if len(h.ParaHoje) > 0 {
+						<section aria-labelledby="para-hoje" class="space-y-3">
+							<h2 id="para-hoje" class="titulo-secao">Para hoje</h2>
+							@listaCards(cardsDe(h, hoje, h.ParaHoje))
+							if op.Dica {
+								@dicaHoje(h)
+							}
+						</section>
+					} else {
+						<p class="estado-dia-livre">
+							<span class="font-semibold text-texto">Dia livre por aqui.</span>
+							<span class="text-texto-secundario">Nada programado para hoje, mas dá para registrar o que está abaixo.</span>
+						</p>
+					}
+					if len(h.ForaDeHoje) > 0 {
+						// Dia livre: "Fora de hoje" já vem aberto (RF-07).
+						<details class="group space-y-3" open?={ len(h.ParaHoje) == 0 }>
+							<summary class="alvo titulo-secao cursor-pointer gap-2 rounded-lg tabular-nums">
+								@IconeChevronRight("size-4 transition-transform group-open:rotate-90")
+								Fora de hoje ({ len(h.ForaDeHoje) })
+							</summary>
+							@listaCards(cardsDe(h, hoje, h.ForaDeHoje))
+							if op.Dica && len(h.ParaHoje) == 0 {
+								@dicaHoje(h)
+							}
+						</details>
+					}
+					@Botao(OpBotao{Variante: BotaoFantasma, Href: URLNova, Classe: "w-full md:hidden"}) {
+						@IconePlus("size-5")
+						Nova atividade
+					}
+			}
+		</div>
+	}
+}
+
+// primeiroUso é a Hoje sem nenhuma atividade (docs/UX.md §3.2): saudação, os
+// modelos prontos (links para /atividades/nova?modelo=…, que só pré-preenchem
+// o formulário) e "Criar do zero". Sem tour: modelo → [Criar atividade] são
+// os 2 toques até a primeira atividade.
+templ primeiroUso(p Pagina, modelos []AtalhoModelo) {
+	<section aria-labelledby="primeiro-uso" class="space-y-4">
+		<div>
+			<h2 id="primeiro-uso" class="break-words text-xl font-semibold">{ saudacao(p) }</h2>
+			<p class="mt-1 text-lg">O que você quer acompanhar?</p>
+			<p class="mt-1 text-texto-secundario">Comece com 2 ou 3. Dá para ajustar a meta quando quiser.</p>
+		</div>
+		if len(modelos) > 0 {
+			<ul class="grid grid-cols-2 gap-2 md:grid-cols-3">
+				for _, m := range modelos {
+					<li>
+						@CartaoModelo(m, nil)
+					</li>
+				}
+			</ul>
+		}
+		@Botao(OpBotao{Variante: BotaoSecundario, Href: URLNova, Classe: "w-full"}) {
+			@IconePencil("size-5")
+			Criar do zero
+		}
+	</section>
+}
+
+// dicaHoje é a dica inline enquanto o usuário não tem nenhum check-in
+// (RF-07). Some sozinha: a Hoje só a mostra com 0 check-ins, e a resposta do
+// 1º check-in com htmx manda HX-Trigger: limpar-dica (EventoLimparDica), que
+// o app.js trata removendo-a se existir. Fica depois
+// dos cards: sair dali não empurra o card que acabou de ser tocado.
+templ dicaHoje(h domain.Hoje) {
+	<p id={ IDDicaHoje } class="dica-hoje">{ textoDica(h) }</p>
+}
+
+templ listaCards(cards []cardHoje) {
+	<ul class="space-y-3">
+		for _, c := range cards {
+			<li>
+				@CardHoje(c)
+			</li>
+		}
+	</ul>
+}
+
+// CardHoje é o card de uma atividade na Hoje. O corpo é um link para a
+// atividade; a ação fica à direita (zona do polegar). Com htmx, o check-in
+// Sim/não troca este <article> inteiro (id estável), no mesmo lugar e na
+// mesma seção; Contagem e Quantidade trocam só o corpo e o [−].
+templ CardHoje(c cardHoje) {
+	if c.simNao() {
+		<article
+			id={ idCard(c.Atividade.ID) }
+			class="cartao card-hoje"
+			if c.Celebrar {
+				data-celebrar
+			}
+		>
+			@corpoCard(c)
+			<form method="post" action={ templ.SafeURL(URLCheckin(c.Atividade.ID)) } { c.atributosFormCheckin()... }>
+				<input type="hidden" name="acao" value={ AcaoDefinir }/>
+				<input type="hidden" name="feito" value={ c.feitoDesejado() }/>
+				<input type="hidden" name="data" value={ c.Dia.String() }/>
+				@BotaoCheckin(OpCheckin{
+					Rotulo:    c.rotuloCheckin(),
+					Feito:     c.Valor > 0,
+					Atributos: templ.Attributes{"id": idBotaoCheckin(c.Atividade.ID)},
+				})
+			</form>
+		</article>
+	} else {
+		<article id={ idCard(c.Atividade.ID) } class="cartao card-hoje card-hoje-valor">
+			@corpoCard(c)
+			<div class="card-hoje-acoes">
+				if c.contagem() {
+					@menos(c, false)
+				}
+				if passo := c.Atividade.Passo(); passo > 0 {
+					<form method="post" action={ templ.SafeURL(URLCheckin(c.Atividade.ID)) } { c.atributosSomar()... }>
+						@camposCheckin(c, AcaoSomar, "")
+						<input type="hidden" name="valor" value={ passo.Entrada() }/>
+						@ChipRapido(OpChip{
+							Rotulo:          c.rotuloValor(passo),
+							RotuloAcessivel: c.rotuloAdicionar(passo),
+							Primario:        true,
+							Atributos: templ.Attributes{
+								"id":               idBotaoMais(c.Atividade.ID),
+								"aria-describedby": c.descricaoAcoes(),
+							},
+						})
+					</form>
+				} else {
+					@CampoValorCard(c, OpValor{}, false)
+				}
+				if c.temMais() {
+					<a
+						href={ templ.SafeURL(URLRegistrar(c.Atividade.ID, c.Dia)) }
+						class="botao botao-secundario px-0"
+						aria-label={ c.rotuloMais() }
+						{ AlvoFolha(URLRegistrar(c.Atividade.ID, c.Dia))... }
+					>
+						@IconeEllipsis("size-5")
+					</a>
+				}
+			</div>
+		</article>
+	}
+}
+
+// corpoCard: nome, progresso, detalhe e barra; é um link para a atividade.
+templ corpoCard(c cardHoje) {
+	<a
+		id={ idCorpo(c.Atividade.ID) }
+		href={ templ.SafeURL(urlAtividade(c.Atividade.ID)) }
+		class="card-hoje-corpo"
+		if c.Celebrar && !c.simNao() {
+			data-celebrar
+		}
+	>
+		<span class="block font-semibold break-words">{ c.Atividade.Nome }</span>
+		<span id={ idProgresso(c.Atividade.ID) } class="progresso-card block w-fit max-w-full text-sm font-medium text-texto-secundario tabular-nums">{ c.progresso() }</span>
+		// Sempre presente (vazio sem detalhe): é alvo do aria-describedby dos
+		// botões, que ficam no lugar quando o corpo é trocado.
+		<span id={ idDetalhe(c.Atividade.ID) } class="block text-sm text-texto-suave tabular-nums">{ c.detalhe() }</span>
+		if v, m, ok := c.barra(); ok {
+			<span class="mt-2 block max-w-48">
+				@BarraProgresso(v, m)
+			</span>
+		}
+	</a>
+}
+
+// camposCheckin são os campos ocultos comuns de somar/subtrair.
+templ camposCheckin(c cardHoje, acao, origem string) {
+	<input type="hidden" name="acao" value={ acao }/>
+	<input type="hidden" name="data" value={ c.Dia.String() }/>
+	if origem != "" {
+		<input type="hidden" name="origem" value={ origem }/>
+	}
+}
+
+// menos é o [−] da Contagem: só com total > 0 (RF-08); tira sempre 1
+// (RN-05), qualquer que seja o passo do botão principal (piso 0). O <span> de
+// id estável é trocado por OOB.
+templ menos(c cardHoje, oob bool) {
+	<span
+		id={ idMenos(c.Atividade.ID) }
+		class="contents"
+		if oob {
+			hx-swap-oob="true"
+		}
+	>
+		if c.Valor > 0 {
+			<form method="post" action={ templ.SafeURL(URLCheckin(c.Atividade.ID)) }>
+				@camposCheckin(c, AcaoSubtrair, "")
+				<input type="hidden" name="valor" value={ domain.PassoMenos.Entrada() }/>
+				<button type="submit" class="botao botao-secundario px-0" { c.atributosSubtrair()... }>
+					@IconeMinus("size-5")
+				</button>
+			</form>
+		}
+	</span>
+}
+
+// CampoValorCard é o campo livre do card (Quantidade sem valores rápidos):
+// inputmode="decimal" + [Adicionar] (RF-03). Com valor inválido, volta com a
+// mensagem (422) no lugar dele; depois de um registro, volta limpo por OOB
+// (oob), sem o valor nem o erro de antes.
+templ CampoValorCard(c cardHoje, op OpValor, oob bool) {
+	{{ idCampo := idFormValor(c.Atividade.ID) + "-campo" }}
+	<form
+		id={ idFormValor(c.Atividade.ID) }
+		method="post"
+		action={ templ.SafeURL(URLCheckin(c.Atividade.ID)) }
+		class="campo-valor-card"
+		if oob {
+			hx-swap-oob="outerHTML"
+		}
+		{ c.atributosCampoCard()... }
+	>
+		@camposCheckin(c, AcaoSomar, OrigemCard)
+		<label for={ idCampo } class="sr-only">{ "Quanto adicionar a " + c.Atividade.Nome + c.noDia() }</label>
+		<span class="flex flex-wrap items-center gap-x-2 gap-y-2">
+			<input
+				id={ idCampo }
+				name="valor"
+				type="text"
+				inputmode={ c.modoNumero() }
+				autocomplete="off"
+				value={ op.Digitado }
+				class="campo w-24 tabular-nums"
+				if op.Erro != "" {
+					aria-invalid="true"
+					aria-describedby={ idCampo + "-erro" }
+					autofocus
+				}
+			/>
+			<span class="text-sm text-texto-secundario">{ c.Atividade.UnidadeExibida() }</span>
+			@Botao(OpBotao{Variante: BotaoPrimario}) {
+				Adicionar
+			}
+		</span>
+		if op.Erro != "" {
+			<p id={ idCampo + "-erro" } class="erro-campo w-full">{ op.Erro }</p>
+		}
+	</form>
+}
+
+// RespostaCheckin é a resposta htmx do check-in: o card novo (Sim/não) ou o
+// corpo e o [−] (Contagem e Quantidade) e, por OOB, o resumo do cabeçalho e o
+// aviso com Desfazer (docs/UX.md §5.1–5.3). O resumo só vai quando o texto
+// mudou (resumoMudou): o aria-live dele não repete o que já foi dito. Só o
+// fragmento do registro que fechou o dia ou a semana leva data-celebrar;
+// nada é inserido acima dos cards (o aviso é fixo, fora do fluxo). A dica
+// inline sai pelo HX-Trigger limpar-dica que o handler manda (RF-07).
+templ RespostaCheckin(h domain.Hoje, hoje domain.Data, id int64, reg OpRegistro, resumoMudou bool) {
+	if c, ok := h.Card(id); ok {
+		{{ card := cardHoje{CardHoje: c, Dia: h.Dia, EhHoje: h.Dia == hoje, Celebrar: reg.Fechou != domain.FechouNada} }}
+		if card.simNao() {
+			@CardHoje(card)
+		} else {
+			@corpoCard(card)
+			if card.contagem() {
+				@menos(card, true)
+			}
+			if card.Atividade.Passo() == 0 {
+				@CampoValorCard(card, OpValor{}, true)
+			}
+		}
+	}
+	if resumoMudou {
+		<span id={ idResumoHoje } hx-swap-oob="innerHTML">{ textoResumo(h, hoje) }</span>
+	}
+	@AvisoRegistroOOB(reg)
+}
+
+// AvisoRegistroOOB é o aviso de um check-in por OOB em #avisos, com o
+// Desfazer quando cabe (RF-08). O formulário funciona sem JS, mas o aviso só
+// chega por htmx: sem JS a confirmação é fixa e sem Desfazer. O Desfazer
+// se descreve pela mensagem (aria-describedby), sem repeti-la no rótulo:
+// a região role="status" já a anuncia uma vez. Subtrair que não mudou nada
+// (já em 0) não tem aviso.
+templ AvisoRegistroOOB(reg OpRegistro) {
+	if reg.temAviso() {
+		{{ idMsg := novoIDMensagemAviso() }}
+		<div hx-swap-oob="beforeend:#avisos">
+		@Aviso(OpAviso{Tipo: reg.tipoAviso(), Mensagem: reg.Mensagem(), IDMensagem: idMsg}) {
+			if reg.podeDesfazer() {
+				{{ acao, campo, valor := reg.acaoDesfazer() }}
+				<form method="post" action={ templ.SafeURL(URLCheckin(reg.Atividade.ID)) } class="contents">
+					<input type="hidden" name="acao" value={ acao }/>
+					<input type="hidden" name={ campo } value={ valor }/>
+					<input type="hidden" name="data" value={ reg.Dia.String() }/>
+					<button type="submit" class="aviso-acao" data-acao-aviso aria-describedby={ idMsg } { reg.atributosDesfazer()... }>Desfazer</button>
+				</form>
+			}
+		}
+		</div>
+	}
+}
+
+// RespostaCampoValor é o campo livre do card com o erro (422, htmx).
+templ RespostaCampoValor(h domain.Hoje, hoje domain.Data, id int64, op OpValor) {
+	if c, ok := h.Card(id); ok {
+		@CampoValorCard(cardHoje{CardHoje: c, Dia: h.Dia, EhHoje: h.Dia == hoje}, op, false)
+	}
+}
+
+// FolhaRegistrar é o conteúdo da folha [⋯] (docs/UX.md §3.3), carregado no
+// <dialog> por htmx: os valores rápidos (cada chip é um submit), o chip
+// "faltam X" e o campo livre. Rótulos vêm da atividade.
+templ FolhaRegistrar(h domain.Hoje, hoje domain.Data, id int64, op OpValor) {
+	if c, ok := h.Card(id); ok {
+		{{ ch := cardHoje{CardHoje: c, Dia: h.Dia, EhHoje: h.Dia == hoje} }}
+		@ConteudoFolha(ch.tituloFolha()) {
+			@corpoRegistrar(ch, op, true)
+		}
+	}
+}
+
+// PaginaRegistrar é a mesma folha como página, sem JS (o [⋯] é um link).
+templ PaginaRegistrar(p Pagina, h domain.Hoje, hoje domain.Data, id int64, op OpValor) {
+	@Base(semBarra(p)) {
+		if c, ok := h.Card(id); ok {
+			@Cartao("mx-auto max-w-md") {
+				@corpoRegistrar(cardHoje{CardHoje: c, Dia: h.Dia, EhHoje: h.Dia == hoje}, op, false)
+			}
+		}
+	}
+}
+
+// corpoRegistrar: na folha, o cabeçalho (título e ✕) vem de ConteudoFolha e o
+// progresso vira a descrição do diálogo; na página, título e ✕ ficam aqui.
+templ corpoRegistrar(c cardHoje, op OpValor, emFolha bool) {
+	{{ idCampo := "folha-valor" }}
+	<div class="space-y-4">
+		if emFolha {
+			<p id={ IDFolhaDescricao } class="-mt-2 text-sm font-medium text-texto-secundario tabular-nums">{ c.progressoDia() }</p>
+		} else {
+			<div class="flex items-start justify-between gap-3">
+				<div class="min-w-0">
+					<h1 class="text-lg font-semibold break-words">{ c.tituloFolha() }</h1>
+					<p class="text-sm font-medium text-texto-secundario tabular-nums">{ c.progressoDia() }</p>
+				</div>
+				<a href={ templ.SafeURL(URLHoje) } class="botao botao-fantasma -mr-2 -mt-1 px-0" aria-label="Fechar">
+					@IconeX("size-5")
+				</a>
+			</div>
+		}
+		if c.temMais() {
+			<form method="post" action={ templ.SafeURL(URLCheckin(c.Atividade.ID)) } class="flex flex-wrap gap-2" { c.atributosFolha()... }>
+				@camposCheckin(c, AcaoSomar, OrigemFolha)
+				for i, v := range c.Atividade.ValoresRapidos {
+					@ChipRapido(OpChip{
+						Rotulo:          c.rotuloValor(v),
+						RotuloAcessivel: c.rotuloAdicionar(v),
+						Atributos:       atributosChipFolha(v, i == 0 && op.Erro == ""),
+					})
+				}
+				if f, ok := c.chipFaltam(); ok {
+					@ChipRapido(OpChip{
+						Rotulo:          c.rotuloFaltam(f),
+						RotuloAcessivel: c.rotuloAdicionarFaltam(f),
+						Atributos:       atributosChipFolha(f, false),
+					})
+				}
+			</form>
+		}
+		<form method="post" action={ templ.SafeURL(URLCheckin(c.Atividade.ID)) } { c.atributosFolha()... }>
+			@camposCheckin(c, AcaoSomar, OrigemFolha)
+			<label for={ idCampo } class="rotulo">
+				if c.temMais() {
+					ou outro valor
+				} else {
+					Quanto adicionar?
+				}
+			</label>
+			<span class="flex items-center gap-2">
+				<input
+					id={ idCampo }
+					name="valor"
+					type="text"
+					inputmode={ c.modoNumero() }
+					autocomplete="off"
+					value={ op.Digitado }
+					class="campo tabular-nums"
+					if op.Erro != "" {
+						aria-invalid="true"
+						aria-describedby={ idCampo + "-erro" }
+					}
+					if op.Erro != "" || !c.temMais() {
+						autofocus
+					}
+				/>
+				<span class="text-texto-secundario">{ c.Atividade.UnidadeExibida() }</span>
+			</span>
+			if op.Erro != "" {
+				<p id={ idCampo + "-erro" } class="erro-campo">{ op.Erro }</p>
+			}
+			<div class="mt-4 flex justify-end">
+				@Botao(OpBotao{Variante: BotaoPrimario}) {
+					Adicionar
+				}
+			</div>
+		</form>
+	</div>
+}
+
+// ErroFolhaOOB põe a mensagem em #folha-erro (role="alert"), dentro do top
+// layer da folha aberta: um 422 de um pedido feito dentro dela não pode ir
+// para #avisos-erro, que fica atrás do <dialog>.
+templ ErroFolhaOOB(msg string) {
+	<div id={ IDFolhaErro } hx-swap-oob="innerHTML">{ msg }</div>
+}
+
+// AvisoOOB acrescenta um aviso à região #avisos (erros em #avisos-erro) por
+// OOB; o app.js agenda o fechamento. Sem mensagem, nada.
+templ AvisoOOB(aviso OpAviso) {
+	if aviso.Mensagem != "" {
+		if aviso.tipoOuInfo() == AvisoErro {
+			<div hx-swap-oob="beforeend:#avisos-erro">
+				@Aviso(aviso)
+			</div>
+		} else {
+			<div hx-swap-oob="beforeend:#avisos">
+				@Aviso(aviso)
+			</div>
+		}
+	}
+}

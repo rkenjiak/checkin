@@ -1,0 +1,47 @@
+package views
+
+// PaginaConta é a aba Conta (/conta): o que não é uso diário (docs/UX.md
+// §3.9). Informativa: fuso fixo e tema escuro automático, nada a configurar.
+templ PaginaConta(p Pagina, o OpConta) {
+	@Base(p) {
+		<div class="mx-auto max-w-xl space-y-6">
+			<h1 class="text-2xl font-semibold">Conta</h1>
+			@Cartao("space-y-4") {
+				if p.Usuario != nil {
+					<div class="min-w-0">
+						<p class="font-semibold break-words">{ p.Usuario.Nome }</p>
+						<p class="text-sm break-words text-texto-secundario">{ p.Usuario.Email }</p>
+					</div>
+				}
+				// Some quando o app já está instalado (aberto como PWA).
+				<section id="instalar" aria-labelledby="instalar-titulo" class="rounded-xl bg-superficie-sutil p-4 text-sm [@media(display-mode:standalone)]:hidden">
+					<h2 id="instalar-titulo" class="font-semibold">Instale o CheckIn</h2>
+					<p class="mt-1 text-texto-secundario">Android: menu ⋮ → Instalar app.</p>
+					<p class="text-texto-secundario">iPhone: Compartilhar → Adicionar à Tela de Início.</p>
+				</section>
+				<ul class="space-y-1 text-sm text-texto-secundario">
+					<li>Semana de segunda a domingo</li>
+					<li>Horário de Brasília</li>
+					<li>
+						{ o.textoVersao() } ·
+						<a href={ templ.SafeURL(URLNovidades) } class="alvo font-semibold text-marca-texto underline">Novidades</a>
+					</li>
+				</ul>
+				if p.Usuario != nil && p.Usuario.Admin {
+					<a href={ templ.SafeURL(URLAdmin) } class="alvo w-full justify-between gap-3 rounded-xl border border-borda px-4 font-semibold text-texto transition-colors duration-150 hover:bg-superficie-sutil">
+						Administração
+						@IconeChevronRight("size-5 shrink-0 text-texto-suave")
+					</a>
+				}
+				<p class="text-sm text-texto-secundario">Para apagar sua conta e seus dados, fale com o administrador.</p>
+				if p.PodeSair {
+					<form method="post" action="/sair">
+						@Botao(OpBotao{Variante: BotaoSecundario}) {
+							Sair
+						}
+					</form>
+				}
+			}
+		</div>
+	}
+}

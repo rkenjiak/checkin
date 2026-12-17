@@ -154,14 +154,34 @@
 /* 3. Base */
 @layer base {
   html { -webkit-tap-highlight-color: transparent; }
+  /* Folha aberta: o fundo não rola (UX §5.4). */
+  html:has(#folha[open]) { overflow: hidden; }
+  /* App instalado: sem "puxar para atualizar" nem rebote do fundo (UX §8). */
+  @media (display-mode: standalone) {
+    html, body { overscroll-behavior-y: contain; }
+  }
   body { @apply bg-fundo font-sans text-base text-texto antialiased; }
   :focus-visible { outline: 2px solid var(--cor-marca); outline-offset: 2px; }
   .htmx-swapping { opacity: 0; transition: opacity 150ms ease-out; }
+  summary { list-style: none; }
+  summary::-webkit-details-marker { display: none; }
 }
 
 /* 4. Componentes (usados pelos componentes Templ) */
 @layer components {
   .cartao { @apply rounded-2xl border border-borda bg-superficie p-4 shadow-cartao lg:p-5; }
+
+  /* Hoje: corpo do card = link para a atividade; ação à direita (zona do polegar). */
+  .card-hoje { @apply flex items-center gap-3; }
+  .card-hoje-corpo { @apply -my-2 -ml-2 block min-h-11 min-w-0 flex-1 rounded-xl p-2 hover:bg-superficie-sutil; }
+  /* Contagem e Quantidade: com rótulo longo (ou fonte grande), a área de ação
+     desce para a linha de baixo inteira, sem cortar nem encolher os chips. */
+  .card-hoje-valor { @apply flex-wrap; }
+  .card-hoje-valor .card-hoje-corpo { @apply basis-40; }
+  .card-hoje-acoes { @apply ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2; }
+  .campo-valor-card { @apply flex max-w-full flex-wrap items-center gap-x-2; }
+
+  .titulo-secao { @apply text-xs font-semibold tracking-wide text-texto-secundario uppercase; }
 
   .botao {
     @apply inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-2 rounded-xl px-4
@@ -213,6 +233,49 @@
       focus:text-marca-texto focus:shadow-flutuante;
   }
 
+  /* Shell (docs/UX.md §2 e §8). Cabeçalho em bg-fundo (= theme-color) com as
+     safe areas do topo e das laterais (paisagem). */
+  .cabecalho {
+    @apply border-b border-borda bg-fundo;
+    padding-top: env(safe-area-inset-top);
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+  /* Conteúdo em max-w-3xl. Sem px-4 no template: o utilitário venceria o max()
+     da safe area lateral. */
+  .conteudo {
+    @apply mx-auto max-w-3xl py-8;
+    padding-bottom: calc(2rem + env(safe-area-inset-bottom));
+    padding-left: max(1rem, env(safe-area-inset-left));
+    padding-right: max(1rem, env(safe-area-inset-right));
+  }
+  /* Aba do topo (PC). */
+  .aba-topo {
+    @apply inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-texto-secundario
+      transition-colors duration-150 hover:bg-superficie-sutil hover:text-texto
+      aria-[current=page]:bg-marca-suave aria-[current=page]:text-marca-texto;
+  }
+  /* Barra inferior (celular < 768 px): 56 px + safe area; some no PC. */
+  .barra-inferior {
+    @apply fixed inset-x-0 bottom-0 z-30 border-t border-borda bg-superficie md:hidden;
+    padding-bottom: env(safe-area-inset-bottom);
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+  .aba-inferior {
+    @apply flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-semibold
+      text-texto-secundario aria-[current=page]:text-marca-texto;
+  }
+  /* Aba ativa não só por cor (RNF-08): pill marca-suave atrás do ícone. */
+  .aba-inferior[aria-current="page"] svg { @apply rounded-full bg-marca-suave px-3 py-0.5 box-content; }
+  /* A barra encosta na borda da tela: o anel de foco vai para dentro. */
+  .aba-inferior:focus-visible { outline-offset: -2px; }
+  /* O conteúdo e os avisos ficam acima da barra inferior. */
+  @media (width < 48rem) {
+    [data-barra-inferior] .conteudo { padding-bottom: calc(3.5rem + env(safe-area-inset-bottom) + 2rem); }
+    [data-barra-inferior] .avisos { bottom: calc(3.5rem + env(safe-area-inset-bottom) + 0.5rem); }
+  }
+
   /* Região ÚNICA de avisos (UX §5.2): #avisos role="status" + filho role="alert".
      Celular: largura total − 32 px, acima da área segura; PC: canto inferior direito, 360 px. */
   .avisos {
@@ -228,12 +291,30 @@
   .aviso[data-tipo="erro"] { @apply bg-perigo text-sobre-marca; }
   .aviso :focus-visible { outline-color: currentColor; }
   .aviso-fechar { @apply grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg; }
+  /* Ação do aviso (Desfazer): alvo de 44 px, na cor do texto do aviso. */
+  .aviso-acao {
+    @apply min-h-11 shrink-0 cursor-pointer rounded-lg px-3 font-semibold underline underline-offset-4
+      disabled:cursor-default disabled:opacity-60;
+  }
+  /* Confirmação de um check-in sem JS (303 com ?aviso=): fixa no topo da Hoje. */
+  .faixa-registro {
+    @apply rounded-xl border border-sucesso-borda bg-sucesso-suave px-4 py-2 text-sm font-medium
+      text-sucesso-texto;
+  }
 
   .estado-vazio {
     @apply flex flex-col items-center gap-1 rounded-2xl border border-dashed border-borda-forte px-6 py-10
       text-center;
   }
   .estado-vazio-icone { @apply mb-2 grid size-12 place-items-center rounded-full bg-superficie-sutil text-texto-suave; }
+
+  /* Hoje (UX §3.1): "Dia livre por aqui." e a dica inline do primeiro uso. */
+  .estado-dia-livre {
+    @apply flex flex-col gap-1 rounded-2xl border border-dashed border-borda-forte px-4 py-4;
+  }
+  .dica-hoje {
+    @apply rounded-xl border border-borda bg-superficie-sutil px-4 py-3 text-sm text-texto-secundario;
+  }
 
   .nota-condicional { @apply font-normal text-texto-suave; }
   /* Aviso junto de um campo (ex.: trocar o modo da meta recomeça a sequência). */
@@ -248,6 +329,38 @@
   /* Zona de perigo da edição (UX §3.6): ações que tiram a atividade de uso. */
   .zona-perigo { @apply space-y-3 rounded-2xl border border-perigo-borda p-4 lg:p-5; }
   .zona-perigo-titulo { @apply text-base font-semibold text-perigo-texto; }
+  /* "Excluir…": link vermelho que abre a confirmação (UX §3.6). */
+  .link-perigo {
+    @apply gap-2 rounded-xl px-2 font-semibold text-perigo-texto
+      underline-offset-4 hover:underline;
+  }
+
+  /* Folha / modal (UX §5.4): <dialog> aberto pelo app.js com showModal().
+     Celular: folha inferior com a safe area; PC (≥ 768 px): modal de 420 px. */
+  .folha {
+    @apply m-0 mt-auto w-full max-w-none rounded-t-3xl border border-b-0 border-borda bg-superficie p-4
+      text-texto shadow-flutuante md:m-auto md:max-w-[420px] md:rounded-3xl md:border-b md:p-5;
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+    overscroll-behavior: contain; /* a rolagem não vaza para a página */
+  }
+  .folha[open] { animation: folha-subir 200ms ease-out; }
+  .folha::backdrop { background: oklch(0% 0 0 / 0.4); }
+  /* Erro com a folha aberta (o #avisos fica atrás do top layer). */
+  .folha-erro {
+    @apply mb-3 rounded-xl border border-perigo-borda bg-perigo-suave p-3 text-sm text-perigo-texto;
+  }
+  .folha-erro:empty { display: none; }
+  .folha-cabecalho { @apply mb-3 flex items-center justify-between gap-3; }
+  .folha-fechar {
+    @apply -mr-2 grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg text-texto-secundario
+      hover:bg-superficie-sutil;
+  }
+  @media (width >= 48rem) {
+    .folha { padding-bottom: 1.25rem; }
+    .folha[open] { animation: folha-aparecer 200ms ease-out; }
+  }
 
   /* Opção (radio/checkbox) com cara de cartão, segmento ou chip. O input fica
      por cima, invisível mas clicável e focável; estado e foco aparecem no irmão
@@ -321,8 +434,14 @@
 /* 6. Celebração serena: só no fragmento marcado pelo servidor */
 [data-celebrar] .botao-checkin,
 [data-celebrar] .chip-rapido-primario { animation: var(--animate-carimbo); }
+/* Contagem e Quantidade: o corpo do card é o fragmento trocado; o progresso
+   carimba a partir da borda esquerda. scale não mexe no layout. */
+.card-hoje-corpo[data-celebrar] .progresso-card { transform-origin: left center; animation: var(--animate-carimbo); }
 .pulso-numero { display: inline-block; animation: var(--animate-pulso); }
 .aviso-entrar { animation: var(--animate-entrar); }
+
+@keyframes folha-subir { from { translate: 0 100%; } }
+@keyframes folha-aparecer { from { opacity: 0; scale: 0.98; } }
 
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after {

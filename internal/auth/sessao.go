@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -19,12 +20,20 @@ import (
 const (
 	cookieSessao  = "checkin_sessao"
 	duracaoSessao = 30 * 24 * time.Hour
+	// Sessão deslizante: quando faltam menos que isto, a resposta leva um
+	// cookie novo de duracaoSessao (quem usa o app ao menos a cada 15 dias
+	// nunca precisa entrar de novo).
+	limiarRenovacao = 15 * 24 * time.Hour
 )
 
 var (
-	ErrSemSessao      = errors.New("sem sessão")
-	errCookieInvalido = errors.New("cookie inválido")
-	errCookieExpirado = errors.New("cookie expirado")
+	// ErrSemSessao: a requisição não trouxe cookie de sessão.
+	ErrSemSessao = errors.New("sem sessão")
+	// ErrSessaoExpirada: trouxe cookie, mas ele venceu ou não vale mais
+	// (assinatura inválida, ex.: AUTH_SECRET trocado).
+	ErrSessaoExpirada = errors.New("sessão expirada")
+	errCookieInvalido = fmt.Errorf("%w: cookie inválido", ErrSessaoExpirada)
+	errCookieExpirado = fmt.Errorf("%w: cookie vencido", ErrSessaoExpirada)
 )
 
 // Sessoes grava e lê cookies assinados. O conteúdo é JSON em base64 (legível,
@@ -38,6 +47,14 @@ type Sessoes struct {
 // NovasSessoes cria o gerenciador. seguros liga a flag Secure (use com HTTPS).
 func NovasSessoes(segredo string, seguros bool) *Sessoes {
 	return &Sessoes{chave: []byte(segredo), seguros: seguros, agora: time.Now}
+}
+
+// ComRelogio troca o relógio (testes); nil mantém o atual.
+func (s *Sessoes) ComRelogio(agora func() time.Time) *Sessoes {
+	if agora != nil {
+		s.agora = agora
+	}
+	return s
 }
 
 type dadosSessao struct {
@@ -58,13 +75,45 @@ func (s *Sessoes) Iniciar(w http.ResponseWriter, u domain.Usuario) error {
 	return s.gravar(w, cookieSessao, dadosSessao{UsuarioID: u.ID, Email: u.Email, Nome: u.Nome}, duracaoSessao)
 }
 
-// Usuario lê a sessão da requisição.
+// Usuario lê a sessão da requisição. Erros: ErrSemSessao (sem cookie) ou
+// um que satisfaz errors.Is(err, ErrSessaoExpirada).
 func (s *Sessoes) Usuario(r *http.Request) (domain.Usuario, error) {
-	var d dadosSessao
-	if err := s.ler(r, cookieSessao, &d); err != nil {
-		return domain.Usuario{}, err
+	u, _, err := s.lerSessao(r)
+	return u, err
+}
+
+// UsuarioRenovando lê a sessão como Usuario e, se faltam menos de 15 dias
+// para ela vencer, grava em w um cookie novo de 30 dias (sessão deslizante).
+func (s *Sessoes) UsuarioRenovando(w http.ResponseWriter, r *http.Request) (domain.Usuario, error) {
+	u, expira, err := s.UsuarioEValidade(r)
+	if err != nil {
+		return u, err
 	}
-	return domain.Usuario{ID: d.UsuarioID, Email: d.Email, Nome: d.Nome}, nil
+	return u, s.Renovar(w, u, expira)
+}
+
+// UsuarioEValidade lê a sessão como Usuario e devolve também quando ela vence
+// (para Renovar depois de outras checagens).
+func (s *Sessoes) UsuarioEValidade(r *http.Request) (domain.Usuario, time.Time, error) {
+	return s.lerSessao(r)
+}
+
+// Renovar grava em w um cookie novo de 30 dias se faltam menos de 15 dias
+// para a sessão que vence em expira (sessão deslizante).
+func (s *Sessoes) Renovar(w http.ResponseWriter, u domain.Usuario, expira time.Time) error {
+	if expira.Sub(s.agora()) < limiarRenovacao {
+		return s.Iniciar(w, u)
+	}
+	return nil
+}
+
+func (s *Sessoes) lerSessao(r *http.Request) (domain.Usuario, time.Time, error) {
+	var d dadosSessao
+	expira, err := s.ler(r, cookieSessao, &d)
+	if err != nil {
+		return domain.Usuario{}, time.Time{}, err
+	}
+	return domain.Usuario{ID: d.UsuarioID, Email: d.Email, Nome: d.Nome}, expira, nil
 }
 
 // Encerrar apaga o cookie de sessão.
@@ -92,26 +141,27 @@ func (s *Sessoes) gravar(w http.ResponseWriter, nome string, v any, validade tim
 	return nil
 }
 
-func (s *Sessoes) ler(r *http.Request, nome string, dst any) error {
+// ler valida o cookie e devolve quando ele vence.
+func (s *Sessoes) ler(r *http.Request, nome string, dst any) (time.Time, error) {
 	c, err := r.Cookie(nome)
-	if err != nil {
-		return ErrSemSessao
+	if err != nil || c.Value == "" {
+		return time.Time{}, ErrSemSessao
 	}
 	conteudo, err := s.verificar(nome, c.Value)
 	if err != nil {
-		return err
+		return time.Time{}, err
 	}
 	var env envelope
 	if err := json.Unmarshal(conteudo, &env); err != nil {
-		return errCookieInvalido
+		return time.Time{}, errCookieInvalido
 	}
 	if s.agora().Unix() >= env.Expira {
-		return errCookieExpirado
+		return time.Time{}, errCookieExpirado
 	}
 	if err := json.Unmarshal(env.Dados, dst); err != nil {
-		return errCookieInvalido
+		return time.Time{}, errCookieInvalido
 	}
-	return nil
+	return time.Unix(env.Expira, 0), nil
 }
 
 func (s *Sessoes) apagar(w http.ResponseWriter, nome string) {

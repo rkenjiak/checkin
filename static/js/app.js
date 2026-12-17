@@ -3,23 +3,44 @@
 
 // Respostas de erro do servidor (4xx/5xx não tratadas) não são trocadas na
 // página pelo htmx; mostramos um aviso para o usuário não ficar sem retorno.
+// Com a folha aberta, o aviso vai para dentro dela (#folha-erro): o resto da
+// página fica inerte e atrás do top layer do <dialog>.
 document.addEventListener("htmx:responseError", (evento) => {
   const status = evento.detail.xhr.status;
   const mensagem =
     status === 404
       ? "Não encontrado. Talvez já tenha sido excluído — recarregue a página."
       : "Algo deu errado. Tente de novo em instantes.";
-  mostrarAviso(mensagem, "erro");
+  mostrarErro(mensagem);
 });
 
 document.addEventListener("htmx:sendError", () => {
-  mostrarAviso("Sem conexão com o servidor.", "erro");
+  mostrarErro("Sem conexão com o servidor.");
 });
+
+function mostrarErro(mensagem) {
+  const folha = document.getElementById("folha");
+  const erroFolha = document.getElementById("folha-erro");
+  if (folha && folha.open && erroFolha) {
+    erroFolha.textContent = mensagem;
+    return;
+  }
+  mostrarAviso(mensagem, "erro");
+}
 
 // Avisos (docs/UX.md §5.2): região única #avisos (role="status"); erros no
 // filho #avisos-erro (role="alert"). Um aviso por vez; info/sucesso somem em
-// 5 s (pausa com o ponteiro ou o foco dentro); erro só some ao fechar.
+// 5 s com ação (ex.: Desfazer, [data-acao-aviso]) ou 3 s sem ação; o tempo
+// pausa com o foco dentro, com o ponteiro dentro (só mouse/caneta em
+// aparelho com hover: o :hover "grudado" do toque não pausa) e enquanto a
+// ação está em voo (desabilitada pelo hx-disabled-elt); recomeça ao sair ou
+// quando o pedido termina; erro só some ao fechar.
 const DURACAO_AVISO = 5000;
+const DURACAO_AVISO_SEM_ACAO = 3000;
+
+function duracaoAviso(aviso) {
+  return aviso.querySelector("[data-acao-aviso]") ? DURACAO_AVISO : DURACAO_AVISO_SEM_ACAO;
+}
 
 function mostrarAviso(mensagem, tipo = "info") {
   const modelo = document.getElementById("modelo-aviso");
@@ -37,14 +58,83 @@ function mostrarAviso(mensagem, tipo = "info") {
 
 function agendarFechamento(aviso) {
   clearTimeout(aviso._timer);
+  aviso._agendado = true;
+  if (avisoPausado(aviso)) return; // retoma no pointerleave/focusout
   aviso._timer = setTimeout(() => {
-    if (aviso.matches(":hover, :focus-within")) {
-      agendarFechamento(aviso);
-      return;
-    }
+    if (avisoPausado(aviso)) return;
     fecharAviso(aviso);
-  }, DURACAO_AVISO);
+  }, duracaoAviso(aviso));
 }
+
+const comHover = window.matchMedia ? window.matchMedia("(hover: hover)") : { matches: false };
+
+function avisoPausado(aviso) {
+  return (
+    aviso.matches(":focus-within") ||
+    Boolean(aviso._ponteiroDentro) ||
+    Boolean(aviso.querySelector("[data-acao-aviso]:disabled"))
+  );
+}
+
+// Ponteiro: só mouse/caneta em aparelho com hover. pointerenter/leave no
+// próprio aviso (não nos filhos) dizem se o ponteiro está dentro dele.
+function ponteiroPausa(evento) {
+  return comHover.matches && evento.pointerType !== "touch";
+}
+
+document.addEventListener(
+  "pointerenter",
+  (evento) => {
+    const aviso = evento.target;
+    if (!aviso.matches || !aviso.matches("[data-aviso]") || !ponteiroPausa(evento)) return;
+    aviso._ponteiroDentro = true;
+    if (aviso._agendado) clearTimeout(aviso._timer);
+  },
+  true,
+);
+document.addEventListener(
+  "pointerleave",
+  (evento) => {
+    const aviso = evento.target;
+    if (!aviso.matches || !aviso.matches("[data-aviso]") || !aviso._ponteiroDentro) return;
+    aviso._ponteiroDentro = false;
+    if (aviso._agendado && aviso.isConnected && !avisoPausado(aviso)) agendarFechamento(aviso);
+  },
+  true,
+);
+
+// Foco dentro para o relógio; ao sair, ele recomeça.
+document.addEventListener(
+  "focusin",
+  (evento) => {
+    const aviso = evento.target.closest && evento.target.closest("[data-aviso]");
+    if (aviso && aviso._agendado) clearTimeout(aviso._timer);
+  },
+  true,
+);
+document.addEventListener(
+  "focusout",
+  (evento) => {
+    const aviso = evento.target.closest && evento.target.closest("[data-aviso]");
+    if (!aviso || !aviso._agendado || !aviso.isConnected) return;
+    // focusout chega antes de o foco sair de fato.
+    setTimeout(() => {
+      if (aviso.isConnected && !avisoPausado(aviso)) agendarFechamento(aviso);
+    });
+  },
+  true,
+);
+
+// A ação do aviso terminou (com erro, ou sem trocar o aviso): o botão volta
+// a habilitar e o relógio recomeça. O htmx reabilita no afterRequest; o
+// setTimeout espera isso.
+document.addEventListener("htmx:afterRequest", (evento) => {
+  const aviso = evento.detail.elt && evento.detail.elt.closest && evento.detail.elt.closest("[data-aviso]");
+  if (!aviso) return;
+  setTimeout(() => {
+    if (aviso.isConnected && aviso._agendado && !avisoPausado(aviso)) agendarFechamento(aviso);
+  });
+});
 
 // Aviso que já veio do servidor (303 com ?aviso=): some como os outros, e o
 // ?aviso= sai da URL para não voltar ao recarregar.
@@ -57,9 +147,75 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 });
 
+// Aviso que chegou por OOB numa resposta htmx (ex.: "Beber água +250 ml ·
+// Desfazer"): um por vez, e some como os outros (erro não some sozinho). Os
+// anteriores saem já no fim da troca (afterSwap), sem esperar o settle: dois
+// avisos nunca aparecem juntos. Toques rápidos podem trazer duas respostas
+// antes do settle da primeira: entre os avisos recém-inseridos (ainda com a
+// classe htmx-added), fica o último; no htmx:load, um aviso nunca fecha outro
+// mais novo (ainda htmx-added).
+//
+// Com a folha [⋯] aberta, o resto da página está inerte: um aviso inserido
+// em #avisos ali não seria anunciado. Ele sai do DOM e volta quando a folha
+// fecha (o registro feito de dentro dela a fecha na mesma resposta), já
+// fora do inert, para a região role="status" o anunciar.
+let avisoAdiado = null;
+
+document.addEventListener("htmx:afterSwap", () => {
+  const novos = document.querySelectorAll("#avisos [data-aviso]." + htmx.config.addedClass);
+  if (novos.length === 0) return;
+  const ultimo = novos[novos.length - 1];
+  document.querySelectorAll("#avisos [data-aviso]").forEach((outro) => {
+    if (outro !== ultimo) fecharAviso(outro);
+  });
+  if (folhaAberta() && ultimo.dataset.tipo !== "erro") {
+    ultimo.remove();
+    avisoAdiado = ultimo;
+  } else {
+    avisoAdiado = null;
+  }
+});
+
+function mostrarAvisoAdiado() {
+  const aviso = avisoAdiado;
+  avisoAdiado = null;
+  const regiao = document.getElementById("avisos");
+  if (!aviso || !regiao) return;
+  document.querySelectorAll("#avisos [data-aviso]").forEach(fecharAviso);
+  aviso.classList.remove(htmx.config.addedClass);
+  regiao.appendChild(aviso);
+  htmx.process(aviso);
+  agendarFechamento(aviso);
+}
+
+document.addEventListener("htmx:load", (evento) => {
+  const aviso = evento.detail.elt;
+  if (!aviso.matches || !aviso.matches("#avisos [data-aviso]") || !aviso.isConnected) return;
+  document.querySelectorAll("#avisos [data-aviso]").forEach((outro) => {
+    if (outro !== aviso && !outro.classList.contains(htmx.config.addedClass)) fecharAviso(outro);
+  });
+  if (aviso.dataset.tipo !== "erro") agendarFechamento(aviso);
+});
+
+// Fechar um aviso com o foco dentro não pode largar o foco no <body>. Se a
+// ação do aviso (ex.: Desfazer, com data-foco-apos="<id>") estava em voo — o
+// hx-disabled-elt a desabilitou, e o foco já caiu no <body> —, o foco vai
+// para o card que ela trocou; senão, para o conteúdo principal.
 function fecharAviso(aviso) {
   clearTimeout(aviso._timer);
+  aviso._agendado = false;
+  const ativo = document.activeElement;
+  const acao = aviso.querySelector("[data-foco-apos]");
+  const emVoo = acao && acao.disabled && (!ativo || ativo === document.body);
+  const tinhaFoco = aviso.contains(ativo) || emVoo;
   aviso.remove();
+  if (!tinhaFoco) return;
+  let destino = acao ? document.getElementById(acao.dataset.focoApos) : null;
+  if (!destino) {
+    destino = document.querySelector("main");
+    if (destino && !destino.hasAttribute("tabindex")) destino.setAttribute("tabindex", "-1");
+  }
+  if (destino) destino.focus({ preventScroll: true });
 }
 
 document.addEventListener("click", (evento) => {
@@ -151,3 +307,223 @@ function sugerirValores(form, sugestoes) {
       campos[i].value = valor;
     });
 }
+
+// Folha / modal (docs/UX.md §5.4). Contrato (ver internal/web/views/folha.go):
+// - Abrir: elemento FORA da folha com hx-get e hx-target="#folha-conteudo"
+//   (views.AlvoFolha). Se a resposta troca de fato #folha-conteudo (swap ≠
+//   none), showModal(); se já estava aberta, o foco vai para o [autofocus].
+// - Fechar: [data-fechar-folha], Esc, toque no fundo (começado e terminado
+//   fora da caixa), evento "fechar-folha" (HX-Trigger do servidor) ou um
+//   pedido não-GET iniciado DENTRO dela que volta 2xx, sem HX-Redirect/
+//   HX-Location/HX-Refresh, e não troca nada dentro dela (hx-swap="none" +
+//   OOB, HX-Reswap: none, 204 ou alvo fora). Um 422 que re-renderiza o
+//   conteúdo da folha a mantém aberta.
+// - Um pedido iniciado dentro da folha nunca a (re)abre.
+// - Erro com a folha aberta: em #folha-erro (role="alert"), ver mostrarErro;
+//   limpo a cada pedido iniciado dentro dela e a cada troca do conteúdo.
+// - Ao fechar: limpa conteúdo e erro; o foco volta ao gatilho, ou ao elemento
+//   com o mesmo id se o gatilho foi trocado (ex.: OOB de um card).
+// O estado de cada pedido fica por xhr (o detail.elt do afterSwap é o alvo,
+// não quem pediu). Sem JS, o href do gatilho abre a mesma tela como página.
+let gatilhoFolha = null;
+let idGatilhoFolha = "";
+const pedidosFolha = new WeakMap(); // xhr → { elt, dentro, abrir, trocou, fechar }
+let fecharPendente = false; // "fechar-folha" chegou na resposta em curso
+
+function folhaAberta() {
+  const folha = document.getElementById("folha");
+  return folha && folha.open ? folha : null;
+}
+
+function fecharFolha() {
+  const folha = folhaAberta();
+  if (folha) folha.close();
+}
+
+function limparErroFolha() {
+  const erro = document.getElementById("folha-erro");
+  if (erro) erro.replaceChildren();
+}
+
+function dentroDaFolha(elemento) {
+  return Boolean(elemento && elemento.closest && elemento.closest("#folha"));
+}
+
+// Estilo de swap que o htmx vai usar: HX-Reswap, senão o hx-swap herdado,
+// senão o padrão (a primeira palavra sem ":" é o estilo).
+function estiloDeSwap(elt, sobrescrito) {
+  let valor = sobrescrito;
+  if (!valor && elt && elt.closest) {
+    const comSwap = elt.closest("[hx-swap],[data-hx-swap]");
+    if (comSwap) valor = comSwap.getAttribute("hx-swap") || comSwap.getAttribute("data-hx-swap");
+  }
+  const estilo = (valor || "").split(/\s+/).find((parte) => parte && !parte.includes(":"));
+  return estilo || htmx.config.defaultSwapStyle;
+}
+
+document.addEventListener("htmx:beforeRequest", (evento) => {
+  const { elt, target, xhr } = evento.detail;
+  const dentro = dentroDaFolha(elt);
+  const abrir = !dentro && Boolean(target && target.id === "folha-conteudo");
+  if (xhr) pedidosFolha.set(xhr, { elt, dentro, abrir, trocou: false, fechar: false });
+  if (dentro) limparErroFolha();
+  if (!abrir) return;
+  gatilhoFolha = elt;
+  idGatilhoFolha = elt.id || "";
+});
+
+// HX-Trigger: fechar-folha chega entre o htmx:beforeOnLoad e o beforeSwap da
+// mesma resposta: fecha já e marca o pedido para o afterSwap não reabrir.
+document.addEventListener("fechar-folha", () => {
+  fecharPendente = true;
+  fecharFolha();
+});
+
+// HX-Trigger: limpar-dica vem na resposta do 1º check-in (RF-07): a dica
+// inline sai, se estiver na página (com histórico antigo ela nem aparece).
+document.addEventListener("limpar-dica", () => {
+  const dica = document.getElementById("dica-hoje");
+  if (dica) dica.remove();
+});
+
+document.addEventListener("htmx:beforeOnLoad", () => {
+  fecharPendente = false;
+});
+
+document.addEventListener("htmx:beforeSwap", (evento) => {
+  // detail.elt aqui é o alvo; o estilo vem de quem pediu (info.elt).
+  const { xhr, shouldSwap, target, swapOverride } = evento.detail;
+  const info = xhr && pedidosFolha.get(xhr);
+  if (!info) return;
+  if (fecharPendente) info.fechar = true;
+  info.trocou = Boolean(shouldSwap && dentroDaFolha(target) && estiloDeSwap(info.elt, swapOverride) !== "none");
+});
+
+document.addEventListener("htmx:afterSwap", (evento) => {
+  const info = evento.detail.xhr && pedidosFolha.get(evento.detail.xhr);
+  const conteudo = document.getElementById("folha-conteudo");
+  if (!info || !info.trocou || info.fechar || evento.target !== conteudo) return;
+  const folha = document.getElementById("folha");
+  if (!folha) return;
+  limparErroFolha();
+  if (!folha.open) {
+    if (info.abrir) folha.showModal(); // já foca o [autofocus]
+    return;
+  }
+  const foco = conteudo.querySelector("[autofocus]");
+  if (foco) foco.focus();
+});
+
+document.addEventListener("htmx:afterRequest", (evento) => {
+  const { xhr, requestConfig } = evento.detail;
+  const info = xhr && pedidosFolha.get(xhr);
+  if (!info || !info.dentro || info.trocou) return;
+  if (xhr.status < 200 || xhr.status >= 300) return;
+  if (!requestConfig || requestConfig.verb === "get") return;
+  if (["HX-Redirect", "HX-Location", "HX-Refresh"].some((h) => xhr.getResponseHeader(h))) return;
+  fecharFolha();
+});
+
+// Toque no fundo: o alvo é o próprio <dialog> (o ::backdrop), fora da caixa.
+// Só fecha se o toque também COMEÇOU fora: arrastar uma seleção de dentro
+// para fora não fecha a folha.
+let toqueComecouFora = false;
+
+function foraDaCaixa(folha, evento) {
+  if (evento.target !== folha) return false;
+  const caixa = folha.getBoundingClientRect();
+  return (
+    evento.clientX < caixa.left || evento.clientX > caixa.right ||
+    evento.clientY < caixa.top || evento.clientY > caixa.bottom
+  );
+}
+
+document.addEventListener("pointerdown", (evento) => {
+  const folha = folhaAberta();
+  toqueComecouFora = Boolean(folha && foraDaCaixa(folha, evento));
+});
+
+document.addEventListener("click", (evento) => {
+  const folha = folhaAberta();
+  if (!folha) return;
+  if (evento.target === folha) {
+    if (toqueComecouFora && foraDaCaixa(folha, evento)) folha.close();
+    toqueComecouFora = false;
+    return;
+  }
+  if (evento.target.closest("[data-fechar-folha]")) folha.close();
+});
+
+document.addEventListener(
+  "close",
+  (evento) => {
+    const folha = evento.target;
+    if (!(folha instanceof HTMLDialogElement) || folha.id !== "folha") return;
+    const conteudo = document.getElementById("folha-conteudo");
+    if (conteudo) conteudo.replaceChildren();
+    limparErroFolha();
+    let foco = gatilhoFolha;
+    if (!foco || !foco.isConnected) foco = idGatilhoFolha ? document.getElementById(idGatilhoFolha) : null;
+    if (foco) foco.focus();
+    gatilhoFolha = null;
+    idGatilhoFolha = "";
+    // Depois de o fundo sair do inert (e do foco voltar ao card).
+    if (avisoAdiado) setTimeout(mostrarAvisoAdiado);
+  },
+  true, // "close" não borbulha: captura no document
+);
+
+// Virada do dia (docs/UX.md §5.5). A Hoje leva <body data-hoje="AAAA-MM-DD">
+// (a data de São Paulo no servidor). Ao voltar a ficar visível — o PWA vindo
+// do segundo plano, a aba de volta, ou a página restaurada do bfcache —, se
+// a data em America/Sao_Paulo já é outra, vai para / (hoje), mesmo que
+// estivesse em /?data=…: um app aberto ontem não registra no dia errado. Se
+// só passou de 30 min no mesmo dia, também recarrega (números velhos), mas
+// não com a folha aberta nem com um valor digitado num campo visível: não
+// descarta o que o usuário estava fazendo; o próximo visibilitychange
+// reavalia. Sem JS, os formulários levam a data exibida e gravam nela.
+const PAGINA_VELHA_MS = 30 * 60 * 1000;
+const carregadaEm = Date.now();
+const formatoDataSaoPaulo = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/Sao_Paulo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+// "AAAA-MM-DD" do instante em São Paulo (formatToParts: não depende da
+// ordem que o idioma usa).
+function dataEmSaoPaulo(instante) {
+  const partes = {};
+  formatoDataSaoPaulo.formatToParts(instante).forEach((p) => {
+    partes[p.type] = p.value;
+  });
+  return `${partes.year}-${partes.month}-${partes.day}`;
+}
+
+// Algo em andamento que uma recarga perderia: a folha aberta ou um campo de
+// valor visível com algo digitado.
+function temEdicaoEmCurso() {
+  if (folhaAberta()) return true;
+  return Array.from(document.querySelectorAll('input[name="valor"]:not([type="hidden"])')).some(
+    (campo) => campo.value.trim() !== "" && campo.getClientRects().length > 0,
+  );
+}
+
+function conferirViradaDoDia() {
+  const hoje = document.body && document.body.dataset.hoje;
+  if (!hoje || document.visibilityState !== "visible") return;
+  const agora = Date.now();
+  if (dataEmSaoPaulo(new Date(agora)) !== hoje) {
+    window.location.replace("/");
+    return;
+  }
+  if (agora - carregadaEm > PAGINA_VELHA_MS && !temEdicaoEmCurso()) {
+    window.location.replace("/");
+  }
+}
+
+document.addEventListener("visibilitychange", conferirViradaDoDia);
+window.addEventListener("pageshow", (evento) => {
+  if (evento.persisted) conferirViradaDoDia();
+});

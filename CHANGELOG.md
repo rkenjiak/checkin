@@ -13,6 +13,33 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ## [Não lançado]
 
+## [0.3.0] - 2026-12-17
+
+### Adicionado
+
+- Navegação por abas **Hoje · Atividades · Conta**: no celular, numa barra inferior ao alcance do polegar (some nos formulários, que mostram "✕ Cancelar"); no computador, no topo, junto com [+ Nova atividade]. A tela inicial passa a ser a Hoje, que por enquanto lista suas atividades (o check-in do dia chega em seguida), e o [Sair] mudou do cabeçalho para a aba Conta.
+- Aba **Conta** completa: além de nome, e-mail e [Sair], mostra a versão do app (com o commit), o link **Novidades** (esta lista de mudanças, dentro do próprio app), que a semana vai de segunda a domingo e o horário é o de Brasília, como pedir para apagar a conta e, enquanto o app não estiver instalado, como instalar o CheckIn no Android e no iPhone.
+- Dá para instalar o CheckIn na tela inicial do celular (Android e iPhone) e do computador: o app abre em tela cheia, com o ícone novo (o "C" com o ✓ sobre terracota), e um toque longo no ícone oferece o atalho "Nova atividade". A aba do navegador mostra só o ✓, legível mesmo pequeno.
+- Tela **Hoje** com check-in de sim/não em um toque: data por extenso, o resumo "2 de 5 feitas" (vira "Tudo feito hoje ✓"), "Para hoje" em ordem alfabética e "Fora de hoje" recolhido (dias fixos não programados para hoje e metas semanais já batidas). Tocar no círculo marca; tocar de novo desmarca, e toques repetidos nunca invertem o resultado. O card mostra o progresso ("Feito hoje", "2 de 3 nesta semana", "Próxima: sex", "9 dias neste mês") e é atualizado no lugar, sem pular de seção. Funciona sem JavaScript; um registro feito numa página aberta ontem confirma o dia ("Academia · feito em 15/12 (ontem)"). Com algum dia registrado, o tipo de registro da atividade não pode mais ser trocado ("Para mudar o tipo, crie outra atividade.").
+- Você continua conectado enquanto usar o CheckIn ao menos a cada 15 dias: a sessão se renova sozinha por mais 30 dias. Se ela expirar, o app avisa "Sua sessão expirou. Entre de novo." e, depois de entrar, volta para a tela em que você estava. A tela de entrada explica que usamos só seu nome e e-mail e mostra mensagens mais claras quando a conta não tem acesso ou o login com o Google falha ou é cancelado.
+- **Excluir** uma atividade de vez, na zona de perigo de Editar ou em Arquivadas (nunca na lista): antes, uma confirmação diz o que se perde ("Excluir “Academia”? Isso apaga 37 dias de registro. Não dá para desfazer.") e só o botão **Excluir de vez** apaga a atividade, os registros e as metas anteriores. Abre como folha por cima da tela (ou como página, sem JavaScript); [Cancelar], ✕, Esc ou um toque fora fecham sem apagar nada.
+- Check-in de **contagem e quantidade** na Hoje: o card mostra o seu 1º valor rápido como botão ("+250 ml", "+5") ou "+1" na contagem sem valores rápidos, e o [−] da contagem desfaz um toque (nunca fica negativo); toques rápidos somam todos. O [⋯] abre uma folha com todos os valores rápidos, o atalho "faltam 750 ml" quando falta pouco para a meta e um campo para outro valor; a quantidade sem valores rápidos tem o campo direto no card. O progresso fica em português ("1.250 de 2.000 ml", "2.300 de 2.000 ml ✓", "2 de 3 nesta semana", "Próxima: sex"), um valor inválido mostra o erro junto do campo e tudo funciona sem JavaScript.
+- Tela **Administração** (acessível pela aba **Conta** apenas para administradores) para liberar e remover e-mails autorizados sem mexer em variáveis do servidor: mostra administradores e e-mails de `ALLOWED_EMAILS` (não removíveis), e a lista do banco em ordem alfabética com quando cada pessoa entrou pela primeira vez e o último login (sem mostrar atividades de ninguém). Adicionar normaliza maiúsculas e espaços e avisa no campo quando o e-mail é inválido, repetido ou atinge o limite; remover pede confirmação avisando que a pessoa perde o acesso em até 1 minuto e os dados não são apagados. Funciona com e sem JavaScript.
+- Cada check-in na Hoje confirma num aviso discreto com **Desfazer** ("Beber água +250 ml · Desfazer"), que some sozinho em 5 segundos (pausa enquanto o ponteiro ou o foco estão nele, ou enquanto o Desfazer é enviado): no sim/não, desmarca; na contagem e na quantidade, tira o que de fato foi somado — perto do limite do dia (999.999,99, ou 999.999 na contagem), só o que coube; já no limite, o aviso diz que o total está no máximo, sem Desfazer. Um toque duplo no Desfazer conta uma vez só, e vale também para o que foi registrado pela folha [⋯]. O resumo "X de Y feitas" se atualiza na hora e, quando um registro fecha a meta do dia ou da semana, o ✓ dá um carimbo leve ("Meta de hoje fechada", "Semana cumprida") sem mover nada na tela (com "reduzir movimento", só a cor muda). Sem JavaScript, a confirmação fica fixa no topo da Hoje, sem Desfazer.
+- **Primeiro uso** sem tour: a Hoje vazia cumprimenta pelo nome ("Olá, Ana! O que você quer acompanhar?") e mostra os 6 modelos prontos e [Criar do zero] — a primeira atividade sai em 2 toques (modelo → [Criar atividade]) e volta para a Hoje. Até o primeiro check-in, uma dica junto dos cards explica como registrar ("Toque no círculo para marcar. Tocou sem querer? Toque de novo.") e some sozinha depois dele. Quem só tem atividades arquivadas vê "Nenhuma atividade ativa." com [Ver arquivadas]; num dia sem nada programado, "Dia livre por aqui." com "Fora de hoje" já aberto. O app aberto de ontem (ou parado há mais de 30 minutos) recarrega a Hoje ao voltar para a tela, e nada é registrado no dia errado.
+
+### Modificado
+
+- Quem pode entrar agora é definido por administradores: os e-mails em `ADMIN_EMAILS` sempre entram, e os demais precisam estar na lista de e-mails autorizados guardada no banco (a tela para cadastrar chega em seguida). O acesso é conferido a cada uso: quem sai da lista perde o acesso em até 1 minuto, mesmo com a sessão aberta, e vê "Esta conta não tem acesso ao CheckIn." (os dados não são apagados). Lista vazia não libera mais qualquer conta Google: em produção, sem `ADMIN_EMAILS` nem `ALLOWED_EMAILS` o app recusa subir. O app passa a guardar a data do último login.
+
+### Descontinuado
+
+- `ALLOWED_EMAILS`: continua liberando a entrada, mas avisa no log ao subir e sai depois da 1.0. Use `ADMIN_EMAILS` para os administradores e cadastre os demais e-mails na lista do banco.
+
+### Corrigido
+
+- Corrida de migrações no boot: quando duas instâncias iniciam juntas contra o mesmo banco (ex.: partidas a frio na Vercel contra o Turso), `goose_db_version` agora impõe unicidade em `version_id` para evitar aplicação duplicada e a instância que perde a corrida espera, confere se ainda há pendências e tenta de novo em vez de sair com erro.
+
 ## [0.2.0] - 2026-12-16
 
 ### Adicionado
@@ -52,6 +79,7 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 - Banco Turso/libSQL remoto (`TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`); o SQLite em arquivo continua para dev e Docker/VPS. Como o Turso por HTTP não guarda sessão, não há transações interativas: as do goose vão num lote atômico e a criação de atividade com limite é um comando SQL só.
 - Deploy na Vercel como Container: só `main` (produção) e `develop` (preview) fazem deploy. Na produção o app recusa subir sem Turso; no preview sem Turso usa um SQLite descartável e roda sem login. A `BASE_URL` e o commit vêm do ambiente da Vercel.
 
-[Não lançado]: https://github.com/rkenjiak/checkin/compare/v0.2.0...develop
+[Não lançado]: https://github.com/rkenjiak/checkin/compare/v0.3.0...develop
+[0.3.0]: https://github.com/rkenjiak/checkin/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/rkenjiak/checkin/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/rkenjiak/checkin/releases/tag/v0.1.0

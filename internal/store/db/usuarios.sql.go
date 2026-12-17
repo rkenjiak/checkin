@@ -9,13 +9,44 @@ import (
 	"context"
 )
 
+const registrarLogin = `-- name: RegistrarLogin :one
+INSERT INTO usuarios (email, nome, criado_em, atualizado_em, ultimo_login_em)
+VALUES (?1, ?2, ?3, ?3, ?3)
+ON CONFLICT (email) DO UPDATE
+    SET nome = excluded.nome,
+        atualizado_em = excluded.atualizado_em,
+        ultimo_login_em = excluded.ultimo_login_em
+RETURNING id, email, nome, criado_em, atualizado_em, ultimo_login_em
+`
+
+type RegistrarLoginParams struct {
+	Email string
+	Nome  string
+	Agora int64
+}
+
+// Como SalvarUsuario, mas tambem grava ultimo_login_em (callback do Google).
+func (q *Queries) RegistrarLogin(ctx context.Context, arg RegistrarLoginParams) (Usuario, error) {
+	row := q.db.QueryRowContext(ctx, registrarLogin, arg.Email, arg.Nome, arg.Agora)
+	var i Usuario
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Nome,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+		&i.UltimoLoginEm,
+	)
+	return i, err
+}
+
 const salvarUsuario = `-- name: SalvarUsuario :one
 INSERT INTO usuarios (email, nome, criado_em, atualizado_em)
 VALUES (?1, ?2, ?3, ?3)
 ON CONFLICT (email) DO UPDATE
     SET nome = excluded.nome,
         atualizado_em = excluded.atualizado_em
-RETURNING id, email, nome, criado_em, atualizado_em
+RETURNING id, email, nome, criado_em, atualizado_em, ultimo_login_em
 `
 
 type SalvarUsuarioParams struct {
@@ -34,6 +65,7 @@ func (q *Queries) SalvarUsuario(ctx context.Context, arg SalvarUsuarioParams) (U
 		&i.Nome,
 		&i.CriadoEm,
 		&i.AtualizadoEm,
+		&i.UltimoLoginEm,
 	)
 	return i, err
 }

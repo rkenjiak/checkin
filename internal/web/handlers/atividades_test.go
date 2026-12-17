@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -28,9 +29,21 @@ type app struct {
 	handler http.Handler
 	store   *store.Store
 	sessoes *auth.Sessoes
+	// consultas conta os comandos enviados ao banco (RNF-04).
+	consultas *atomic.Int64
 }
 
+// agoraPadrao é o relógio dos testes: 01h00 UTC de 16/12 = 22h00 de terça,
+// 15/12, em São Paulo.
+var agoraPadrao = time.Date(2026, 12, 16, 1, 0, 0, 0, time.UTC)
+
 func novoApp(t *testing.T, semAuth bool) (*app, domain.Usuario) {
+	t.Helper()
+	return novoAppEm(t, semAuth, agoraPadrao)
+}
+
+// novoAppEm é o app com o relógio parado no instante dado.
+func novoAppEm(t *testing.T, semAuth bool, instante time.Time) (*app, domain.Usuario) {
 	t.Helper()
 	ctx := context.Background()
 	sqlDB, err := store.Abrir(ctx, store.Memoria, "")
@@ -41,8 +54,9 @@ func novoApp(t *testing.T, semAuth bool) (*app, domain.Usuario) {
 	if _, err := store.Migrar(ctx, sqlDB); err != nil {
 		t.Fatal(err)
 	}
-	agora := func() time.Time { return time.Date(2026, 12, 16, 1, 0, 0, 0, time.UTC) }
-	st := store.Novo(sqlDB).ComRelogio(agora)
+	agora := func() time.Time { return instante }
+	consultas := new(atomic.Int64)
+	st := store.Novo(sqlDB).ComRelogio(agora).ComContador(consultas)
 	u, err := st.SalvarUsuario(ctx, "ana@exemplo.com", "Ana Souza")
 	if err != nil {
 		t.Fatal(err)
@@ -53,12 +67,17 @@ func novoApp(t *testing.T, semAuth bool) (*app, domain.Usuario) {
 		Sessoes: auth.NovasSessoes("segredo-de-teste", false),
 		Log:     slog.New(slog.DiscardHandler),
 		Versao:  "teste",
+		Commit:  "abc1234",
 		Agora:   agora,
 	}
+	// Liberados pela lista legada, que não consulta o banco: não pesa na
+	// contagem de consultas (RNF-04). O acesso pela tabela é testado em
+	// acesso_test.go.
+	deps.Acesso = auth.NovoAcesso(nil, []string{"ana@exemplo.com", "bia@exemplo.com"}, st)
 	if semAuth {
 		deps.UsuarioLocal = &u
 	}
-	return &app{t: t, handler: web.Handler(deps), store: st, sessoes: deps.Sessoes}, u
+	return &app{t: t, handler: web.Handler(deps), store: st, sessoes: deps.Sessoes, consultas: consultas}, u
 }
 
 type opcoes struct {
@@ -490,7 +509,6 @@ func TestRotasAntigasRemovidas(t *testing.T) {
 	for _, c := range []struct{ metodo, caminho string }{
 		{"POST", "/atividades"},
 		{"POST", "/atividades/" + id},
-		{"POST", "/atividades/" + id + "/excluir"},
 	} {
 		res := a.req(c.metodo, c.caminho, formAtividade("X", "DIARIA", ""), opcoes{htmx: true})
 		ler(t, res)
@@ -522,13 +540,13 @@ func TestAuth_SemSessaoVaiParaLogin(t *testing.T) {
 
 	res := a.req("GET", "/atividades/nova", nil, opcoes{})
 	esperarStatus(t, res, http.StatusSeeOther)
-	if loc := res.Header.Get("Location"); loc != "/entrar" {
+	if loc := res.Header.Get("Location"); loc != "/entrar?volta=%2Fatividades%2Fnova" {
 		t.Errorf("Location = %q", loc)
 	}
 
 	res = a.req("POST", "/atividades/nova", formAtividade("X", "DIARIA", ""), opcoes{htmx: true})
 	esperarStatus(t, res, http.StatusUnauthorized)
-	if h := res.Header.Get("HX-Redirect"); h != "/entrar" {
+	if h := res.Header.Get("HX-Redirect"); h != "/entrar?erro=expirou" {
 		t.Errorf("HX-Redirect = %q", h)
 	}
 }
@@ -544,7 +562,7 @@ func TestAuth_UsuarioNaoVeAtividadeDeOutro(t *testing.T) {
 
 	corpo := esperarStatus(t, a.req("GET", "/atividades", nil, opcoes{usuario: &bia}), http.StatusOK)
 	naoContem(t, corpo, "Diário da Ana")
-	contem(t, corpo, "Olá, Bia")
+	contem(t, esperarStatus(t, a.req("GET", "/conta", nil, opcoes{usuario: &bia}), http.StatusOK), "Bia", "bia@exemplo.com")
 
 	esperarStatus(t, a.req("GET", base, nil, opcoes{usuario: &bia}), http.StatusNotFound)
 	esperarStatus(t, a.req("GET", base+"/editar", nil, opcoes{usuario: &bia}), http.StatusNotFound)
@@ -558,7 +576,7 @@ func TestAuth_UsuarioNaoVeAtividadeDeOutro(t *testing.T) {
 	}
 
 	corpo = esperarStatus(t, a.req("GET", "/atividades", nil, opcoes{usuario: &ana}), http.StatusOK)
-	contem(t, corpo, "Diário da Ana", "Sair")
+	contem(t, corpo, "Diário da Ana")
 }
 
 func TestHealth(t *testing.T) {

@@ -34,6 +34,7 @@
   /{id}/registrar                folha [⋯] (valores rápidos + campo livre)
   /{id}/dias/{data}              editor do dia
 /conta                           Conta
+/novidades                       Novidades (CHANGELOG), a partir da Conta
 /admin                           Administração: e-mails autorizados (só admin)
 /offline                         página do service worker
 ```
@@ -590,8 +591,10 @@ Os formulários levam `data` explícita, então página velha sem JS grava no di
 
 ### 5.6 Sessão expirada
 
-Num `hx-post`, o middleware responde `HX-Redirect: /entrar?volta=/` e o htmx faz
-uma navegação completa (nada de login dentro do card). Sem htmx: 303.
+Num `hx-post`, o middleware responde 401 com `HX-Redirect: /entrar?erro=expirou&volta=<página atual>`
+(sem `volta` quando a página é a Hoje) e o htmx faz uma navegação completa
+(nada de login dentro do card). Sem htmx: 303. A tela mostra "Sua sessão
+expirou. Entre de novo." e, depois do login, volta para a página.
 
 ## 6. Componentes e estados
 

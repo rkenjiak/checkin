@@ -18,7 +18,7 @@ templ PaginaAtividades(p Pagina, atividades []domain.Atividade, arquivadas int) 
 			<div class="flex flex-wrap items-center justify-between gap-3">
 				<h1 class="text-2xl font-semibold">Atividades</h1>
 				if len(atividades) > 0 {
-					@Botao(OpBotao{Variante: BotaoPrimario, Href: "/atividades/nova"}) {
+					@Botao(OpBotao{Variante: BotaoPrimario, Href: "/atividades/nova", Classe: "md:hidden"}) {
 						@IconePlus("size-5")
 						Nova atividade
 					}
@@ -35,22 +35,7 @@ templ PaginaAtividades(p Pagina, atividades []domain.Atividade, arquivadas int) 
 					}
 				}
 			} else {
-				<ul class="divide-y divide-borda overflow-hidden rounded-2xl border border-borda bg-superficie shadow-cartao">
-					for _, a := range atividades {
-						<li>
-							<a
-								href={ templ.SafeURL(urlAtividade(a.ID)) }
-								class="alvo w-full justify-between gap-3 px-5 py-3 hover:bg-superficie-sutil"
-							>
-								<span class="min-w-0">
-									<span class="block font-medium break-words">{ a.Nome }</span>
-									<span class="block text-sm text-texto-secundario">{ a.ResumoMeta() }</span>
-								</span>
-								@IconeChevronRight("size-5 shrink-0 text-texto-suave")
-							</a>
-						</li>
-					}
-				</ul>
+				@listaAtividades(atividades)
 			}
 			if arquivadas > 0 {
 				<a href={ templ.SafeURL(URLArquivadas) } class="alvo w-full justify-between gap-3 rounded-xl px-5 font-medium text-texto-secundario hover:bg-superficie-sutil">
@@ -62,8 +47,30 @@ templ PaginaAtividades(p Pagina, atividades []domain.Atividade, arquivadas int) 
 	}
 }
 
-// PaginaArquivadas lista as arquivadas com a data e [Desarquivar] (docs/UX.md
-// §3.7). Desarquivar volta para esta página.
+// listaAtividades é a lista de atividades, cada uma um link para a página dela,
+// com o resumo da meta.
+templ listaAtividades(atividades []domain.Atividade) {
+	<ul class="divide-y divide-borda overflow-hidden rounded-2xl border border-borda bg-superficie shadow-cartao">
+		for _, a := range atividades {
+			<li>
+				<a
+					href={ templ.SafeURL(urlAtividade(a.ID)) }
+					class="alvo w-full justify-between gap-3 px-5 py-3 hover:bg-superficie-sutil"
+				>
+					<span class="min-w-0">
+						<span class="block font-medium break-words">{ a.Nome }</span>
+						<span class="block text-sm text-texto-secundario">{ a.ResumoMeta() }</span>
+					</span>
+					@IconeChevronRight("size-5 shrink-0 text-texto-suave")
+				</a>
+			</li>
+		}
+	</ul>
+}
+
+// PaginaArquivadas lista as arquivadas com a data, [Desarquivar] e
+// "Excluir…" (docs/UX.md §3.7). Desarquivar e cancelar a exclusão voltam
+// para esta página.
 templ PaginaArquivadas(p Pagina, arquivadas []domain.Atividade) {
 	@Base(p) {
 		<div class="space-y-6">
@@ -82,7 +89,10 @@ templ PaginaArquivadas(p Pagina, arquivadas []domain.Atividade) {
 								<span class="block font-medium break-words">{ a.Nome }</span>
 								<span class="block text-sm text-texto-secundario">{ arquivadaEm(a) }</span>
 							</a>
-							@formDesarquivar(a, VoltarArquivadas)
+							<div class="flex flex-wrap items-center gap-2">
+								@formDesarquivar(a, VoltarArquivadas)
+								@linkExcluir(urlExcluirDeArquivadas(a.ID), "Excluir "+a.Nome+"…")
+							</div>
 						</li>
 					}
 				</ul>
@@ -108,20 +118,24 @@ templ formDesarquivar(a domain.Atividade, voltar string) {
 	</form>
 }
 
-// zonaPerigo fica abaixo do formulário de edição (docs/UX.md §3.6): [Arquivar].
-// O "Excluir…" entra com a CI-18.
+// zonaPerigo fica abaixo do formulário de edição (docs/UX.md §3.6):
+// [Arquivar] (secundário) e "Excluir…" (link vermelho, com confirmação).
 templ zonaPerigo(form FormAtividade) {
 	<section class="zona-perigo mt-10" aria-labelledby="zona-perigo-titulo">
 		<h2 id="zona-perigo-titulo" class="zona-perigo-titulo">Zona de perigo</h2>
 		<p class="text-sm text-texto-secundario">
 			Arquivar tira a atividade da Hoje e de Atividades sem apagar o histórico. Dá para desfazer em Arquivadas.
+			Excluir apaga a atividade e todo o histórico, de vez.
 		</p>
-		<form method="post" action={ templ.SafeURL(urlArquivar(form.ID)) } hx-post={ urlArquivar(form.ID) } hx-swap="none">
-			@Botao(OpBotao{Variante: BotaoSecundario}) {
-				@IconeArchive("size-5")
-				Arquivar
-			}
-		</form>
+		<div class="flex flex-wrap items-center justify-between gap-3">
+			<form method="post" action={ templ.SafeURL(urlArquivar(form.ID)) } hx-post={ urlArquivar(form.ID) } hx-swap="none">
+				@Botao(OpBotao{Variante: BotaoSecundario}) {
+					@IconeArchive("size-5")
+					Arquivar
+				}
+			</form>
+			@linkExcluir(URLExcluir(form.ID), "")
+		</div>
 	</section>
 }
 
@@ -179,16 +193,12 @@ templ PaginaAtividade(p Pagina, a domain.Atividade) {
 // PaginaFormAtividade é a página de criar (/atividades/nova) ou editar
 // (/atividades/{id}/editar) uma atividade (docs/UX.md §3.6).
 templ PaginaFormAtividade(p Pagina, form FormAtividade) {
-	@Base(p) {
+	@Base(semBarra(p)) {
 		<div class="mx-auto max-w-xl">
-			<div class="mb-4 flex items-center gap-2">
-				@Botao(OpBotao{
-					Variante:  BotaoFantasma,
-					Href:      templ.SafeURL(form.voltar()),
-					Classe:    "-ml-2 px-2",
-					Atributos: templ.Attributes{"aria-label": "Cancelar"},
-				}) {
+			<div class="mb-4 flex flex-col items-start gap-1">
+				@Botao(OpBotao{Variante: BotaoFantasma, Href: templ.SafeURL(form.voltar()), Classe: "-ml-2 px-2"}) {
 					@IconeX("size-5")
+					Cancelar
 				}
 				<h1 class="text-xl font-semibold">
 					if form.novo() {
@@ -209,6 +219,20 @@ templ PaginaFormAtividade(p Pagina, form FormAtividade) {
 	}
 }
 
+// CartaoModelo é o cartão de um modelo pronto (UX §6): nome + meta, um <a>
+// para /atividades/nova?modelo=<slug>. Usado na nova atividade e no
+// primeiro uso da Hoje.
+templ CartaoModelo(m AtalhoModelo, atributos templ.Attributes) {
+	<a
+		href={ templ.SafeURL(m.URL()) }
+		class="alvo h-full w-full flex-col items-start justify-center rounded-2xl border-2 border-borda bg-superficie px-4 py-3 shadow-cartao hover:bg-superficie-sutil aria-[current=true]:border-destaque"
+		{ atributos... }
+	>
+		<span class="font-medium break-words">{ m.Nome }</span>
+		<span class="text-sm text-texto-secundario tabular-nums">{ m.Meta }</span>
+	</a>
+}
+
 // atalhosModelos são os cartões de modelo pronto (RF-05, UX §3.6): links
 // comuns (funcionam sem JS) que só pré-preenchem o formulário abaixo.
 templ atalhosModelos(form FormAtividade) {
@@ -217,14 +241,7 @@ templ atalhosModelos(form FormAtividade) {
 		<ul class="grid grid-cols-2 gap-2 lg:grid-cols-3">
 			for _, m := range form.Atalhos {
 				<li>
-					<a
-						href={ templ.SafeURL(m.URL()) }
-						class="alvo h-full w-full flex-col items-start justify-center rounded-2xl border-2 border-borda bg-superficie px-4 py-3 shadow-cartao hover:bg-superficie-sutil aria-[current=true]:border-destaque"
-						{ form.atributosAtalho(m)... }
-					>
-						<span class="font-medium break-words">{ m.Nome }</span>
-						<span class="text-sm text-texto-secundario tabular-nums">{ m.Meta }</span>
-					</a>
+					@CartaoModelo(m, form.atributosAtalho(m))
 				</li>
 			}
 		</ul>

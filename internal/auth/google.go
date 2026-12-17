@@ -3,12 +3,12 @@ package auth
 import (
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 
@@ -31,33 +31,40 @@ const (
 const (
 	ErroLoginFalhou       = "falhou"
 	ErroLoginNaoPermitido = "nao-permitido"
+	// ErroSessaoExpirada: o middleware mandou para o login porque a sessão
+	// venceu (não é erro do login; a tela mostra "Sua sessão expirou.").
+	ErroSessaoExpirada = "expirou"
 )
 
 // RepositorioUsuarios é o que o login precisa do store.
 type RepositorioUsuarios interface {
-	SalvarUsuario(ctx context.Context, email, nome string) (domain.Usuario, error)
+	// RegistrarLogin cria ou atualiza o usuário e grava ultimo_login_em.
+	RegistrarLogin(ctx context.Context, email, nome string) (domain.Usuario, error)
 }
 
 // ConfigGoogle são as credenciais do cliente OAuth criado no Google Cloud Console.
 type ConfigGoogle struct {
-	ClientID         string
-	ClientSecret     string
-	BaseURL          string   // o callback é BaseURL + /auth/google/callback
-	EmailsPermitidos []string // vazio = qualquer conta Google com e-mail verificado
+	ClientID     string
+	ClientSecret string
+	BaseURL      string // o callback é BaseURL + /auth/google/callback
 }
 
 // Google implementa o fluxo Authorization Code + PKCE do OpenID Connect.
 type Google struct {
 	oauth       oauth2.Config
 	verificador *oidc.IDTokenVerifier
-	permitidos  []string
+	acesso      *Acesso
 	sessoes     *Sessoes
 	usuarios    RepositorioUsuarios
 	log         *slog.Logger
 }
 
 // NovoGoogle busca a configuração do provedor (discovery) e monta o cliente.
-func NovoGoogle(ctx context.Context, cfg ConfigGoogle, sessoes *Sessoes, usuarios RepositorioUsuarios, log *slog.Logger) (*Google, error) {
+// Quem pode entrar é decidido por acesso (RN-23).
+func NovoGoogle(ctx context.Context, cfg ConfigGoogle, acesso *Acesso, sessoes *Sessoes, usuarios RepositorioUsuarios, log *slog.Logger) (*Google, error) {
+	if acesso == nil {
+		panic("auth.NovoGoogle: o controle de acesso é obrigatório")
+	}
 	provedor, err := oidc.NewProvider(ctx, emissorGoogle)
 	if err != nil {
 		return nil, fmt.Errorf("descobrir provedor OIDC do Google: %w", err)
@@ -71,7 +78,7 @@ func NovoGoogle(ctx context.Context, cfg ConfigGoogle, sessoes *Sessoes, usuario
 			Scopes:       []string{oidc.ScopeOpenID, "email", "profile"},
 		},
 		verificador: provedor.Verifier(&oidc.Config{ClientID: cfg.ClientID}),
-		permitidos:  cfg.EmailsPermitidos,
+		acesso:      acesso,
 		sessoes:     sessoes,
 		usuarios:    usuarios,
 		log:         log,
@@ -83,13 +90,17 @@ type estadoOAuth struct {
 	State    string `json:"s"`
 	Nonce    string `json:"n"`
 	Verifier string `json:"v"`
+	Volta    string `json:"r,omitempty"` // caminho local para depois do login
 }
 
 // Entrar redireciona o navegador para a tela de consentimento do Google.
 func (g *Google) Entrar(w http.ResponseWriter, r *http.Request) {
-	est := estadoOAuth{State: aleatorio(), Nonce: aleatorio(), Verifier: oauth2.GenerateVerifier()}
+	est := estadoOAuth{
+		State: aleatorio(), Nonce: aleatorio(), Verifier: oauth2.GenerateVerifier(),
+		Volta: VoltaSegura(r.URL.Query().Get(ParamVolta)),
+	}
 	if err := g.sessoes.gravar(w, cookieOAuth, est, validadeOAuth); err != nil {
-		g.falhar(w, r, "gravar estado OAuth", err)
+		g.falhar(w, r, est.Volta, "gravar estado OAuth", err)
 		return
 	}
 	url := g.oauth.AuthCodeURL(est.State,
@@ -103,40 +114,41 @@ func (g *Google) Entrar(w http.ResponseWriter, r *http.Request) {
 // Callback recebe o código do Google, valida o ID token e inicia a sessão.
 func (g *Google) Callback(w http.ResponseWriter, r *http.Request) {
 	var est estadoOAuth
-	err := g.sessoes.ler(r, cookieOAuth, &est)
+	_, err := g.sessoes.ler(r, cookieOAuth, &est)
 	g.sessoes.apagar(w, cookieOAuth)
 	if err != nil {
-		g.falhar(w, r, "estado OAuth ausente ou expirado", err)
+		g.falhar(w, r, "", "estado OAuth ausente ou expirado", err)
 		return
 	}
+	volta := VoltaSegura(est.Volta)
 
 	q := r.URL.Query()
-	if q.Get("state") != est.State {
-		g.falhar(w, r, "state não confere", nil)
+	if !iguais(q.Get("state"), est.State) {
+		g.falhar(w, r, volta, "state não confere", nil)
 		return
 	}
 	if e := q.Get("error"); e != "" { // ex.: usuário cancelou
-		g.falhar(w, r, "Google devolveu erro", errors.New(e))
+		g.falhar(w, r, volta, "Google devolveu erro", errors.New(e))
 		return
 	}
 
 	tok, err := g.oauth.Exchange(r.Context(), q.Get("code"), oauth2.VerifierOption(est.Verifier))
 	if err != nil {
-		g.falhar(w, r, "trocar código por token", err)
+		g.falhar(w, r, volta, "trocar código por token", err)
 		return
 	}
 	bruto, ok := tok.Extra("id_token").(string)
 	if !ok {
-		g.falhar(w, r, "resposta sem id_token", nil)
+		g.falhar(w, r, volta, "resposta sem id_token", nil)
 		return
 	}
 	idt, err := g.verificador.Verify(r.Context(), bruto)
 	if err != nil {
-		g.falhar(w, r, "verificar ID token", err)
+		g.falhar(w, r, volta, "verificar ID token", err)
 		return
 	}
-	if idt.Nonce != est.Nonce {
-		g.falhar(w, r, "nonce não confere", nil)
+	if !iguais(idt.Nonce, est.Nonce) {
+		g.falhar(w, r, volta, "nonce não confere", nil)
 		return
 	}
 
@@ -146,13 +158,23 @@ func (g *Google) Callback(w http.ResponseWriter, r *http.Request) {
 		Nome            string `json:"name"`
 	}
 	if err := idt.Claims(&claims); err != nil {
-		g.falhar(w, r, "ler claims", err)
+		g.falhar(w, r, volta, "ler claims", err)
 		return
 	}
-	email := strings.ToLower(claims.Email)
-	if email == "" || !claims.EmailVerificado || !g.permitido(email) {
-		g.log.WarnContext(r.Context(), "login recusado", "email", email, "verificado", claims.EmailVerificado)
-		http.Redirect(w, r, CaminhoLogin+"?erro="+ErroLoginNaoPermitido, http.StatusSeeOther)
+	email := domain.NormalizarEmail(claims.Email)
+	// E-mail não verificado nunca entra, mesmo que esteja numa lista.
+	permitido := false
+	if email != "" && claims.EmailVerificado {
+		if permitido, err = g.acesso.PodeEntrar(r.Context(), email); err != nil {
+			g.falhar(w, r, volta, "conferir acesso", err)
+			return
+		}
+	}
+	if !permitido {
+		// Só o domínio: o e-mail de quem não tem acesso não vai para o log.
+		_, dominio, _ := strings.Cut(email, "@")
+		g.log.WarnContext(r.Context(), "login recusado", "dominio", dominio, "verificado", claims.EmailVerificado)
+		http.Redirect(w, r, URLEntrar(volta, ErroLoginNaoPermitido), http.StatusSeeOther)
 		return
 	}
 	nome := claims.Nome
@@ -160,26 +182,33 @@ func (g *Google) Callback(w http.ResponseWriter, r *http.Request) {
 		nome, _, _ = strings.Cut(email, "@")
 	}
 
-	u, err := g.usuarios.SalvarUsuario(r.Context(), email, nome)
+	u, err := g.usuarios.RegistrarLogin(r.Context(), email, nome)
 	if err != nil {
-		g.falhar(w, r, "salvar usuário", err)
+		g.falhar(w, r, volta, "salvar usuário", err)
 		return
 	}
 	if err := g.sessoes.Iniciar(w, u); err != nil {
-		g.falhar(w, r, "iniciar sessão", err)
+		g.falhar(w, r, volta, "iniciar sessão", err)
 		return
 	}
 	g.log.InfoContext(r.Context(), "login", "usuario_id", u.ID)
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	if volta == "" {
+		volta = "/"
+	}
+	http.Redirect(w, r, volta, http.StatusSeeOther)
 }
 
-func (g *Google) permitido(email string) bool {
-	return len(g.permitidos) == 0 || slices.Contains(g.permitidos, email)
-}
-
-func (g *Google) falhar(w http.ResponseWriter, r *http.Request, motivo string, err error) {
+// falhar volta para /entrar com a mensagem de falha (inclui cancelamento na
+// tela do Google), mantendo volta para a nova tentativa.
+func (g *Google) falhar(w http.ResponseWriter, r *http.Request, volta, motivo string, err error) {
 	g.log.WarnContext(r.Context(), "falha no login com Google", "motivo", motivo, "erro", err)
-	http.Redirect(w, r, CaminhoLogin+"?erro="+ErroLoginFalhou, http.StatusSeeOther)
+	http.Redirect(w, r, URLEntrar(volta, ErroLoginFalhou), http.StatusSeeOther)
+}
+
+// iguais compara em tempo constante e recusa vazios (um estado sem state ou
+// nonce nunca confere).
+func iguais(recebido, esperado string) bool {
+	return esperado != "" && subtle.ConstantTimeCompare([]byte(recebido), []byte(esperado)) == 1
 }
 
 func aleatorio() string {

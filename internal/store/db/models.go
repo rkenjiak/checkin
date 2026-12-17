@@ -28,6 +28,20 @@ type Atividade struct {
 	AtualizadoEm   int64
 }
 
+type CheckinsDium struct {
+	AtividadeID  int64
+	Data         string
+	Valor        int64
+	AtualizadoEm int64
+}
+
+type EmailAutorizado struct {
+	ID            int64
+	Email         string
+	AdicionadoPor string
+	CriadoEm      int64
+}
+
 type MetaAnterior struct {
 	ID          int64
 	AtividadeID int64
@@ -40,9 +54,10 @@ type MetaAnterior struct {
 }
 
 type Usuario struct {
-	ID           int64
-	Email        string
-	Nome         string
-	CriadoEm     int64
-	AtualizadoEm int64
+	ID            int64
+	Email         string
+	Nome          string
+	CriadoEm      int64
+	AtualizadoEm  int64
+	UltimoLoginEm sql.NullInt64
 }

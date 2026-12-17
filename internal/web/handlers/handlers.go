@@ -18,6 +18,7 @@ import (
 
 	"github.com/a-h/templ"
 
+	"checkin"
 	"checkin/internal/auth"
 	"checkin/internal/domain"
 	"checkin/internal/store"
@@ -28,6 +29,7 @@ import (
 type Handlers struct {
 	store   *store.Store
 	sessoes *auth.Sessoes
+	acesso  *auth.Acesso
 	semAuth bool
 	log     *slog.Logger
 	versao  string
@@ -39,6 +41,7 @@ type Handlers struct {
 type Deps struct {
 	Store   *store.Store
 	Sessoes *auth.Sessoes
+	Acesso  *auth.Acesso
 	SemAuth bool
 	Log     *slog.Logger
 	Versao  string
@@ -54,7 +57,7 @@ func Novo(d Deps) *Handlers {
 		agora = time.Now
 	}
 	return &Handlers{
-		store: d.Store, sessoes: d.Sessoes, semAuth: d.SemAuth,
+		store: d.Store, sessoes: d.Sessoes, acesso: d.Acesso, semAuth: d.SemAuth,
 		log: d.Log, versao: d.Versao, commit: d.Commit, agora: agora,
 	}
 }
@@ -81,18 +84,29 @@ func usuario(r *http.Request) domain.Usuario {
 // avisos são as mensagens que um redirect pode pedir com ?aviso=<chave>
 // (docs/UX.md §5.1): só chaves conhecidas, nunca texto vindo da URL.
 var avisos = map[string]views.OpAviso{
-	avisoMetaNova: {Tipo: views.AvisoSucesso, Mensagem: "A nova meta vale a partir de hoje."},
+	avisoMetaNova:        {Tipo: views.AvisoSucesso, Mensagem: "A nova meta vale a partir de hoje."},
+	avisoExcluida:        {Tipo: views.AvisoSucesso, Mensagem: "Atividade excluída."},
+	avisoEmailAdicionado: {Tipo: views.AvisoSucesso, Mensagem: "E-mail adicionado."},
+	avisoEmailRemovido:   {Tipo: views.AvisoSucesso, Mensagem: "E-mail removido."},
 }
 
-const avisoMetaNova = "meta-nova"
+const (
+	avisoMetaNova        = "meta-nova"
+	avisoExcluida        = "excluida"
+	avisoEmailAdicionado = "email-adicionado"
+	avisoEmailRemovido   = "email-removido"
+)
 
 // comAviso acrescenta aviso=<chave> à query do destino de um redirect.
 func comAviso(destino, chave string) string {
-	sep := "?"
-	if strings.Contains(destino, "?") {
-		sep = "&"
+	u, err := url.Parse(destino)
+	if err != nil {
+		return destino
 	}
-	return destino + sep + "aviso=" + url.QueryEscape(chave)
+	q := u.Query()
+	q.Set("aviso", chave) // substitui um aviso anterior em vez de duplicar
+	u.RawQuery = q.Encode()
+	return u.String()
 }
 
 // paginaComAviso é a pagina com o aviso pedido por ?aviso=. Só para as
@@ -105,11 +119,25 @@ func (h *Handlers) paginaComAviso(r *http.Request, titulo string) views.Pagina {
 }
 
 func (h *Handlers) pagina(r *http.Request, titulo string) views.Pagina {
-	p := views.Pagina{Titulo: titulo, PodeSair: !h.semAuth}
+	p := views.Pagina{Titulo: titulo, PodeSair: !h.semAuth, Aba: abaDoCaminho(r.URL.Path)}
 	if u, ok := auth.UsuarioDe(r.Context()); ok {
 		p.Usuario = &u
 	}
 	return p
+}
+
+// abaDoCaminho é a aba da navegação a que o caminho pertence (aria-current).
+func abaDoCaminho(caminho string) views.Aba {
+	switch {
+	case caminho == views.URLHoje:
+		return views.AbaHoje
+	case caminho == views.URLAtividades || strings.HasPrefix(caminho, views.URLAtividades+"/"):
+		return views.AbaAtividades
+	case caminho == views.URLConta || caminho == views.URLNovidades ||
+		caminho == views.URLAdmin || strings.HasPrefix(caminho, views.URLAdmin+"/"):
+		return views.AbaConta
+	}
+	return views.AbaNenhuma
 }
 
 // render renderiza num buffer antes de escrever, para que um erro no meio do
@@ -141,8 +169,10 @@ func (h *Handlers) paginaErro(w http.ResponseWriter, r *http.Request, status int
 		http.Error(w, msg, status)
 		return
 	}
+	p := h.pagina(r, "Erro")
+	p.Aba = views.AbaNenhuma // erro não é nenhuma das abas
 	var buf bytes.Buffer
-	if err := views.PaginaErro(h.pagina(r, "Erro"), status, msg).Render(r.Context(), &buf); err != nil {
+	if err := views.PaginaErro(p, status, msg).Render(r.Context(), &buf); err != nil {
 		http.Error(w, msg, status)
 		return
 	}
@@ -170,9 +200,20 @@ func (h *Handlers) NaoEncontrado(w http.ResponseWriter, r *http.Request) {
 	h.naoEncontrado(w, r)
 }
 
-// Inicio leva para a lista de atividades.
-func (h *Handlers) Inicio(w http.ResponseWriter, r *http.Request) {
-	http.Redirect(w, r, "/atividades", http.StatusSeeOther)
+// Conta: GET /conta — aba Conta: quem está logado, versão (a mesma do
+// /health), Novidades, como instalar e [Sair].
+func (h *Handlers) Conta(w http.ResponseWriter, r *http.Request) {
+	o := views.OpConta{Versao: h.versao, Commit: h.commit}
+	h.render(w, r, http.StatusOK, views.PaginaConta(h.pagina(r, "Conta"), o))
+}
+
+// novidades é o CHANGELOG já interpretado: o arquivo vem embutido, não muda
+// durante a execução.
+var novidades = views.LerChangelog(checkin.Changelog)
+
+// Novidades: GET /novidades — o CHANGELOG (link "Novidades" da Conta).
+func (h *Handlers) Novidades(w http.ResponseWriter, r *http.Request) {
+	h.render(w, r, http.StatusOK, views.PaginaNovidades(h.pagina(r, "Novidades"), novidades))
 }
 
 // Health responde JSON com o estado do app e do banco (para Docker/Fly/monitoramento).

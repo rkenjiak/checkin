@@ -119,3 +119,20 @@ func TestCSS_FormularioAtividadeCondicionalPorHas(t *testing.T) {
 		}
 	}
 }
+
+// "Instale o CheckIn" (Conta) some no app instalado: a classe arbitrária do
+// template precisa virar @media (display-mode: standalone) { display: none }.
+func TestCSS_InstalarEscondidoNoModoStandalone(t *testing.T) {
+	css := strings.ReplaceAll(lerAppCSS(t), "display-mode: standalone", "display-mode:standalone")
+	// Pode haver mais de um @media standalone (ex.: overscroll em html/body).
+	partes := strings.Split(css, "display-mode:standalone")
+	if len(partes) < 2 {
+		t.Fatal("app.css sem @media (display-mode: standalone)")
+	}
+	for _, resto := range partes[1:] {
+		if strings.Contains(blocoBalanceado(resto), "display:none") {
+			return
+		}
+	}
+	t.Error("nenhuma regra standalone esconde o bloco de instalação")
+}
