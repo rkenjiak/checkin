@@ -12,15 +12,52 @@ func (m Meta) CumpridoNoDia(v Centesimos) bool {
 	return v > 0 && v >= m.AlvoDia
 }
 
-// diasCumpridos conta os dias em [de, ate) que cumprem a meta.
-func diasCumpridos(m Meta, r Registros, de, ate Data) int {
+// diasCumpridos conta os dias em [de, ate) cumpridos numa semana de X por
+// semana cuja meta é semana (RN-15): cada dia com o alvo vigente nele; um dia
+// com meta de outro modo (a semana da troca de modo, que conta inteira como
+// semana do modo novo, RN-18) com a meta da semana, como em AvaliarPeriodos.
+func diasCumpridos(metaEm MetaNoDia, semana Meta, r Registros, de, ate Data) int {
 	n := 0
 	for d := de; d.Antes(ate); d = d.SomarDias(1) {
+		m := metaEm(d)
+		if m.Modo != semana.Modo {
+			m = semana
+		}
 		if m.CumpridoNoDia(r[d]) {
 			n++
 		}
 	}
 	return n
+}
+
+// MetaDoCard é a meta com que o dia é exibido (RN-14, RN-15): a vigente no
+// dia (modo, alvo do dia, dias programados) e, em X por semana, o X da meta
+// vigente em min(domingo, hoje), que avalia a semana. Na semana de uma troca
+// de modo para X por semana, os dias anteriores à troca são exibidos como
+// dias dessa semana (RN-18), com a meta dela.
+func MetaDoCard(metaEm MetaNoDia, dia, hoje Data) Meta {
+	m, _ := metasDoCard(metaEm, dia, hoje)
+	return m
+}
+
+// metasDoCard devolve a meta do card (MetaDoCard) e a da semana do dia (a
+// vigente em min(domingo, hoje), ou a do card se aquela não é de X por
+// semana), com que os dias de outro modo são contados (diasCumpridos).
+func metasDoCard(metaEm MetaNoDia, dia, hoje Data) (card, semana Meta) {
+	card = metaEm(dia)
+	ref := InicioSemana(dia).SomarDias(6)
+	if hoje.Antes(ref) {
+		ref = hoje
+	}
+	semana = metaEm(ref)
+	switch {
+	case semana.Modo != MetaSemanal:
+		return card, card
+	case card.Modo != MetaSemanal:
+		return semana, semana
+	}
+	card.VezesSemana = semana.VezesSemana
+	return card, semana
 }
 
 // Secao é onde o card aparece na Hoje (RN-16).
@@ -31,18 +68,25 @@ const (
 	SecaoForaDeHoje
 )
 
-// SecaoHoje decide a seção do card no dia (RN-16): "Para hoje" = Diária, Sem
-// meta, X por semana ainda não cumprida ANTES do dia (cumprida no próprio dia
-// continua) e Dias fixos programada no dia. O resto vai para "Fora de hoje".
-// É calculada ao carregar a página: um check-in no dia nunca muda a seção.
-func SecaoHoje(m Meta, dia Data, r Registros) Secao {
+// SecaoHoje decide a seção do card no dia (RN-16), com a meta vigente em
+// cada data (metaEm; hoje é a data real, para o X da semana): "Para hoje" =
+// Diária, Sem meta, X por semana ainda não cumprida ANTES do dia (cumprida
+// no próprio dia continua) e Dias fixos programada no dia. O resto vai para
+// "Fora de hoje". É calculada ao carregar a página: um check-in no dia nunca
+// muda a seção.
+func SecaoHoje(metaEm MetaNoDia, dia, hoje Data, r Registros) Secao {
+	m, semana := metasDoCard(metaEm, dia, hoje)
+	return secaoHoje(metaEm, m, semana, dia, r)
+}
+
+func secaoHoje(metaEm MetaNoDia, m, semana Meta, dia Data, r Registros) Secao {
 	switch m.Modo {
 	case MetaDiasFixos:
 		if !m.DiasSemana.Tem(dia.DiaSemana()) {
 			return SecaoForaDeHoje
 		}
 	case MetaSemanal:
-		if diasCumpridos(m, r, InicioSemana(dia), dia) >= m.VezesSemana {
+		if diasCumpridos(metaEm, semana, r, InicioSemana(dia), dia) >= m.VezesSemana {
 			return SecaoForaDeHoje
 		}
 	}
@@ -63,9 +107,13 @@ func InicioJanelaHoje(dia Data) Data {
 // CardHoje é o estado de uma atividade na Hoje, no dia exibido.
 type CardHoje struct {
 	Atividade Atividade
-	Secao     Secao
-	Valor     Centesimos // total do dia
-	Feito     bool       // cumpre a meta no dia (Sem meta: tem registro)
+	// Meta é a meta com que o dia é exibido e avaliado (MetaDoCard): a
+	// vigente no dia, com o X da semana. As views leem o modo, o alvo, o X e
+	// os dias daqui, nunca da meta atual da atividade (RN-14, RN-15).
+	Meta  Meta
+	Secao Secao
+	Valor Centesimos // total do dia
+	Feito bool       // cumpre a meta no dia (Sem meta: tem registro)
 	// NaSemana são os dias cumpridos na semana até o dia, inclusive (X por semana).
 	NaSemana int
 	// BatidaAntes: X por semana já cumprida antes do dia ("Meta da semana batida").
@@ -115,16 +163,18 @@ func (h Hoje) Card(id int64) (CardHoje, bool) {
 }
 
 // MontarHoje calcula a Hoje do dia exibido em Go puro, sem consultas:
-// atividades (já em ordem alfabética) e todo o histórico de registros de
-// cada uma (a sequência olha desde o primeiro registro, RN-19), com a
-// sequência de todos os cards. hoje é a data real, para a sequência; dia é o
-// dia exibido (hoje ou um dos últimos dias). Usa a meta atual; a meta
-// vigente de cada dia passado entra na CI-20.
-func MontarHoje(atividades []Atividade, registros map[int64]Registros, dia, hoje Data) Hoje {
-	h := MontarHojeSemSequencia(atividades, registros, dia)
+// atividades (já em ordem alfabética), todo o histórico de registros de
+// cada uma (a sequência olha desde o primeiro registro, RN-19) e as versões
+// anteriores da meta de cada uma (anteriores, por ID; nil = nenhuma), com a
+// sequência de todos os cards. Cards e sequência usam a meta da época
+// (RN-14, RN-15). hoje é a data real; dia é o dia exibido (hoje ou um dos
+// últimos dias).
+func MontarHoje(atividades []Atividade, registros map[int64]Registros, anteriores map[int64][]VersaoMeta, dia, hoje Data) Hoje {
+	h := MontarHojeSemSequencia(atividades, registros, anteriores, dia, hoje)
 	for _, secao := range [][]CardHoje{h.ParaHoje, h.ForaDeHoje} {
 		for i := range secao {
-			secao[i].avaliarSequencia(registros[secao[i].Atividade.ID], hoje)
+			id := secao[i].Atividade.ID
+			secao[i].avaliarSequencia(registros[id], anteriores[id], hoje)
 		}
 	}
 	return h
@@ -132,17 +182,18 @@ func MontarHoje(atividades []Atividade, registros map[int64]Registros, dia, hoje
 
 // MontarHojeSemSequencia é a Hoje do dia sem avaliar a sequência (que olha
 // todo o histórico): para quem não mostra o selo (resumo, folha [⋯], campo
-// com erro) ou só o mostra em um card (AvaliarSequenciaDe).
-func MontarHojeSemSequencia(atividades []Atividade, registros map[int64]Registros, dia Data) Hoje {
+// com erro) ou só o mostra em um card (AvaliarSequenciaDe). Progresso,
+// seção e resumo usam a meta da época (anteriores, por ID), como a Hoje.
+func MontarHojeSemSequencia(atividades []Atividade, registros map[int64]Registros, anteriores map[int64][]VersaoMeta, dia, hoje Data) Hoje {
 	h := Hoje{Dia: dia}
 	for _, a := range atividades {
-		c := novoCard(a, registros[a.ID], dia)
+		c := novoCard(a, MetaDaEpoca(a, anteriores[a.ID]), registros[a.ID], dia, hoje)
 		if c.Secao == SecaoForaDeHoje {
 			h.ForaDeHoje = append(h.ForaDeHoje, c)
 			continue
 		}
 		h.ParaHoje = append(h.ParaHoje, c)
-		if a.ModoMeta != MetaSemMeta {
+		if c.Meta.Modo != MetaSemMeta {
 			h.Resumo.Total++
 			if c.Feito {
 				h.Resumo.Feitas++
@@ -153,34 +204,36 @@ func MontarHojeSemSequencia(atividades []Atividade, registros map[int64]Registro
 }
 
 // AvaliarSequenciaDe preenche a sequência em hoje só do card da atividade
-// id (a resposta htmx do check-in devolve só esse card). Os cards são os
+// id (a resposta htmx do check-in devolve só esse card), com a meta da
+// época (anteriores: as versões anteriores da meta dela). Os cards são os
 // mesmos de h (as seções compartilham o array), então h já sai com ela.
-func (h Hoje) AvaliarSequenciaDe(id int64, r Registros, hoje Data) {
+func (h Hoje) AvaliarSequenciaDe(id int64, r Registros, anteriores []VersaoMeta, hoje Data) {
 	for _, secao := range [][]CardHoje{h.ParaHoje, h.ForaDeHoje} {
 		for i := range secao {
 			if secao[i].Atividade.ID == id {
-				secao[i].avaliarSequencia(r, hoje)
+				secao[i].avaliarSequencia(r, anteriores, hoje)
 				return
 			}
 		}
 	}
 }
 
-func (c *CardHoje) avaliarSequencia(r Registros, hoje Data) {
-	c.Sequencia = AvaliarSequencia(c.Atividade, MetaUnica(c.Atividade.Meta()), r, hoje)
+func (c *CardHoje) avaliarSequencia(r Registros, anteriores []VersaoMeta, hoje Data) {
+	c.Sequencia = AvaliarSequencia(c.Atividade, MetaDaEpoca(c.Atividade, anteriores), r, hoje)
 }
 
-func novoCard(a Atividade, r Registros, dia Data) CardHoje {
-	m := a.Meta()
+func novoCard(a Atividade, metaEm MetaNoDia, r Registros, dia, hoje Data) CardHoje {
+	m, semana := metasDoCard(metaEm, dia, hoje)
 	c := CardHoje{
 		Atividade: a,
-		Secao:     SecaoHoje(m, dia, r),
+		Meta:      m,
+		Secao:     secaoHoje(metaEm, m, semana, dia, r),
 		Valor:     r[dia],
 		Feito:     m.CumpridoNoDia(r[dia]),
 	}
 	switch m.Modo {
 	case MetaSemanal:
-		antes := diasCumpridos(m, r, InicioSemana(dia), dia)
+		antes := diasCumpridos(metaEm, semana, r, InicioSemana(dia), dia)
 		c.BatidaAntes = antes >= m.VezesSemana
 		c.NaSemana = antes
 		if c.Feito {
@@ -216,18 +269,18 @@ const (
 )
 
 // Fechou compara o card da mesma atividade no mesmo dia antes e depois de um
-// registro. Sem meta não tem período a fechar; Dias fixos fora do dia
+// registro, com a meta vigente no dia (CardHoje.Meta). Sem meta não tem período a fechar; Dias fixos fora do dia
 // programado também não; X por semana fecha quando a semana passa a ter as X
 // vezes (e não estava batida antes do dia); Diária e Dias fixos fecham quando
 // o dia passa a cumprir o alvo. Repetir o registro (ex.: duplo toque no
 // sim/não, que envia o estado desejado) não fecha de novo.
 func Fechou(antes, depois CardHoje) Fechamento {
-	a := depois.Atividade
-	switch a.ModoMeta {
+	m := depois.Meta
+	switch m.Modo {
 	case MetaSemMeta:
 		return FechouNada
 	case MetaSemanal:
-		if !depois.BatidaAntes && antes.NaSemana < a.VezesSemana && depois.NaSemana >= a.VezesSemana {
+		if !depois.BatidaAntes && antes.NaSemana < m.VezesSemana && depois.NaSemana >= m.VezesSemana {
 			return FechouSemana
 		}
 		return FechouNada

@@ -84,7 +84,7 @@ func paginas() map[string]templ.Component {
 			AlvoDia: 1000, VezesSemana: 3, ValoresRapidos: domain.ValoresRapidos{500, 1000}},
 		domain.Atividade{ID: 6, Nome: "Corrida", Tipo: domain.TipoQuantidade, Unidade: "quilômetros percorridos", ModoMeta: domain.MetaSemMeta},
 		domain.Atividade{ID: 7, Nome: "Copos", Tipo: domain.TipoContagem, ModoMeta: domain.MetaDiaria, AlvoDia: 800},
-	), map[int64]domain.Registros{3: {dia16: 100}, 5: {dia16: 300}, 6: {dia16: 520}, 7: {dia16: 200}, 2: {dia16: 125000}}, dia16, dia16)
+	), map[int64]domain.Registros{3: {dia16: 100}, 5: {dia16: 300}, 6: {dia16: 520}, 7: {dia16: 200}, 2: {dia16: 125000}}, nil, dia16, dia16)
 	dia15 := domain.NovaData(2026, 12, 15)
 	reg := func(id int64, acao string, v domain.Centesimos, dia domain.Data, f domain.Fechamento) OpRegistro {
 		c, _ := hoje.Card(id)
@@ -145,9 +145,9 @@ func paginas() map[string]templ.Component {
 		"entrar":                     PaginaEntrar(Pagina{Titulo: "Entrar"}, OpEntrar{}),
 		"entrar com erro":            PaginaEntrar(Pagina{Titulo: "Entrar"}, OpEntrar{Erro: "Não deu para entrar. Tente de novo."}),
 		"erro":                       PaginaErro(p, 404, "Página não encontrada."),
-		"hoje vazia":                 PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, domain.MontarHoje(nil, nil, dia16, dia16), dia16, OpHoje{}),
-		"hoje primeiro uso":          PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, domain.MontarHoje(nil, nil, dia16, dia16), dia16, OpHoje{Modelos: comModelos.Atalhos}),
-		"hoje só arquivadas":         PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, domain.MontarHoje(nil, nil, dia16, dia16), dia16, OpHoje{Arquivadas: 2}),
+		"hoje vazia":                 PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, domain.MontarHoje(nil, nil, nil, dia16, dia16), dia16, OpHoje{}),
+		"hoje primeiro uso":          PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, domain.MontarHoje(nil, nil, nil, dia16, dia16), dia16, OpHoje{Modelos: comModelos.Atalhos}),
+		"hoje só arquivadas":         PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, domain.MontarHoje(nil, nil, nil, dia16, dia16), dia16, OpHoje{Arquivadas: 2}),
 		"hoje com dica":              PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, hoje, dia16, OpHoje{Dica: true}),
 		"hoje":                       PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, hoje, dia16, OpHoje{}),
 		"hoje sem JS":                PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, hoje, dia16, OpHoje{Aviso: "Beber água +250 ml"}),

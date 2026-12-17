@@ -89,7 +89,7 @@ func TestAtividade_ChipFaltam(t *testing.T) {
 		{Atividade{Tipo: TipoSimNao, ModoMeta: MetaDiaria, AlvoDia: 100}, 0, 0, false},
 	}
 	for _, c := range casos {
-		f, chip := c.a.ChipFaltam(c.total)
+		f, chip := c.a.ChipFaltam(c.a.Meta(), c.total)
 		if f != c.faltam || chip != c.chip {
 			t.Errorf("ChipFaltam(%d) em %+v = %d, %v; quero %d, %v", c.total, c.a, f, chip, c.faltam, c.chip)
 		}

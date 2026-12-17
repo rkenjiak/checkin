@@ -389,6 +389,70 @@ func (q *Queries) ListarAtividades(ctx context.Context, usuarioID int64) ([]Ativ
 	return items, nil
 }
 
+const listarAtividadesComMetas = `-- name: ListarAtividadesComMetas :many
+SELECT a.id, a.usuario_id, a.nome, a.nome_chave, a.descricao, a.tipo, a.unidade, a.valores_rapidos, a.modo_meta, a.alvo_dia, a.vezes_semana, a.dias_semana, a.meta_desde, a.sequencia_desde, a.arquivada_em, a.criado_em, a.atualizado_em,
+       CAST(coalesce((
+           SELECT json_group_array(json_array(m.id, m.desde, m.ate, m.modo_meta, m.alvo_dia, m.vezes_semana, m.dias_semana))
+           FROM metas_anteriores AS m
+           WHERE m.atividade_id = a.id
+       ), '[]') AS TEXT) AS metas_anteriores
+FROM atividades AS a
+WHERE a.usuario_id = ?1 AND a.arquivada_em IS NULL
+ORDER BY a.nome_chave, a.id
+`
+
+type ListarAtividadesComMetasRow struct {
+	Atividade       Atividade
+	MetasAnteriores string
+}
+
+// As atividades ativas (como ListarAtividades) e, numa coluna JSON, as
+// versoes anteriores da meta de cada uma
+// ([[id, desde, ate, modo_meta, alvo_dia, vezes_semana, dias_semana], ...];
+// a ordem e feita em Go): a Hoje e o check-in com htmx avaliam cada dia com
+// a meta da epoca sem uma consulta a mais nem N+1 (RNF-04).
+func (q *Queries) ListarAtividadesComMetas(ctx context.Context, usuarioID int64) ([]ListarAtividadesComMetasRow, error) {
+	rows, err := q.db.QueryContext(ctx, listarAtividadesComMetas, usuarioID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListarAtividadesComMetasRow{}
+	for rows.Next() {
+		var i ListarAtividadesComMetasRow
+		if err := rows.Scan(
+			&i.Atividade.ID,
+			&i.Atividade.UsuarioID,
+			&i.Atividade.Nome,
+			&i.Atividade.NomeChave,
+			&i.Atividade.Descricao,
+			&i.Atividade.Tipo,
+			&i.Atividade.Unidade,
+			&i.Atividade.ValoresRapidos,
+			&i.Atividade.ModoMeta,
+			&i.Atividade.AlvoDia,
+			&i.Atividade.VezesSemana,
+			&i.Atividade.DiasSemana,
+			&i.Atividade.MetaDesde,
+			&i.Atividade.SequenciaDesde,
+			&i.Atividade.ArquivadaEm,
+			&i.Atividade.CriadoEm,
+			&i.Atividade.AtualizadoEm,
+			&i.MetasAnteriores,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listarMetasAnteriores = `-- name: ListarMetasAnteriores :many
 SELECT m.id, m.atividade_id, m.desde, m.ate, m.modo_meta, m.alvo_dia, m.vezes_semana, m.dias_semana FROM metas_anteriores AS m
 JOIN atividades AS a ON a.id = m.atividade_id

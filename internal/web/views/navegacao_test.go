@@ -105,12 +105,12 @@ func TestPaginaHoje(t *testing.T) {
 	p := Pagina{Usuario: usuarioTeste(), Aba: AbaHoje, PodeSair: true}
 	dia := domain.NovaData(2026, 12, 16)
 	modelos := []AtalhoModelo{{Slug: "a", Nome: "Água", Meta: "2.000 ml por dia"}, {Slug: "b", Nome: "Ler", Meta: "todo dia"}}
-	vazia := renderizar(t, PaginaHoje(p, domain.MontarHoje(nil, nil, dia, dia), dia, OpHoje{Modelos: modelos}))
+	vazia := renderizar(t, PaginaHoje(p, domain.MontarHoje(nil, nil, nil, dia, dia), dia, OpHoje{Modelos: modelos}))
 	contemTodos(t, vazia, "Hoje", "Quarta, 16 de dezembro", `data-hoje="2026-12-16"`, "Olá, Ana!", "O que você quer acompanhar?",
 		`href="/atividades/nova?modelo=a"`, "2.000 ml por dia", `href="/atividades/nova?modelo=b"`, "Criar do zero", `href="/atividades/nova"`)
 	naoContemNenhum(t, vazia, "Nenhuma atividade ativa", "dica-hoje")
 
-	arquivadas := renderizar(t, PaginaHoje(p, domain.MontarHoje(nil, nil, dia, dia), dia, OpHoje{Arquivadas: 3}))
+	arquivadas := renderizar(t, PaginaHoje(p, domain.MontarHoje(nil, nil, nil, dia, dia), dia, OpHoje{Arquivadas: 3}))
 	contemTodos(t, arquivadas, "Nenhuma atividade ativa.", "Suas 3 atividades estão arquivadas.", `href="/atividades/arquivadas"`)
 	naoContemNenhum(t, arquivadas, "O que você quer acompanhar?", "Criar do zero")
 
@@ -118,7 +118,7 @@ func TestPaginaHoje(t *testing.T) {
 		{ID: 9, Nome: "Ler", Tipo: domain.TipoSimNao, ModoMeta: domain.MetaDiaria, AlvoDia: 100},
 		{ID: 10, Nome: "Nadar", Tipo: domain.TipoSimNao, ModoMeta: domain.MetaDiasFixos, AlvoDia: 100, DiasSemana: domain.BitDia(time.Friday)},
 	}
-	html := renderizar(t, PaginaHoje(p, domain.MontarHoje(atividades, map[int64]domain.Registros{9: {dia: 100}}, dia, dia), dia, OpHoje{}))
+	html := renderizar(t, PaginaHoje(p, domain.MontarHoje(atividades, map[int64]domain.Registros{9: {dia: 100}}, nil, dia, dia), dia, OpHoje{}))
 	contemTodos(t, html, `href="/atividades/9"`, "Ler", "Para hoje", "<details", "Fora de hoje (1)", "Próxima: sex",
 		"Tudo feito hoje ✓", `id="atividade-9"`, `id="checkin-9"`, `aria-pressed="true"`, `aria-label="Ler feita hoje"`,
 		`action="/atividades/9/checkin"`, `hx-sync="this:drop"`, `name="feito" value="0"`, `name="data" value="2026-12-16"`)
@@ -129,7 +129,7 @@ func TestPaginaHoje(t *testing.T) {
 	naoContemNenhum(t, html, "Dia livre por aqui.", "<details class=\"group space-y-3\" open", "dica-hoje")
 
 	// Nada programado hoje: "Dia livre", "Fora de hoje" aberto e a dica junto.
-	livre := renderizar(t, PaginaHoje(p, domain.MontarHoje(atividades[1:], nil, dia, dia), dia, OpHoje{Dica: true}))
+	livre := renderizar(t, PaginaHoje(p, domain.MontarHoje(atividades[1:], nil, nil, dia, dia), dia, OpHoje{Dica: true}))
 	contemTodos(t, livre, "Dia livre por aqui.", "<details class=\"group space-y-3\" open", `id="dica-hoje"`,
 		"Toque no círculo para marcar. Tocou sem querer? Toque de novo.")
 	if strings.Index(livre, "dica-hoje") < strings.Index(livre, "<details") {
@@ -137,7 +137,7 @@ func TestPaginaHoje(t *testing.T) {
 	}
 
 	// Com algo para hoje, a dica fica depois dos cards de Para hoje.
-	comDica := renderizar(t, PaginaHoje(p, domain.MontarHoje(atividades, nil, dia, dia), dia, OpHoje{Dica: true}))
+	comDica := renderizar(t, PaginaHoje(p, domain.MontarHoje(atividades, nil, nil, dia, dia), dia, OpHoje{Dica: true}))
 	if i := strings.Index(comDica, "dica-hoje"); i < strings.Index(comDica, `id="atividade-9"`) || i > strings.Index(comDica, "<details") {
 		t.Error("a dica deveria ficar entre os cards de Para hoje e Fora de hoje")
 	}

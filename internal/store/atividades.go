@@ -1,10 +1,14 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"checkin/internal/domain"
@@ -147,6 +151,78 @@ func (s *Store) ObterAtividade(ctx context.Context, usuarioID, id int64) (domain
 	return paraAtividade(a)
 }
 
+// ListarAtividadesComMetas é o ListarAtividades com as versões anteriores
+// da meta de cada atividade (como ListarMetasAnteriores; só as que já
+// mudaram de meta entram no mapa), numa consulta só: a Hoje e o check-in com
+// htmx avaliam cada dia com a meta da época (RN-14, RN-15) sem passar do
+// orçamento de consultas (RNF-04).
+func (s *Store) ListarAtividadesComMetas(ctx context.Context, usuarioID int64) ([]domain.Atividade, map[int64][]domain.VersaoMeta, error) {
+	linhas, err := s.q.ListarAtividadesComMetas(ctx, usuarioID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("listar atividades com metas: %w", err)
+	}
+	atividades := make([]domain.Atividade, len(linhas))
+	anteriores := make(map[int64][]domain.VersaoMeta)
+	for i, l := range linhas {
+		if atividades[i], err = paraAtividade(l.Atividade); err != nil {
+			return nil, nil, err
+		}
+		v, err := lerMetasJSON(l.Atividade.ID, l.MetasAnteriores)
+		if err != nil {
+			return nil, nil, err
+		}
+		if len(v) > 0 {
+			anteriores[l.Atividade.ID] = v
+		}
+	}
+	return atividades, anteriores, nil
+}
+
+// lerMetasJSON lê a coluna metas_anteriores de ListarAtividadesComMetas:
+// [[id, desde, ate, modo_meta, alvo_dia, vezes_semana, dias_semana], ...],
+// com null nas colunas que não valem no modo. A ordem (desde, id, a que
+// domain.MetaVigente espera) é feita aqui: json_group_array não garante a
+// de uma subconsulta.
+func lerMetasJSON(atividadeID int64, s string) ([]domain.VersaoMeta, error) {
+	var linhas [][7]json.RawMessage
+	if err := json.Unmarshal([]byte(s), &linhas); err != nil {
+		return nil, fmt.Errorf("metas anteriores da atividade %d: %w", atividadeID, err)
+	}
+	ms := make([]db.MetaAnterior, len(linhas))
+	for i, l := range linhas {
+		m := db.MetaAnterior{AtividadeID: atividadeID}
+		var alvo, vezes, dias *int64
+		if err := errors.Join(
+			json.Unmarshal(l[0], &m.ID), json.Unmarshal(l[1], &m.Desde), json.Unmarshal(l[2], &m.Ate),
+			json.Unmarshal(l[3], &m.ModoMeta), json.Unmarshal(l[4], &alvo), json.Unmarshal(l[5], &vezes),
+			json.Unmarshal(l[6], &dias),
+		); err != nil {
+			return nil, fmt.Errorf("metas anteriores da atividade %d: %w", atividadeID, err)
+		}
+		m.AlvoDia, m.VezesSemana, m.DiasSemana = deNulo(alvo), deNulo(vezes), deNulo(dias)
+		ms[i] = m
+	}
+	// Desde em AAAA-MM-DD: a ordem do texto é a das datas.
+	slices.SortFunc(ms, func(a, b db.MetaAnterior) int {
+		return cmp.Or(strings.Compare(a.Desde, b.Desde), cmp.Compare(a.ID, b.ID))
+	})
+	out := make([]domain.VersaoMeta, len(ms))
+	for i, m := range ms {
+		var err error
+		if out[i], err = paraVersaoMeta(m); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+func deNulo(v *int64) sql.NullInt64 {
+	if v == nil {
+		return sql.NullInt64{}
+	}
+	return sql.NullInt64{Int64: *v, Valid: true}
+}
+
 // CriarAtividade grava uma atividade já validada. A contagem do limite e a
 // inserção são um comando só (INSERT ... SELECT ... WHERE), atômico sem
 // transação: requisições simultâneas não furam o limite, e funciona no Turso
@@ -242,11 +318,11 @@ func (s *Store) ListarMetasAnteriores(ctx context.Context, usuarioID, atividadeI
 func paraVersaoMeta(m db.MetaAnterior) (domain.VersaoMeta, error) {
 	desde, err := domain.ParseData(m.Desde)
 	if err != nil {
-		return domain.VersaoMeta{}, fmt.Errorf("meta anterior %d: desde: %w", m.ID, err)
+		return domain.VersaoMeta{}, fmt.Errorf("meta anterior %d da atividade %d: desde: %w", m.ID, m.AtividadeID, err)
 	}
 	ate, err := domain.ParseData(m.Ate)
 	if err != nil {
-		return domain.VersaoMeta{}, fmt.Errorf("meta anterior %d: ate: %w", m.ID, err)
+		return domain.VersaoMeta{}, fmt.Errorf("meta anterior %d da atividade %d: ate: %w", m.ID, m.AtividadeID, err)
 	}
 	return domain.VersaoMeta{
 		Meta: domain.Meta{

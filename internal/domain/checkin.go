@@ -135,19 +135,20 @@ func (v ValoresRapidos) Maior() Centesimos {
 	return m
 }
 
-// Faltam é quanto falta para o alvo do dia com o total dado (0 se já
-// cumpriu, em Sem meta e no Sim/não).
-func (a Atividade) Faltam(total Centesimos) Centesimos {
-	if a.Tipo == TipoSimNao || a.ModoMeta == MetaSemMeta {
+// Faltam é quanto falta para o alvo do dia (o da meta m vigente nele) com o
+// total dado (0 se já cumpriu, em Sem meta e no Sim/não).
+func (a Atividade) Faltam(m Meta, total Centesimos) Centesimos {
+	if a.Tipo == TipoSimNao || m.Modo == MetaSemMeta {
 		return 0
 	}
-	return max(a.AlvoDia-total, 0)
+	return max(m.AlvoDia-total, 0)
 }
 
-// ChipFaltam diz se a folha "registrar" mostra o chip "faltam X" (RF-08): só
-// quando falta alguma coisa e menos que o maior valor rápido (senão um valor
-// rápido já resolve, ou passa do alvo de uma vez).
-func (a Atividade) ChipFaltam(total Centesimos) (Centesimos, bool) {
-	f := a.Faltam(total)
+// ChipFaltam diz se a folha "registrar" mostra o chip "faltam X" (RF-08), com
+// a meta m do dia exibido (CardHoje.Meta, RN-14): só quando falta alguma
+// coisa e menos que o maior valor rápido (senão um valor rápido já resolve,
+// ou passa do alvo de uma vez).
+func (a Atividade) ChipFaltam(m Meta, total Centesimos) (Centesimos, bool) {
+	f := a.Faltam(m, total)
 	return f, f > 0 && f < a.ValoresRapidos.Maior()
 }
