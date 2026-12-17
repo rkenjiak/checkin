@@ -7,35 +7,104 @@ package db
 
 import (
 	"context"
+	"database/sql"
 )
+
+const arquivarAtividade = `-- name: ArquivarAtividade :one
+UPDATE atividades
+SET arquivada_em = coalesce(arquivada_em, ?1),
+    atualizado_em = ?1
+WHERE id = ?2 AND usuario_id = ?3
+RETURNING id, usuario_id, nome, nome_chave, descricao, tipo, unidade, valores_rapidos, modo_meta, alvo_dia, vezes_semana, dias_semana, meta_desde, sequencia_desde, arquivada_em, criado_em, atualizado_em
+`
+
+type ArquivarAtividadeParams struct {
+	Agora     int64
+	ID        int64
+	UsuarioID int64
+}
+
+// Idempotente: arquivar de novo mantem a data original.
+func (q *Queries) ArquivarAtividade(ctx context.Context, arg ArquivarAtividadeParams) (Atividade, error) {
+	row := q.db.QueryRowContext(ctx, arquivarAtividade, arg.Agora, arg.ID, arg.UsuarioID)
+	var i Atividade
+	err := row.Scan(
+		&i.ID,
+		&i.UsuarioID,
+		&i.Nome,
+		&i.NomeChave,
+		&i.Descricao,
+		&i.Tipo,
+		&i.Unidade,
+		&i.ValoresRapidos,
+		&i.ModoMeta,
+		&i.AlvoDia,
+		&i.VezesSemana,
+		&i.DiasSemana,
+		&i.MetaDesde,
+		&i.SequenciaDesde,
+		&i.ArquivadaEm,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
 
 const atualizarAtividade = `-- name: AtualizarAtividade :one
 UPDATE atividades
 SET nome = ?1,
-    descricao = ?2,
-    frequencia = ?3,
-    meta = ?4,
-    atualizado_em = ?5
-WHERE id = ?6 AND usuario_id = ?7
-RETURNING id, usuario_id, nome, descricao, frequencia, meta, criado_em, atualizado_em
+    nome_chave = ?2,
+    descricao = ?3,
+    tipo = ?4,
+    unidade = ?5,
+    valores_rapidos = ?6,
+    meta_desde = CASE
+        WHEN modo_meta IS NOT ?7
+          OR alvo_dia IS NOT ?8
+          OR vezes_semana IS NOT ?9
+          OR dias_semana IS NOT ?10
+        THEN CAST(?11 AS TEXT) ELSE meta_desde END,
+    sequencia_desde = CASE
+        WHEN modo_meta IS NOT ?7 THEN CAST(?11 AS TEXT) ELSE sequencia_desde END,
+    modo_meta = ?7,
+    alvo_dia = ?8,
+    vezes_semana = ?9,
+    dias_semana = ?10,
+    atualizado_em = ?12
+WHERE id = ?13 AND usuario_id = ?14 AND arquivada_em IS NULL
+RETURNING id, usuario_id, nome, nome_chave, descricao, tipo, unidade, valores_rapidos, modo_meta, alvo_dia, vezes_semana, dias_semana, meta_desde, sequencia_desde, arquivada_em, criado_em, atualizado_em
 `
 
 type AtualizarAtividadeParams struct {
-	Nome       string
-	Descricao  string
-	Frequencia string
-	Meta       int64
-	Agora      int64
-	ID         int64
-	UsuarioID  int64
+	Nome           string
+	NomeChave      string
+	Descricao      string
+	Tipo           string
+	Unidade        string
+	ValoresRapidos string
+	ModoMeta       string
+	AlvoDia        sql.NullInt64
+	VezesSemana    sql.NullInt64
+	DiasSemana     sql.NullInt64
+	Hoje           string
+	Agora          int64
+	ID             int64
+	UsuarioID      int64
 }
 
 func (q *Queries) AtualizarAtividade(ctx context.Context, arg AtualizarAtividadeParams) (Atividade, error) {
 	row := q.db.QueryRowContext(ctx, atualizarAtividade,
 		arg.Nome,
+		arg.NomeChave,
 		arg.Descricao,
-		arg.Frequencia,
-		arg.Meta,
+		arg.Tipo,
+		arg.Unidade,
+		arg.ValoresRapidos,
+		arg.ModoMeta,
+		arg.AlvoDia,
+		arg.VezesSemana,
+		arg.DiasSemana,
+		arg.Hoje,
 		arg.Agora,
 		arg.ID,
 		arg.UsuarioID,
@@ -45,39 +114,79 @@ func (q *Queries) AtualizarAtividade(ctx context.Context, arg AtualizarAtividade
 		&i.ID,
 		&i.UsuarioID,
 		&i.Nome,
+		&i.NomeChave,
 		&i.Descricao,
-		&i.Frequencia,
-		&i.Meta,
+		&i.Tipo,
+		&i.Unidade,
+		&i.ValoresRapidos,
+		&i.ModoMeta,
+		&i.AlvoDia,
+		&i.VezesSemana,
+		&i.DiasSemana,
+		&i.MetaDesde,
+		&i.SequenciaDesde,
+		&i.ArquivadaEm,
 		&i.CriadoEm,
 		&i.AtualizadoEm,
 	)
 	return i, err
 }
 
+const contarArquivadas = `-- name: ContarArquivadas :one
+SELECT count(*) FROM atividades
+WHERE usuario_id = ?1 AND arquivada_em IS NOT NULL
+`
+
+func (q *Queries) ContarArquivadas(ctx context.Context, usuarioID int64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, contarArquivadas, usuarioID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const criarAtividade = `-- name: CriarAtividade :one
-INSERT INTO atividades (usuario_id, nome, descricao, frequencia, meta, criado_em, atualizado_em)
-SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?6
-WHERE (SELECT count(*) FROM atividades AS a WHERE a.usuario_id = ?1) < ?7
-RETURNING id, usuario_id, nome, descricao, frequencia, meta, criado_em, atualizado_em
+INSERT INTO atividades (
+    usuario_id, nome, nome_chave, descricao, tipo, unidade, valores_rapidos,
+    modo_meta, alvo_dia, vezes_semana, dias_semana, meta_desde, criado_em, atualizado_em
+)
+SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7,
+       ?8, ?9, ?10, ?11,
+       ?12, ?13, ?13
+WHERE (SELECT count(*) FROM atividades AS a WHERE a.usuario_id = ?1) < ?14
+RETURNING id, usuario_id, nome, nome_chave, descricao, tipo, unidade, valores_rapidos, modo_meta, alvo_dia, vezes_semana, dias_semana, meta_desde, sequencia_desde, arquivada_em, criado_em, atualizado_em
 `
 
 type CriarAtividadeParams struct {
-	UsuarioID  int64
-	Nome       string
-	Descricao  string
-	Frequencia string
-	Meta       int64
-	Agora      int64
-	Limite     int64
+	UsuarioID      int64
+	Nome           string
+	NomeChave      string
+	Descricao      string
+	Tipo           string
+	Unidade        string
+	ValoresRapidos string
+	ModoMeta       string
+	AlvoDia        sql.NullInt64
+	VezesSemana    sql.NullInt64
+	DiasSemana     sql.NullInt64
+	MetaDesde      string
+	Agora          int64
+	Limite         int64
 }
 
 func (q *Queries) CriarAtividade(ctx context.Context, arg CriarAtividadeParams) (Atividade, error) {
 	row := q.db.QueryRowContext(ctx, criarAtividade,
 		arg.UsuarioID,
 		arg.Nome,
+		arg.NomeChave,
 		arg.Descricao,
-		arg.Frequencia,
-		arg.Meta,
+		arg.Tipo,
+		arg.Unidade,
+		arg.ValoresRapidos,
+		arg.ModoMeta,
+		arg.AlvoDia,
+		arg.VezesSemana,
+		arg.DiasSemana,
+		arg.MetaDesde,
 		arg.Agora,
 		arg.Limite,
 	)
@@ -86,9 +195,57 @@ func (q *Queries) CriarAtividade(ctx context.Context, arg CriarAtividadeParams) 
 		&i.ID,
 		&i.UsuarioID,
 		&i.Nome,
+		&i.NomeChave,
 		&i.Descricao,
-		&i.Frequencia,
-		&i.Meta,
+		&i.Tipo,
+		&i.Unidade,
+		&i.ValoresRapidos,
+		&i.ModoMeta,
+		&i.AlvoDia,
+		&i.VezesSemana,
+		&i.DiasSemana,
+		&i.MetaDesde,
+		&i.SequenciaDesde,
+		&i.ArquivadaEm,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
+const desarquivarAtividade = `-- name: DesarquivarAtividade :one
+UPDATE atividades
+SET arquivada_em = NULL,
+    atualizado_em = ?1
+WHERE id = ?2 AND usuario_id = ?3
+RETURNING id, usuario_id, nome, nome_chave, descricao, tipo, unidade, valores_rapidos, modo_meta, alvo_dia, vezes_semana, dias_semana, meta_desde, sequencia_desde, arquivada_em, criado_em, atualizado_em
+`
+
+type DesarquivarAtividadeParams struct {
+	Agora     int64
+	ID        int64
+	UsuarioID int64
+}
+
+func (q *Queries) DesarquivarAtividade(ctx context.Context, arg DesarquivarAtividadeParams) (Atividade, error) {
+	row := q.db.QueryRowContext(ctx, desarquivarAtividade, arg.Agora, arg.ID, arg.UsuarioID)
+	var i Atividade
+	err := row.Scan(
+		&i.ID,
+		&i.UsuarioID,
+		&i.Nome,
+		&i.NomeChave,
+		&i.Descricao,
+		&i.Tipo,
+		&i.Unidade,
+		&i.ValoresRapidos,
+		&i.ModoMeta,
+		&i.AlvoDia,
+		&i.VezesSemana,
+		&i.DiasSemana,
+		&i.MetaDesde,
+		&i.SequenciaDesde,
+		&i.ArquivadaEm,
 		&i.CriadoEm,
 		&i.AtualizadoEm,
 	)
@@ -113,14 +270,14 @@ func (q *Queries) ExcluirAtividade(ctx context.Context, arg ExcluirAtividadePara
 	return result.RowsAffected()
 }
 
-const listarAtividades = `-- name: ListarAtividades :many
-SELECT id, usuario_id, nome, descricao, frequencia, meta, criado_em, atualizado_em FROM atividades
-WHERE usuario_id = ?1
-ORDER BY nome COLLATE NOCASE
+const listarArquivadas = `-- name: ListarArquivadas :many
+SELECT id, usuario_id, nome, nome_chave, descricao, tipo, unidade, valores_rapidos, modo_meta, alvo_dia, vezes_semana, dias_semana, meta_desde, sequencia_desde, arquivada_em, criado_em, atualizado_em FROM atividades
+WHERE usuario_id = ?1 AND arquivada_em IS NOT NULL
+ORDER BY nome_chave, id
 `
 
-func (q *Queries) ListarAtividades(ctx context.Context, usuarioID int64) ([]Atividade, error) {
-	rows, err := q.db.QueryContext(ctx, listarAtividades, usuarioID)
+func (q *Queries) ListarArquivadas(ctx context.Context, usuarioID int64) ([]Atividade, error) {
+	rows, err := q.db.QueryContext(ctx, listarArquivadas, usuarioID)
 	if err != nil {
 		return nil, err
 	}
@@ -132,9 +289,18 @@ func (q *Queries) ListarAtividades(ctx context.Context, usuarioID int64) ([]Ativ
 			&i.ID,
 			&i.UsuarioID,
 			&i.Nome,
+			&i.NomeChave,
 			&i.Descricao,
-			&i.Frequencia,
-			&i.Meta,
+			&i.Tipo,
+			&i.Unidade,
+			&i.ValoresRapidos,
+			&i.ModoMeta,
+			&i.AlvoDia,
+			&i.VezesSemana,
+			&i.DiasSemana,
+			&i.MetaDesde,
+			&i.SequenciaDesde,
+			&i.ArquivadaEm,
 			&i.CriadoEm,
 			&i.AtualizadoEm,
 		); err != nil {
@@ -151,8 +317,117 @@ func (q *Queries) ListarAtividades(ctx context.Context, usuarioID int64) ([]Ativ
 	return items, nil
 }
 
+const listarAtividades = `-- name: ListarAtividades :many
+SELECT id, usuario_id, nome, nome_chave, descricao, tipo, unidade, valores_rapidos, modo_meta, alvo_dia, vezes_semana, dias_semana, meta_desde, sequencia_desde, arquivada_em, criado_em, atualizado_em FROM atividades
+WHERE usuario_id = ?1 AND arquivada_em IS NULL
+ORDER BY nome_chave, id
+`
+
+func (q *Queries) ListarAtividades(ctx context.Context, usuarioID int64) ([]Atividade, error) {
+	rows, err := q.db.QueryContext(ctx, listarAtividades, usuarioID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Atividade{}
+	for rows.Next() {
+		var i Atividade
+		if err := rows.Scan(
+			&i.ID,
+			&i.UsuarioID,
+			&i.Nome,
+			&i.NomeChave,
+			&i.Descricao,
+			&i.Tipo,
+			&i.Unidade,
+			&i.ValoresRapidos,
+			&i.ModoMeta,
+			&i.AlvoDia,
+			&i.VezesSemana,
+			&i.DiasSemana,
+			&i.MetaDesde,
+			&i.SequenciaDesde,
+			&i.ArquivadaEm,
+			&i.CriadoEm,
+			&i.AtualizadoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarMetasAnteriores = `-- name: ListarMetasAnteriores :many
+SELECT m.id, m.atividade_id, m.desde, m.ate, m.modo_meta, m.alvo_dia, m.vezes_semana, m.dias_semana FROM metas_anteriores AS m
+JOIN atividades AS a ON a.id = m.atividade_id
+WHERE m.atividade_id = ?1 AND a.usuario_id = ?2
+ORDER BY m.desde, m.id
+`
+
+type ListarMetasAnterioresParams struct {
+	AtividadeID int64
+	UsuarioID   int64
+}
+
+func (q *Queries) ListarMetasAnteriores(ctx context.Context, arg ListarMetasAnterioresParams) ([]MetaAnterior, error) {
+	rows, err := q.db.QueryContext(ctx, listarMetasAnteriores, arg.AtividadeID, arg.UsuarioID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MetaAnterior{}
+	for rows.Next() {
+		var i MetaAnterior
+		if err := rows.Scan(
+			&i.ID,
+			&i.AtividadeID,
+			&i.Desde,
+			&i.Ate,
+			&i.ModoMeta,
+			&i.AlvoDia,
+			&i.VezesSemana,
+			&i.DiasSemana,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const nomeArquivado = `-- name: NomeArquivado :one
+SELECT count(*) FROM atividades
+WHERE usuario_id = ?1 AND nome_chave = ?2 AND arquivada_em IS NOT NULL
+`
+
+type NomeArquivadoParams struct {
+	UsuarioID int64
+	NomeChave string
+}
+
+// Diz se o nome_chave pertence a uma arquivada (para explicar o UNIQUE).
+func (q *Queries) NomeArquivado(ctx context.Context, arg NomeArquivadoParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, nomeArquivado, arg.UsuarioID, arg.NomeChave)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const obterAtividade = `-- name: ObterAtividade :one
-SELECT id, usuario_id, nome, descricao, frequencia, meta, criado_em, atualizado_em FROM atividades
+SELECT id, usuario_id, nome, nome_chave, descricao, tipo, unidade, valores_rapidos, modo_meta, alvo_dia, vezes_semana, dias_semana, meta_desde, sequencia_desde, arquivada_em, criado_em, atualizado_em FROM atividades
 WHERE id = ?1 AND usuario_id = ?2
 `
 
@@ -168,9 +443,18 @@ func (q *Queries) ObterAtividade(ctx context.Context, arg ObterAtividadeParams) 
 		&i.ID,
 		&i.UsuarioID,
 		&i.Nome,
+		&i.NomeChave,
 		&i.Descricao,
-		&i.Frequencia,
-		&i.Meta,
+		&i.Tipo,
+		&i.Unidade,
+		&i.ValoresRapidos,
+		&i.ModoMeta,
+		&i.AlvoDia,
+		&i.VezesSemana,
+		&i.DiasSemana,
+		&i.MetaDesde,
+		&i.SequenciaDesde,
+		&i.ArquivadaEm,
 		&i.CriadoEm,
 		&i.AtualizadoEm,
 	)

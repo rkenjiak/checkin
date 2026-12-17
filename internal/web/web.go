@@ -5,6 +5,7 @@ package web
 import (
 	"log/slog"
 	"net/http"
+	"time"
 
 	"checkin/internal/auth"
 	"checkin/internal/domain"
@@ -26,13 +27,14 @@ type Deps struct {
 	Log          *slog.Logger
 	Versao       string
 	Commit       string
+	Agora        func() time.Time // relógio; nil = time.Now
 }
 
 // Handler devolve o http.Handler completo do app.
 func Handler(d Deps) http.Handler {
 	h := handlers.Novo(handlers.Deps{
 		Store: d.Store, Sessoes: d.Sessoes, SemAuth: d.UsuarioLocal != nil,
-		Log: d.Log, Versao: d.Versao, Commit: d.Commit,
+		Log: d.Log, Versao: d.Versao, Commit: d.Commit, Agora: d.Agora,
 	})
 	protegido := mw.RequerUsuario(d.Sessoes, d.UsuarioLocal)
 	p := func(f http.HandlerFunc) http.Handler { return protegido(f) }
@@ -52,11 +54,14 @@ func Handler(d Deps) http.Handler {
 	// Protegidas
 	mux.Handle("GET /{$}", p(h.Inicio))
 	mux.Handle("GET /atividades", p(h.ListarAtividades))
-	mux.Handle("POST /atividades", p(h.CriarAtividade))
-	mux.Handle("GET /atividades/{id}", p(h.LinhaAtividade))
+	mux.Handle("GET /atividades/nova", p(h.NovaAtividade))
+	mux.Handle("POST /atividades/nova", p(h.CriarAtividade))
+	mux.Handle("GET /atividades/arquivadas", p(h.ListarArquivadas))
+	mux.Handle("GET /atividades/{id}", p(h.VerAtividade))
 	mux.Handle("GET /atividades/{id}/editar", p(h.EditarAtividade))
-	mux.Handle("POST /atividades/{id}", p(h.AtualizarAtividade))
-	mux.Handle("POST /atividades/{id}/excluir", p(h.ExcluirAtividade))
+	mux.Handle("POST /atividades/{id}/editar", p(h.AtualizarAtividade))
+	mux.Handle("POST /atividades/{id}/arquivar", p(h.ArquivarAtividade))
+	mux.Handle("POST /atividades/{id}/desarquivar", p(h.DesarquivarAtividade))
 
 	mux.HandleFunc("/", h.NaoEncontrado)
 

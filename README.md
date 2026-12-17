@@ -22,6 +22,7 @@ o login com Google, copie `.env.example` para `.env`, preencha e carregue com
 ```sh
 make test     # testes (com -race)
 make lint     # gofmt + go vet + golangci-lint
+make vuln     # govulncheck: vulnerabilidades conhecidas nas dependências e no Go
 make generate # templ + sqlc + tailwind (código gerado é commitado)
 make build    # ./bin/checkin com versão e commit embutidos
 make docker   # imagem Docker (distroless)
@@ -31,7 +32,10 @@ make release versao=0.2.0   # gitflow: abre release/0.2.0 e o PR para main
 
 ## Documentação
 
-- [docs/REQUISITOS.md](docs/REQUISITOS.md): o que o app precisa fazer (e o que está em aberto).
-- [docs/ARQUITETURA.md](docs/ARQUITETURA.md): decisões técnicas, convenções, segurança e deploy.
+- [docs/REQUISITOS.md](docs/REQUISITOS.md): o que o MVP precisa fazer, decisões, regras e exemplos de teste.
+- [docs/UX.md](docs/UX.md): navegação, telas (wireframes celular e PC), fluxos, microinterações, acessibilidade e PWA.
+- [docs/IDENTIDADE_VISUAL.md](docs/IDENTIDADE_VISUAL.md): identidade "Caderno Vivo": voz, paleta, tipografia, ícones e tokens do Tailwind.
+- [docs/BACKLOG.md](docs/BACKLOG.md): épicos, roadmap e issues em ordem de execução até a 1.0.
+- [docs/ARQUITETURA.md](docs/ARQUITETURA.md): decisões técnicas, modelo de dados, rotas, convenções, segurança e deploy.
 - [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md): gitflow, Conventional Commits, changelog e releases.
 - [CHANGELOG.md](CHANGELOG.md): o que mudou em cada versão.

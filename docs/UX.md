@@ -1,0 +1,673 @@
+# UX e interação do CheckIn
+
+> Como o app se usa no celular e no PC. Regras e critérios de aceite estão em
+> [REQUISITOS.md](REQUISITOS.md); cores, tipos e ícones em
+> [IDENTIDADE_VISUAL.md](IDENTIDADE_VISUAL.md); restrições técnicas
+> (CSP `'self'`, htmx, sem JS obrigatório) em [ARQUITETURA.md](ARQUITETURA.md).
+> Protótipo navegável: [design/prototipo.html](design/prototipo.html).
+
+## 1. Princípios de interação
+
+1. **Hoje primeiro.** O app abre na Hoje; check-in a 1 toque em todos os tipos.
+2. **O servidor manda o estado final.** Cada ação devolve o fragmento HTML
+   atualizado; nada otimista no MVP. O JS (`static/js/app.js`) só melhora:
+   folhas, avisos, foco, recarregar quando o dia vira.
+3. **Tudo funciona sem JS.** Todo controle é um `<a>` ou um `<form method="post">`;
+   o htmx só troca o pedaço da página.
+4. **Nada muda de lugar sob o dedo.** O card marcado fica onde está; nada é
+   inserido acima dos cards.
+5. **Sem culpa.** Não cumprido é cinza com traço; vermelho só para erro e exclusão.
+
+## 2. Navegação
+
+### 2.1 Mapa
+
+```
+/entrar                          login (sem sessão)
+/                 ← start_url    Hoje            ?data=AAAA-MM-DD (últimos 7 dias)
+/atividades                      Atividades (lista, alfabética)
+  /nova?modelo=agua              criar (modelos pré-preenchem)
+  /arquivadas                    arquivadas
+  /{id}?mes=AAAA-MM              detalhe + calendário
+  /{id}/editar                   editar + zona de perigo (arquivar, excluir)
+  /{id}/excluir                  confirmação
+  /{id}/registrar                folha [⋯] (valores rápidos + campo livre)
+  /{id}/dias/{data}              editor do dia
+/conta                           Conta
+/admin                           Administração: e-mails autorizados (só admin)
+/offline                         página do service worker
+```
+
+### 2.2 Celular (< 768 px): barra inferior com 3 abas
+
+```
+┌──────────────────────────────────────┐
+│   (✓)          (≡)          (◯)      │  56 px + env(safe-area-inset-bottom)
+│   Hoje      Atividades     Conta     │  cada aba = 1/3 da largura
+└──────────────────────────────────────┘
+```
+
+- **Hoje** é 90 % do uso e fica na zona do polegar. **Atividades** junta o que é
+  configurar. **Conta** guarda versão, instalar e sair.
+- Histórico **não é aba**: é por atividade (toque no card).
+- Sem FAB "+": "+ Nova atividade" fica no fim da Hoje e no topo de Atividades.
+- Abas são `<a href>` com `aria-current="page"`; ícone + rótulo sempre visíveis
+  (Lucide `circle-check`, `list`, `circle-user`).
+- A barra **some** em formulários e páginas de confirmação; o topo mostra
+  "✕ Cancelar" ou "← Voltar".
+
+### 2.3 PC (≥ 768 px): coluna única, navegação no topo
+
+```
+┌────────────────────────────────────────────────────────────────────────┐
+│ [✓] CheckIn     Hoje   Atividades   Conta            [+ Nova atividade]│
+├────────────────────────────────────────────────────────────────────────┤
+│                 ┌──────────────── max-w-3xl ───────────────┐           │
+│                 │  conteúdo da página (mesmos componentes)  │           │
+│                 └──────────────────────────────────────────┘           │
+└────────────────────────────────────────────────────────────────────────┘
+```
+
+- Mesmo modelo mental do celular; sem barra lateral e **sem mestre-detalhe**
+  (o card leva à página da atividade).
+- Densidade maior: controles do card na mesma linha do texto (`lg:flex-row`),
+  check-in de 48 px. Alvos continuam ≥ 44 px.
+
+## 3. Telas
+
+Convenções dos wireframes: `○` check vazio · `●` feito · `▰▱` barra de progresso ·
+`♨` ícone de sequência (Lucide `flame`, nunca emoji) · `[ ]` botão · `( )` chip ·
+`⋯` mais valores. Celular com ~38 colunas ≈ 360 px. Data: **qua, 16/12/2026**.
+
+### 3.1 Hoje (`/`)
+
+**Objetivo:** fechar o dia em segundos e ver o que falta.
+
+- Cabeçalho: "Hoje", data por extenso, `‹ ›` (últimos 7 dias; `›` desabilitado
+  em hoje) e o resumo "2 de 5 feitas" (`aria-live`, atualizado por OOB).
+- **Para hoje** em ordem alfabética; **Fora de hoje** num `<details>` recolhido.
+- Corpo do card = link para o detalhe; ação à direita (zona do polegar).
+
+| Tipo | Ação no card | Progresso |
+|---|---|---|
+| Sim/não | círculo 56 px `aria-pressed` | "Feito hoje" / "2 de 3 nesta semana" / "Hoje: pendente" |
+| Contagem | `[−]` (só com total > 0) + `[+1]` ou `[+1º valor rápido]` + `[⋯]` se houver valores rápidos | "3 de 8 copos" + barra |
+| Quantidade | `[+1º valor rápido]` + `[⋯]`; sem valores rápidos: campo + `[Adicionar]` | "1.250 de 2.000 ml" + barra |
+| Sem meta | igual ao tipo, sem barra | "Hoje: 3 copos" · "9 dias neste mês" |
+
+**Celular**
+
+```
+┌──────────────────────────────────────┐
+│ ‹  Hoje · qua, 16 dez   ›   2 de 5   │
+├──────────────────────────────────────┤
+│ PARA HOJE                            │
+│ ┌──────────────────────────────────┐ │
+│ │ Academia                   ╭───╮ │ │
+│ │ 2 de 3 nesta semana        │ ○ │ │ │
+│ │ ▰▰▱  ♨ 3 semanas           ╰───╯ │ │
+│ └──────────────────────────────────┘ │
+│ ┌──────────────────────────────────┐ │
+│ │ Beber água                       │ │
+│ │ 1.250 de 2.000 ml  ♨ 12          │ │
+│ │ ▰▰▰▰▰▰▱▱▱▱     [+250 ml]  [⋯]    │ │
+│ └──────────────────────────────────┘ │
+│ ┌──────────────────────────────────┐ │
+│ │ Questões de concurso             │ │
+│ │ 20 de 40 questões                │ │
+│ │ ▰▰▰▰▰▱▱▱▱▱   [−]  [+5]  [⋯]      │ │
+│ └──────────────────────────────────┘ │
+│ ┌──────────────────────────────────┐ │
+│ │ Meditar ✓  Feito hoje      ╭───╮ │ │
+│ │ ♨ 21 dias                  │ ● │ │ │
+│ └──────────────────────────────────┘ │
+│ ▸ Fora de hoje (2)                   │
+│ + Nova atividade                     │
+│ ┌──────────────────────────────────┐ │  ← aviso acima da barra
+│ │ Beber água +250 ml   [Desfazer]  │ │
+│ └──────────────────────────────────┘ │
+├──────────────────────────────────────┤
+│   (✓) Hoje   (≡) Atividades  (◯) Conta│
+└──────────────────────────────────────┘
+```
+
+**PC**
+
+```
+┌────────────────────────────────────────────────────────────────────────┐
+│ [✓] CheckIn     Hoje   Atividades   Conta            [+ Nova atividade]│
+├────────────────────────────────────────────────────────────────────────┤
+│        ‹  Quarta, 16 de dezembro  ›                     2 de 5 feitas  │
+│        PARA HOJE                                                       │
+│        ┌──────────────────────────────────────────────────────────┐    │
+│        │ Academia      2 de 3 nesta semana  ▰▰▱  ♨ 3 semanas   ○  │    │
+│        └──────────────────────────────────────────────────────────┘    │
+│        ┌──────────────────────────────────────────────────────────┐    │
+│        │ Beber água    1.250 de 2.000 ml ▰▰▰▱ ♨ 12  [+250 ml] [⋯] │    │
+│        └──────────────────────────────────────────────────────────┘    │
+│        ┌──────────────────────────────────────────────────────────┐    │
+│        │ Questões      20 de 40 questões ▰▰▱▱     [−] [+5] [⋯]    │    │
+│        └──────────────────────────────────────────────────────────┘    │
+│        ▸ Fora de hoje (2)                                              │
+│                                              ┌──────────────────────┐  │
+│                                              │ Academia  [Desfazer] │  │
+│                                              └──────────────────────┘  │
+└────────────────────────────────────────────────────────────────────────┘
+```
+
+**Estados da Hoje**
+
+| Estado | O que aparece |
+|---|---|
+| Nenhuma atividade | Primeiro uso (3.2) |
+| Só arquivadas | "Nenhuma atividade ativa." + [Ver arquivadas] |
+| Nada programado hoje | "Dia livre por aqui." + "Fora de hoje" **aberto** |
+| Tudo feito | Resumo vira "Tudo feito hoje ✓" (nada é inserido acima dos cards) |
+| `?data=` ≠ hoje | Faixa fixa âmbar "Editando seg, 15 dez · [Voltar para hoje]"; título vira a data |
+| Sem conexão | Faixa "Sem conexão. Check-ins voltam quando a internet voltar." |
+
+### 3.2 Primeiro uso (Hoje vazia)
+
+Sem tour nem carrossel: a Hoje vazia **é** o onboarding.
+
+```
+┌──────────────────────────────────────┐
+│ Hoje · qua, 16 dez                   │
+├──────────────────────────────────────┤
+│ Olá, Ana!                            │
+│ O que você quer acompanhar?          │
+│ Comece com 2 ou 3. Dá para ajustar   │
+│ a meta quando quiser.                │
+│ ┌────────────────┐┌────────────────┐ │
+│ │ Beber água     ││ Academia       │ │
+│ │ 2.000 ml/dia   ││ 3x por semana  │ │
+│ └────────────────┘└────────────────┘ │
+│ ┌────────────────┐┌────────────────┐ │
+│ │ Corrida        ││ Estudar        │ │
+│ │ seg, qua, sex  ││ 60 min por dia │ │
+│ └────────────────┘└────────────────┘ │
+│ ┌────────────────┐┌────────────────┐ │
+│ │ Ler            ││ Meditar        │ │
+│ │ 10 páginas/dia ││ todo dia       │ │
+│ └────────────────┘└────────────────┘ │
+│ [ ✎ Criar do zero                  ] │
+├──────────────────────────────────────┤
+│   (✓) Hoje   (≡) Atividades  (◯) Conta│
+└──────────────────────────────────────┘
+```
+
+PC: mesma lista em 3 colunas. Cada modelo é `<a href="/atividades/nova?modelo=…">`.
+Depois de criar, o card novo aparece com a **dica inline** "Toque no círculo para
+marcar. Tocou sem querer? Toque de novo." enquanto houver 0 check-ins.
+
+### 3.3 Folha "registrar" (`/atividades/{id}/registrar`, botão `[⋯]`)
+
+`<dialog>` carregado por htmx (folha inferior no celular, modal de 420 px no PC);
+sem JS, a mesma URL abre como página.
+
+```
+├──────────────────────────────────────┤
+│ Beber água · hoje               [✕]  │
+│ 1.250 de 2.000 ml                    │
+│ (+250 ml) (+500 ml) (+1.000 ml)      │  cada chip é um submit: 1 toque registra e fecha
+│ (faltam 750 ml)                      │  só quando faltar menos que o maior valor rápido
+│ ou outro valor                       │
+│ ┌────────────────────────┬───────┐   │
+│ │                        │  ml   │   │  inputmode="decimal", 16 px
+│ └────────────────────────┴───────┘   │
+│                      [ Adicionar ]   │
+└──────────────────────────────────────┘
+```
+
+Os chips são `<button name="valor" value="…">` no mesmo `<form>` (o htmx 2 envia o
+botão que submeteu). Rótulos vêm da atividade, nunca de um mapa por unidade.
+
+### 3.4 Atividade: detalhe e calendário (`/atividades/{id}`)
+
+- Topo: ← (volta), nome, [Editar].
+- Bloco "Hoje": o mesmo controle do card + texto do período ("2 de 3 nesta
+  semana · falta 1 até domingo").
+- 3 números: **Sequência**, **Recorde** (Sem meta: **Dias no mês**), **Cumpridos no mês**.
+- Calendário com `‹ mês ›` (htmx troca só o calendário e faz `hx-push-url`).
+- Legenda com os mesmos ícones das células; "Meta: 3x por semana desde 02/11";
+  metas anteriores, se houver ("até 01/11: 2x por semana").
+- Arquivada: faixa "Atividade arquivada · [Desarquivar]", sem controles.
+
+**Celular**
+
+```
+┌──────────────────────────────────────┐
+│ ←  Academia                 [Editar] │
+├──────────────────────────────────────┤
+│ 2 de 3 nesta semana          ╭───╮   │
+│ falta 1 até domingo          │ ○ │   │
+│                              ╰───╯   │
+│ ┌──────────┬──────────┬────────────┐ │
+│ │ ♨ 3      │ 8        │ 11         │ │
+│ │ semanas  │ recorde  │ no mês     │ │
+│ └──────────┴──────────┴────────────┘ │
+│  ‹        dezembro 2026         ›    │
+│  S    T    Q    Q    S    S    D   ✓ │
+│ [1✓]  2  [3✓]  4  [5✓]  6    7    ✓ │
+│ [8✓]  9   10 [11✓][12✓] 13  14    ✓ │
+│ [14✓][15✓](16)  17   18   19   20    │  (16) = hoje: anel da marca
+│  21   22   23   24   25   26   27    │  futuro: só o número, sem link
+│  28   29   30   31                   │
+│ ✓ feito ◐ parcial − não cumprido     │
+│ Meta: 3x por semana desde 02/11      │
+├──────────────────────────────────────┤
+│   (✓) Hoje   (≡) Atividades  (◯) Conta│
+└──────────────────────────────────────┘
+```
+
+Células de 44–46 px (7 colunas em 328 px úteis) + coluna de "semana cumprida".
+
+**PC**: na própria página, calendário grande à esquerda e bloco Hoje + números à
+direita (`lg:grid-cols-[2fr_1fr]`). Células de 64 px mostram o total ("1.250").
+
+```
+┌────────────────────────────────────────────────────────────────────────┐
+│ [✓] CheckIn     Hoje   Atividades   Conta            [+ Nova atividade]│
+├────────────────────────────────────────────────────────────────────────┤
+│  ← Beber água                                               [Editar]   │
+│  ┌──────────────────────────────────────────┐ ┌────────────────────┐   │
+│  │ ‹            dezembro 2026            ›  │ │ 1.250 de 2.000 ml  │   │
+│  │  S     T     Q     Q     S     S     D   │ │ [+250 ml]  [⋯]     │   │
+│  │ ┌───┐ ┌───┐ ┌───┐ ┌───┐ ┌───┐ ┌───┐ ┌───┐│ │ ♨ 12 dias          │   │
+│  │ │1 ✓│ │2 ◐│ │3 ✓│ │4 ✓│ │5 −│ │6 ✓│ │7 ✓││ │ Recorde 30         │   │
+│  │ │2 L│ │1,5│ │2,1│ │2 L│ │   │ │2 L│ │2 L││ │ 13 cumpridos no mês│   │
+│  │ └───┘ └───┘ └───┘ └───┘ └───┘ └───┘ └───┘│ │ Meta: 2.000 ml/dia │   │
+│  │  …                                       │ └────────────────────┘   │
+│  │ ✓ feito  ◐ parcial  − não cumprido       │                          │
+│  └──────────────────────────────────────────┘                          │
+└────────────────────────────────────────────────────────────────────────┘
+```
+
+### 3.5 Editor de dia (`/atividades/{id}/dias/{data}`)
+
+"Corrigir" = "dizer quanto foi no dia". Folha (celular), modal (PC), página (sem JS).
+
+| Tipo | Controle | Toques |
+|---|---|---|
+| Sim/não | interruptor "Feito em qua, 10 dez" (salva ao tocar e fecha) | 1 |
+| Contagem | `[−] n [+]` + [Salvar] | 2+ |
+| Quantidade | campo "Total do dia" + valores rápidos (somam no campo) + [Zerar dia] + [Salvar] | 2+ |
+
+```
+├──────────────────────────────────────┤
+│ Beber água · qua, 10 dez        [✕]  │
+│ Meta: 2.000 ml                       │
+│ Total do dia                         │
+│ ┌────────────────────────┬───────┐   │
+│ │ 1500                   │  ml   │   │
+│ └────────────────────────┴───────┘   │
+│ (+250 ml) (+500 ml) (+1.000 ml)      │
+│ [Zerar dia]          [   Salvar   ]  │
+│ (safe-area-bottom)                   │
+└──────────────────────────────────────┘
+```
+
+Salvar atualiza a célula, os 3 números e a sequência na mesma resposta (OOB);
+se a sequência voltou, aviso "Sequência recuperada: ♨ 12 dias".
+
+### 3.6 Nova / editar atividade (`/atividades/nova`, `/atividades/{id}/editar`)
+
+Campos, nesta ordem:
+
+1. **Nome** (obrigatório). Placeholder "Ex.: Beber água".
+2. **Como você registra?** 3 cartões-opção: **Sim ou não** ("Fui à academia"),
+   **Contagem** ("+1, +5"), **Quantidade** ("5 km, 250 ml"). Na edição com
+   registros, os outros dois ficam desabilitados com a nota.
+3. *(Contagem/Quantidade)* **Unidade**: chips (km)(min)(h)(ml)(L)(páginas)(copos)(outra → campo).
+4. *(Contagem/Quantidade)* **Valores rápidos** (opcional): até 3 campos. Ao
+   escolher a unidade, o `app.js` sugere valores **se os campos estiverem vazios**
+   (as sugestões vêm em `data-sugestoes` de cada chip de unidade). Ajuda: "O
+   primeiro aparece no card para registrar com 1 toque."
+5. **Meta**: controle segmentado **Todo dia · X por semana · Dias fixos · Sem meta**.
+   - *(Contagem/Quantidade com meta)* "Por dia: [ 2000 ] ml".
+   - *(X por semana)* stepper `[−] 3 [+] dias por semana`.
+   - *(Dias fixos)* chips S T Q Q S S D (`<fieldset>`, rótulos por extenso).
+   - Resumo: "Meta: 2.000 ml por dia" (renderizado pelo servidor).
+6. **Mais opções** (`<details>`): descrição.
+7. **Criar atividade** / **Salvar** (largura total no celular).
+8. Só na edição, **Zona de perigo**: [Arquivar] (secundário) e "Excluir…" (link vermelho).
+
+Campos condicionais **sem JS**, com `:has()`:
+
+```css
+form:has(#tipo-quantidade:checked, #tipo-contagem:checked) .so-medida { display: block }
+form:has(#meta-xsemana:checked) .so-xsemana { display: block }
+form:has(#meta-dias:checked) .so-dias { display: block }
+```
+
+Sem suporte a `:has()`, tudo aparece com "(só para Quantidade)" e o servidor ignora o que não se aplica.
+
+```
+┌──────────────────────────────────────┐
+│ ✕  Nova atividade                    │
+├──────────────────────────────────────┤
+│ Nome                                 │
+│ ┌──────────────────────────────────┐ │
+│ │ Beber água                       │ │
+│ └──────────────────────────────────┘ │
+│ Como você registra?                  │
+│ ┌──────────┐┌──────────┐┌──────────┐ │
+│ │ ✓        ││ +1       ││●Quantid. │ │
+│ │ Sim ou   ││ Contagem ││ 5 km,    │ │
+│ │ não      ││          ││ 250 ml   │ │
+│ └──────────┘└──────────┘└──────────┘ │
+│ Unidade                              │
+│ (km)(min)(h)(●ml)(L)(páginas)(outra) │
+│ Valores rápidos (opcional)           │
+│ [ 250 ] [ 500 ] [ 1000 ]  ml         │
+│ Meta                                 │
+│ ┌────────┬────────┬────────┬───────┐ │
+│ │●Todo   │ X por  │ Dias   │ Sem   │ │
+│ │ dia    │ semana │ fixos  │ meta  │ │
+│ └────────┴────────┴────────┴───────┘ │
+│ Por dia  [ 2000 ] ml                 │
+│ Meta: 2.000 ml por dia               │
+│ ▸ Mais opções                        │
+│ [        Criar atividade         ]   │
+└──────────────────────────────────────┘
+```
+
+PC: a mesma página em `max-w-xl`, sem prévia ao vivo.
+
+### 3.7 Atividades (`/atividades`) e Arquivadas (`/atividades/arquivadas`)
+
+```
+┌──────────────────────────────────────┐
+│ Atividades                           │
+├──────────────────────────────────────┤
+│ [ + Nova atividade                 ] │
+│ ┌──────────────────────────────────┐ │
+│ │ Academia                       › │ │
+│ │ Sim/não · 3x por semana   ♨ 3    │ │
+│ ├──────────────────────────────────┤ │
+│ │ Beber água                     › │ │
+│ │ Quantidade · 2.000 ml/dia ♨ 12   │ │
+│ ├──────────────────────────────────┤ │
+│ │ Corrida                        › │ │
+│ │ Quantidade · seg, qua, sex       │ │
+│ └──────────────────────────────────┘ │
+│ Arquivadas (3)                     › │
+├──────────────────────────────────────┤
+│   (✓) Hoje   (≡) Atividades  (◯) Conta│
+└──────────────────────────────────────┘
+```
+
+- Ordem alfabética; sem modo ordenar no MVP (Q5).
+- **Arquivadas**: "Corrida · arquivada em 02/12" + [Desarquivar] + "Excluir…".
+- PC: tabela Nome · Como registra · Meta · Sequência · [Editar].
+- Vazios: "Você ainda não acompanha nada." + [Nova atividade]; "Nada arquivado."
+
+### 3.8 Excluir (`/atividades/{id}/excluir`)
+
+```
+┌──────────────────────────────────────┐
+│ ✕  Excluir atividade                 │
+├──────────────────────────────────────┤
+│ Excluir “Academia”?                  │
+│ Isso apaga 37 dias de registro.      │
+│ Não dá para desfazer.                │
+│                                      │
+│ Se quiser só tirar da Hoje, arquive. │
+│ [Cancelar]        [Excluir de vez]   │  ← botão perigo
+└──────────────────────────────────────┘
+```
+
+Folha com htmx; página sem JS. Nada de `hx-confirm`/`window.confirm`.
+
+### 3.9 Conta (`/conta`)
+
+```
+┌──────────────────────────────────────┐
+│ Conta                                │
+├──────────────────────────────────────┤
+│ Ana Souza                            │
+│ ana@…                                │
+│ ┌──────────────────────────────────┐ │  só fora do modo standalone
+│ │ Instale o CheckIn                │ │
+│ │ Android: menu ⋮ → Instalar app.  │ │
+│ │ iPhone: Compartilhar → Adicionar │ │
+│ │ à Tela de Início.                │ │
+│ └──────────────────────────────────┘ │
+│ Semana de segunda a domingo          │
+│ Horário de Brasília                  │
+│ Versão 0.3.0 (abc1234) · Novidades   │
+│ Administração                      › │  só para admin
+│ Para apagar sua conta e seus dados,  │
+│ fale com o administrador.            │
+│ [ Sair ]                             │
+├──────────────────────────────────────┤
+│   (✓) Hoje   (≡) Atividades  (◯) Conta│
+└──────────────────────────────────────┘
+```
+
+Sem seletor de tema (escuro automático). PC: a mesma coluna em `max-w-xl`.
+
+### 3.9.1 Administração (`/admin`, só admin)
+
+```
+┌──────────────────────────────────────┐
+│ ← Conta    Administração             │
+├──────────────────────────────────────┤
+│ Quem pode entrar                     │
+│ ┌──────────────────────────┐┌──────┐ │
+│ │ e-mail                   ││Adic. │ │
+│ └──────────────────────────┘└──────┘ │
+│                                      │
+│ ana@…            Administrador       │  ADMIN_EMAILS: sem Remover
+│ bia@…            Entrou em 18/12     │
+│                  último login 02/01  │
+│                        [ Remover ]   │
+│ caio@…           Ainda não entrou    │
+│                        [ Remover ]   │
+├──────────────────────────────────────┤
+│   (✓) Hoje   (≡) Atividades  (◯) Conta│
+└──────────────────────────────────────┘
+```
+
+- Adicionar: campo `type="email"` (16 px) + botão; com htmx a lista é trocada e
+  o campo limpa, com aviso "bia@… pode entrar." Erro (inválido/repetido) no
+  próprio campo (422).
+- Remover: confirmação em `<dialog>` ("caio@… perde o acesso em até 1 minuto.
+  Os dados da pessoa não são apagados.") e, sem JS, página de confirmação.
+- Ordem: admins, depois e-mails em ordem alfabética. Sem busca no MVP (lista curta).
+- PC: a mesma coluna em `max-w-xl`.
+
+### 3.10 Entrar (`/entrar`)
+
+```
+┌──────────────────────────────────────┐
+│              ╭──────╮                │
+│              │ C✓   │                │
+│              ╰──────╯                │
+│              CheckIn                 │
+│   Seus hábitos, um toque por dia.    │
+│  [ G  Entrar com o Google          ] │
+│   Usamos só seu nome e e-mail.       │
+└──────────────────────────────────────┘
+```
+
+Mensagens: e-mail não autorizado ("**ana@…** não tem acesso ao CheckIn. Peça a
+quem administra para liberar." + [Usar outra conta]); falha ou cancelamento
+("Não deu para entrar. Tente de novo."); sessão expirada ("Sua sessão expirou.
+Entre de novo."). PC: cartão centralizado de 400 px, sem navegação.
+
+### 3.11 Erro e offline
+
+- **404/500**: título humano ("Essa página não existe" / "Algo saiu do lugar por
+  aqui. Tente de novo em alguns segundos.") + [Voltar para a Hoje].
+- **`/offline`** (em cache no service worker): logo, "Você está sem internet." e
+  [Tentar de novo] (`<a href="/">`). Nenhuma página de dados fica em cache.
+- **Falha no check-in**: aviso de erro persistente "Não salvou. Sem conexão?
+  [Tentar de novo]"; o card não muda.
+
+## 4. Fluxos (toques a partir da Hoje aberta)
+
+O app instalado abre direto na Hoje (`start_url: /`).
+
+| Fluxo | Passos | Toques |
+|---|---|---|
+| Check-in sim/não | ○ | **1** |
+| Contagem +1 (ou +1º valor rápido) | [+1] | **1** por toque |
+| Quantidade, valor padrão | [+250 ml] | **1** |
+| Quantidade, outro valor rápido | [⋯] → (+500 ml) | **2** |
+| Quantidade, completar a meta | [⋯] → (faltam 750 ml) | **2** |
+| Quantidade, valor livre | [⋯] → digita → [Adicionar] | **2** + digitação |
+| Desfazer logo depois | [Desfazer] no aviso (5 s) | **1** |
+| Desfazer sim/não mais tarde | ● de novo | **1** |
+| Corrigir ontem | ‹ → ação no card → [Voltar para hoje] | **3** (2 se não voltar) |
+| Corrigir dia antigo, sim/não | card → (‹ mês) → dia → interruptor | **3**+ |
+| Corrigir dia antigo, quantidade | card → dia → digita total → [Salvar] | **3** + digitação |
+| 1ª atividade por modelo | modelo → [Criar atividade] | **2** |
+| 1ª atividade do zero | Criar do zero → nome → tipo → unidade → alvo → [Criar] | **4** + 2 digitações |
+
+Erros de validação: 422 com o formulário e os erros por campo; foco no primeiro
+campo inválido (`autofocus` renderizado pelo servidor, funciona sem JS).
+
+## 5. Microinterações
+
+Tudo sob CSP `'self'`: nada de `style=""`, `<script>` inline, `hx-on`, filtros em
+`hx-trigger` ou `js:` em `hx-vals`. Config do htmx (meta `htmx-config`):
+`allowEval: false`, `includeIndicatorStyles: false`, 422 liberado para troca.
+
+### 5.1 Check-in
+
+| Controle | htmx | Por quê |
+|---|---|---|
+| Sim/não | `hx-post` com `feito=1\|0` e `hx-sync="this:drop"` | Envia o estado desejado; 2º toque em voo é ignorado; idempotente |
+| +1 / valor rápido | `hx-sync="closest article:queue all"` | Toques rápidos viram requisições em fila; nenhum se perde |
+| [−] e Desfazer | `hx-disabled-elt="this"` + `hx-sync="this:drop"` | Subtrair não é idempotente: bloqueia duplo toque |
+
+- Resposta: o card (`outerHTML`, ids estáveis para o foco voltar ao mesmo botão)
+  + resumo do cabeçalho e aviso por OOB.
+- `:active { scale: .96 }` imediato; indicador só se passar de 400 ms
+  (`.htmx-request` com `transition-delay`), para não piscar.
+- Sem JS: POST → 303 para `/` com `?aviso=` (mensagem fixa no topo, sem Desfazer).
+
+### 5.2 Aviso (toast)
+
+- Uma região: `<div id="avisos" role="status" aria-live="polite">`; erros num
+  filho `role="alert"`.
+- O servidor manda o aviso por OOB, com o form de Desfazer dentro
+  (`acao=definir&feito=0` em sim/não; `acao=subtrair&valor=X` nos outros).
+- `app.js`: some em 5 s (3 s sem ação; erro não some), pausa em `:hover`/`:focus-within`,
+  um por vez.
+- Posição: celular acima da barra inferior (`56px + safe-area + 8px`), largura
+  total − 32 px; PC canto inferior direito, 360 px.
+
+### 5.3 Celebração serena
+
+O servidor sabe se **este** registro fechou o período e marca o fragmento com
+`data-celebrar`. A animação é CSS pura, roda na inserção, só nesse fragmento.
+
+| Evento | Visual | Aviso |
+|---|---|---|
+| Meta do dia | ✓ "carimbo" (scale .84 → 1.09 → 1, 380 ms) | "Meta de hoje fechada · ♨ 13 dias" |
+| Meta da semana | igual | "Semana cumprida · ♨ 4 semanas" |
+| Novo recorde | igual | "Novo recorde: 15 dias" |
+| Tudo feito hoje | resumo do cabeçalho vira "Tudo feito hoje ✓" (OOB) | — |
+
+Sem partículas, sem som, sem modal, nada inserido acima dos cards.
+`prefers-reduced-motion`: só a troca de cor e o aviso. Sem JS: sem celebração.
+
+### 5.4 Folhas e modais (`<dialog>`)
+
+- Link com `hx-get` → `#folha-conteudo`; `app.js` chama `showModal()` após a troca.
+- Fecha com ✕, Esc ou toque no fundo; o foco volta ao gatilho.
+- Abertura: sobe de baixo 200 ms (celular) / fade + scale .98 → 1 (PC). Sem arrastar para fechar.
+- Sem JS: o `href` abre a página cheia com o mesmo formulário.
+
+### 5.5 Virada do dia
+
+`<body data-hoje="2026-12-16">`. Em `visibilitychange → visible`, se a data em
+`America/Sao_Paulo` (`Intl.DateTimeFormat` com `timeZone`) mudou ou a página tem
+mais de 30 min, `app.js` navega para `/` (hoje), mesmo que estivesse em `?data=`.
+Os formulários levam `data` explícita, então página velha sem JS grava no dia exibido.
+
+### 5.6 Sessão expirada
+
+Num `hx-post`, o middleware responde `HX-Redirect: /entrar?volta=/` e o htmx faz
+uma navegação completa (nada de login dentro do card). Sem htmx: 303.
+
+## 6. Componentes e estados
+
+Estados comuns: **padrão · hover** (só `@media (hover:hover)`) **· foco visível**
+(contorno 2 px da marca + offset 2 px) **· pressionado · desabilitado**
+(`aria-disabled`, 50 %) **· ocupado** (`aria-busy`) **· erro**.
+
+| Componente | Variações | Estados próprios |
+|---|---|---|
+| Aba (barra inferior / topo) | 3 itens, ícone + rótulo | ativa (`aria-current`, `text-marca-texto`) |
+| Cabeçalho de tela | título; voltar/cancelar; ‹ › de dia | ‹/› desabilitado; faixa "editando dia passado" |
+| Card de atividade | sim/não, contagem, quantidade, sem meta | pendente · parcial · cumprido (✓) · excedido · fora de hoje · erro · offline · celebrando |
+| Botão de check | 56 px (card), 48 px (PC), 72 px (detalhe) | `aria-pressed` false/true; rótulo estável "Academia feita hoje" |
+| Chip de valor rápido | primário (no card), secundário (folha), "faltam X" | rótulo livre, `whitespace-nowrap`, `tabular-nums`, ≥ 44 px |
+| Botão `[−]` / `[⋯]` | 44 × 44 | `[−]` só com total > 0 |
+| Barra de progresso | contínua (`<progress aria-hidden>`); segmentada (X por semana) | vazia · parcial · feita (verde) |
+| Selo de sequência | dias / semanas / seguidos | ativo · em risco (neutro) · recorde · oculto (0) |
+| Calendário + célula | 44 px (celular), 64 px com total (PC) | feito · parcial · não cumprido · extra · não programado · futuro · hoje · semana cumprida ([IDENTIDADE_VISUAL.md](IDENTIDADE_VISUAL.md#8-estados-do-calendário)) |
+| Navegação de mês | ‹ mês/ano › | próximo desabilitado no mês atual; título `aria-live` |
+| Folha / modal | folha (celular), modal (PC) | abrindo · aberta · erro |
+| Aviso (toast) | info, sucesso com Desfazer, erro com Tentar de novo | entrando · visível · pausado · saindo |
+| Faixa de status | offline; editando dia passado; arquivada | fixa sob o cabeçalho |
+| Cartão-opção | tipo de registro | selecionado · desabilitado com nota |
+| Controle segmentado | modo de meta | radio group (setas nativas) |
+| Chips de dias | S T Q Q S S D | marcado · erro (nenhum) |
+| Chips de unidade | km, min, h, ml, L, páginas, copos, outra | "outra" revela campo (`:has`) |
+| Campo | texto, número com sufixo, textarea | erro (`aria-invalid` + `aria-describedby`); **16 px sempre** |
+| Botão | primário, secundário, fantasma, perigo, ícone | carregando (após 400 ms) |
+| Seção recolhível | "Fora de hoje", "Mais opções" | contador no `<summary>` |
+| Estatística | número + rótulo | vazio ("—") |
+| Estado vazio | ícone + título + texto + ação | — |
+| Cartão de modelo | nome + meta | é um `<a>` |
+| Confirmação perigosa | página / folha | verbo explícito ("Excluir de vez") |
+
+## 7. Acessibilidade
+
+- **Toque**: alvos ≥ 44 × 44 px; check-in 56 px no celular; ≥ 8 px entre alvos.
+  Ação na metade direita/inferior do card.
+- **Texto**: base 16 px, nada abaixo de 12 px; campos sempre 16 px (o iOS não dá
+  zoom). Zoom 200 % e fonte grande do sistema sem cortar: o card quebra em 2
+  linhas e a área de ação desce. `tabular-nums` em todos os números.
+- **Teclado**: "Pular para o conteúdo" primeiro; ordem cabeçalho → cards (corpo,
+  ação) → seções → navegação. Foco visível em tudo e preservado após trocas htmx.
+  Calendário: Tab entra no dia de hoje; setas movem (roving tabindex no `app.js`;
+  sem JS, Tab passa por todos).
+- **Leitor de tela**: check com `aria-pressed` e rótulo estável; "+1": "Adicionar
+  1 copo a Beber água, 3 de 8"; chip: "Adicionar 250 ml a Beber água". O texto de
+  progresso é a informação (barra e anel decorativos). Dia do calendário:
+  "10 de dezembro, quarta-feira: feito, 2.000 de 2.000 ml"; hoje com
+  `aria-current="date"`. Avisos em `role=status`, erros em `role=alert`.
+- **Cor**: nunca é o único indicador (feito ✓, parcial ◐, não cumprido −).
+  Contraste AA nos dois temas ([IDENTIDADE_VISUAL.md](IDENTIDADE_VISUAL.md#3-paleta)).
+- **Movimento**: `prefers-reduced-motion` anula escalas e animações.
+- `lang="pt-BR"`; números pt-BR ("1.500 ml", "1,5 L"); ícones decorativos com
+  `aria-hidden="true"`; emojis fora da interface.
+
+## 8. PWA
+
+- **Manifest** em `GET /manifest.webmanifest` (raiz): `id`, `scope` e `start_url`
+  = `/`, `name`/`short_name` "CheckIn", `lang: pt-BR`, `display: standalone`,
+  `background_color` e `theme_color` `#FAF7F1`, ícones 192/512 `any` + 512
+  `maskable`, `shortcuts: [{ "name": "Nova atividade", "url": "/atividades/nova" }]`.
+- **iOS**: `apple-touch-icon` 180 px PNG; `apple-mobile-web-app-capable`,
+  `apple-mobile-web-app-title: CheckIn`, `apple-mobile-web-app-status-bar-style: default`.
+- **Viewport**: `width=device-width, initial-scale=1, viewport-fit=cover` (sem
+  bloquear zoom). Safe areas no cabeçalho (`top`), barra inferior, folhas e avisos
+  (`bottom`) e laterais em paisagem.
+- **Barra de status**: dois `<meta name="theme-color">` (`#FAF7F1` claro,
+  `#15120F` escuro) com `media`; o cabeçalho usa `bg-fundo`, da mesma cor.
+- **Standalone**: `overscroll-behavior-y: contain`; sem "puxar para atualizar" no
+  iOS, por isso a recarga na volta (5.5) é essencial.
+- **Instalar**: só instruções na Conta, escondidas em `@media (display-mode: standalone)`.
+- **Service worker** (`/sw.js` na raiz, registrado pelo `app.js`, 0.6.0): cache
+  dos assets com `?v=` e de `/offline`; navegação rede primeiro com fallback
+  `/offline`; nunca HTML autenticado nem POST; nome do cache com a versão do app,
+  caches antigos apagados no `activate`.
+- **Login no PWA**: validar o OAuth do Google no app instalado no iOS e no
+  Android já na 0.3.0 (risco nº 1); a sessão deslizante reduz quantas vezes o
+  login acontece.

@@ -85,26 +85,62 @@ escreve SQL.
    - **erro de validação**: status **422** nos dois casos. O htmx 2 não troca
      conteúdo em 4xx por padrão; `views.htmxConfig` (meta `htmx-config`) libera o 422.
 
+`views.htmxConfig` também leva `includeIndicatorStyles: false` (o htmx não injeta
+`<style>`) e, a partir da 0.2.0, **`allowEval: false`**: com a CSP sem
+`'unsafe-eval'`, recursos do htmx que usam `eval` (`hx-on`, filtros em
+`hx-trigger`, `js:` em `hx-vals`) ficam proibidos; comportamento extra vai em
+`static/js/app.js`.
+
 Todas as respostas HTML levam `Vary: HX-Request`.
 
 **Não existe API JSON.** O servidor devolve HTML. JSON só em endpoints
 específicos (hoje: `/health`; no futuro: export, integrações).
 
-### Rotas
+### Rotas (alvo do MVP)
 
-| Método | Caminho | O quê |
+Mapa decidido para a 1.0 ([REQUISITOS.md](REQUISITOS.md), [UX.md](UX.md#21-mapa)).
+A coluna "Desde" diz em que versão cada rota passa a existir com esse papel.
+
+| Método | Caminho | O quê | Desde |
+|---|---|---|---|
+| GET | `/health` | JSON com status do banco, versão e commit | 0.1.0 |
+| GET | `/static/...` | Assets embutidos (`?v=<hash>` → cache de 1 ano, `immutable`) | 0.1.0 |
+| GET | `/entrar` | Login (`?erro=`, `?volta=`) | 0.1.0 |
+| GET | `/auth/google`, `/auth/google/callback` | Fluxo OIDC (só com Google configurado) | 0.1.0 |
+| POST | `/sair` | Encerra a sessão | 0.1.0 |
+| GET | `/` | **Hoje** (`?data=AAAA-MM-DD`, até 7 dias atrás). Na 0.1.0–0.2.0, redireciona para `/atividades` | 0.3.0 |
+| GET | `/atividades` | Lista das ativas (alfabética) | 0.1.0 |
+| GET/POST | `/atividades/nova` | Formulário de criação (`?modelo=`) / cria | 0.2.0 |
+| GET | `/atividades/arquivadas` | Arquivadas | 0.2.0 |
+| GET | `/atividades/{id}` | Detalhe; com calendário (`?mes=AAAA-MM`) a partir da 0.5.0 | 0.2.0 |
+| GET/POST | `/atividades/{id}/editar` | Formulário de edição / salva | 0.2.0 |
+| POST | `/atividades/{id}/arquivar`, `/atividades/{id}/desarquivar` | Arquivar / desarquivar | 0.2.0 |
+| GET/POST | `/atividades/{id}/excluir` | Confirmação (folha ou página) / exclui de vez | 0.3.0 |
+| POST | `/atividades/{id}/checkin` | Check-in (ver abaixo) | 0.3.0 |
+| GET | `/atividades/{id}/registrar` | Folha `[⋯]`: valores rápidos + campo livre | 0.3.0 |
+| GET/POST | `/atividades/{id}/dias/{data}` | Editor do dia: define o total | 0.5.0 |
+| GET | `/conta` | Conta, versão, Sobre, sair | 0.3.0 |
+| GET/POST | `/admin` | E-mails autorizados: lista / adiciona (só admin; senão 404) | 0.3.0 |
+| POST | `/admin/emails/{id}/remover` | Remove um e-mail autorizado (com confirmação) | 0.3.0 |
+| GET | `/manifest.webmanifest` | Manifest do PWA (`application/manifest+json`) | 0.3.0 |
+| GET | `/sw.js`, `/offline` | Service worker (na raiz) e página offline | 0.6.0 |
+
+Saem com a 0.2.0: `POST /atividades` (vira `POST /atividades/nova`),
+`POST /atividades/{id}` (vira `/editar`), o fragmento de linha em
+`GET /atividades/{id}` (edição inline) e o `POST /atividades/{id}/excluir` sem
+confirmação.
+
+**`POST /atividades/{id}/checkin`** — campos do formulário:
+
+| Campo | Valores | Uso |
 |---|---|---|
-| GET | `/health` | JSON com status do banco, versão e commit |
-| GET | `/static/...` | Assets embutidos (`?v=<hash>` → cache de 1 ano, `immutable`) |
-| GET | `/entrar` | Página de login |
-| GET | `/auth/google`, `/auth/google/callback` | Fluxo OIDC (só com Google configurado) |
-| POST | `/sair` | Encerra a sessão |
-| GET | `/` | → `/atividades` |
-| GET/POST | `/atividades` | Lista / cria |
-| GET | `/atividades/{id}` | Fragmento da linha (cancelar edição) |
-| GET | `/atividades/{id}/editar` | Form inline (htmx) ou página (sem JS) |
-| POST | `/atividades/{id}` | Atualiza |
-| POST | `/atividades/{id}/excluir` | Exclui |
+| `data` | `AAAA-MM-DD` (a data exibida) | obrigatório; `2000-01-01 ≤ data ≤ hoje` |
+| `acao` | `definir` · `somar` · `subtrair` | `definir` com `feito=1\|0` (sim/não, idempotente); `somar`/`subtrair` com `valor` (contagem e quantidade; piso 0) |
+| `feito` | `1` · `0` | só com `definir` |
+| `valor` | número pt-BR ("250", "5,2") | só com `somar`/`subtrair`; valor rápido ou livre |
+| `voltar` | caminho local | destino do 303 sem JS (padrão `/`) |
+
+Resposta com htmx: o card + resumo do dia e aviso por `hx-swap-oob`. Sem htmx: 303.
 
 Só `GET` e `POST`, para que tudo funcione também sem JavaScript.
 
@@ -115,7 +151,11 @@ Só `GET` e `POST`, para que tudo funcione também sem JavaScript.
   preenchidos pelo Go (relógio injetável no store), não por `DEFAULT` do SQL.
 - **Datas de calendário** como `TEXT YYYY-MM-DD` no fuso `America/Sao_Paulo`
   (`domain.DataCalendario`). O fuso é embutido (`time/tzdata`), então funciona
-  em imagens sem `/usr/share/zoneinfo`.
+  em imagens sem `/usr/share/zoneinfo`. O fuso é **fixo** no MVP (sem coluna por
+  usuário): o handler calcula `hoje` uma vez por requisição (relógio injetável) e
+  o passa ao domínio, que **nunca** lê o relógio.
+- **Números com casas decimais** (quantidades, alvos, valores rápidos) em
+  **centésimos** (`INTEGER`): 5,2 km = 520.
 - **Dinheiro** em centavos (`INTEGER`).
 - **Enums** como `TEXT` em `SNAKE_CASE` com `CHECK` no banco e rótulo pt-BR no
   domínio (`Frequencia.Rotulo()`).
@@ -134,7 +174,14 @@ Só `GET` e `POST`, para que tudo funcione também sem JavaScript.
 - **Sessão**: cookie `checkin_sessao` = `base64(JSON{exp, uid, email, nome}).base64(HMAC-SHA256)`.
   O nome do cookie entra no MAC (um valor assinado para um cookie não vale em
   outro). A validade (30 dias) fica dentro do conteúdo assinado. Sem estado no servidor.
-  Para derrubar todas as sessões, troque `AUTH_SECRET`.
+  Para derrubar todas as sessões, troque `AUTH_SECRET`. A partir da 0.3.0 a
+  sessão é **deslizante**: quando faltam < 15 dias, a resposta leva um cookie novo de 30 dias.
+- **Sessão expirada**: sem htmx, 303 para `/entrar`. Com `HX-Request: true`, a
+  resposta é **401 com `HX-Redirect: /entrar?volta=<caminho>`**: o htmx 2 trata
+  o `HX-Redirect` antes de decidir a troca (o status não importa) e faz uma
+  navegação completa, então a página de login nunca é injetada num card. O
+  `volta` (0.3.0) só aceita caminho local (começa com `/` e não com `//`); depois
+  do login, o callback redireciona para ele.
 - **Cookies**: `HttpOnly`, `SameSite=Lax`, `Secure` quando `BASE_URL` é `https://`.
 - **CSRF**: `http.CrossOriginProtection` recusa com 403 qualquer método não seguro
   cujo `Sec-Fetch-Site`/`Origin` indique outra origem. Todos os navegadores
@@ -142,8 +189,18 @@ Só `GET` e `POST`, para que tudo funcione também sem JavaScript.
   mas não carregam o cookie da vítima.
 - **Login com Google**: Authorization Code + PKCE (S256), `state` e `nonce`
   num cookie assinado de 10 minutos, ID token verificado pelo `go-oidc`. Exige
-  `email_verified`. `ALLOWED_EMAILS` restringe quem entra (vazio = qualquer conta,
-  com aviso no log; por isso existe o limite de 100 atividades por usuário).
+  `email_verified`. Até a 0.3.0, `ALLOWED_EMAILS` restringe quem entra (vazio =
+  qualquer conta, com aviso no log; por isso existe o limite de 100 atividades por usuário).
+- **Administração e e-mails autorizados (0.3.0)**: `ADMIN_EMAILS` (vírgulas)
+  define os admins; eles cadastram a allow list na tabela `emails_autorizados`
+  pela tela `/admin`. Entra quem é admin, está na tabela ou em `ALLOWED_EMAILS`
+  (legado, descontinuada). A sessão continua sem estado, então o middleware de
+  auth confere o acesso **a cada requisição** contra um cache em memória da
+  lista (60 s; invalidado quando o próprio processo altera a lista) e devolve
+  o mesmo tratamento de sessão expirada se o e-mail saiu. Em produção, sem
+  `ADMIN_EMAILS` nem `ALLOWED_EMAILS`, o app recusa subir. `/admin` dá 404 para
+  quem não é admin (não revela que existe). Regras em
+  [REQUISITOS.md](REQUISITOS.md#86-acesso-e-administração).
 - **Produção recusa iniciar sem auth**: com `APP_ENV=production`, sem
   `GOOGLE_CLIENT_ID` o processo sai com erro, a menos que `ALLOW_NO_AUTH=true`
   (ex.: atrás de uma VPN ou de um proxy com autenticação própria). Também
@@ -195,6 +252,154 @@ Só `GET` e `POST`, para que tudo funcione também sem JavaScript.
   com o app parado copie o `.db`, ou com ele rodando
   `sqlite3 checkin.db ".backup backup.db"`.
 
+## Modelo de dados (alvo do MVP)
+
+Regra de ouro (Turso sem transação interativa): **cada operação do app é um
+comando SQL**; ler antes de escrever só serve para montar a tela. `usuarios`
+ganha só `ultimo_login_em` (0.3.0, gravado no callback do Google; sem coluna de fuso).
+
+**`emails_autorizados`** (0.3.0) — allow list gerenciada pelos admins:
+
+```sql
+CREATE TABLE emails_autorizados (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  email           TEXT    NOT NULL UNIQUE COLLATE NOCASE,  -- normalizado em minúsculas
+  adicionado_por  TEXT    NOT NULL,                        -- e-mail do admin
+  criado_em       INTEGER NOT NULL
+);
+```
+
+Adicionar é um `INSERT … SELECT … WHERE (SELECT count(*) FROM emails_autorizados) < 500`
+(limite atômico num comando, como em `CriarAtividade`). Regras de negócio em
+[REQUISITOS.md](REQUISITOS.md#8-regras-de-negócio).
+
+**`atividades`** — recriada na 0.2.0 (`DROP` + `CREATE`, sem converter: os dados
+da 0.1.0 são de teste; o SQLite não altera `CHECK`).
+
+```sql
+CREATE TABLE atividades (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  usuario_id      INTEGER NOT NULL REFERENCES usuarios (id) ON DELETE CASCADE,
+  nome            TEXT    NOT NULL,
+  nome_chave      TEXT    NOT NULL,              -- minúsculas sem acento (Go)
+  descricao       TEXT    NOT NULL DEFAULT '',
+  tipo            TEXT    NOT NULL CHECK (tipo IN ('SIM_NAO', 'CONTAGEM', 'QUANTIDADE')),
+  unidade         TEXT    NOT NULL DEFAULT '',   -- rótulo livre, ≤ 12
+  valores_rapidos TEXT    NOT NULL DEFAULT '',   -- até 3, centésimos: '25000,50000,100000'
+  modo_meta       TEXT    NOT NULL CHECK (modo_meta IN ('DIARIA', 'SEMANAL', 'DIAS_FIXOS', 'SEM_META')),
+  alvo_dia        INTEGER CHECK (alvo_dia > 0),               -- centésimos; NULL só em SEM_META
+  vezes_semana    INTEGER CHECK (vezes_semana BETWEEN 1 AND 7),
+  dias_semana     INTEGER CHECK (dias_semana BETWEEN 1 AND 127), -- bit0 = seg … bit6 = dom
+  meta_desde      TEXT    NOT NULL,              -- AAAA-MM-DD: desde quando vale a meta atual
+  sequencia_desde TEXT,                          -- AAAA-MM-DD da última troca de modo
+  arquivada_em    INTEGER,                       -- epoch ms; NULL = ativa
+  criado_em       INTEGER NOT NULL,
+  atualizado_em   INTEGER NOT NULL,
+  CHECK ((modo_meta = 'SEM_META')   = (alvo_dia IS NULL)),
+  CHECK ((modo_meta = 'SEMANAL')    = (vezes_semana IS NOT NULL)),
+  CHECK ((modo_meta = 'DIAS_FIXOS') = (dias_semana IS NOT NULL)),
+  CHECK (tipo <> 'SIM_NAO' OR alvo_dia IS NULL OR alvo_dia = 100),
+  CHECK (tipo <> 'SIM_NAO' OR valores_rapidos = '')
+);
+CREATE UNIQUE INDEX atividades_usuario_nome ON atividades (usuario_id, nome_chave);
+```
+
+O formato de `valores_rapidos` (lista de inteiros separados por vírgula, sem
+espaços) é validado pelo domínio; o banco só garante que Sim/não não tem nenhum.
+
+**`metas_anteriores`** + trigger (0.2.0) — versionamento da meta sem transação:
+
+```sql
+CREATE TABLE metas_anteriores (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  atividade_id INTEGER NOT NULL REFERENCES atividades (id) ON DELETE CASCADE,
+  desde        TEXT    NOT NULL,   -- inclusivo
+  ate          TEXT    NOT NULL,   -- exclusivo (= meta_desde da versão seguinte)
+  modo_meta    TEXT    NOT NULL,
+  alvo_dia     INTEGER,
+  vezes_semana INTEGER,
+  dias_semana  INTEGER
+);
+CREATE INDEX metas_anteriores_atividade ON metas_anteriores (atividade_id, desde);
+
+-- +goose StatementBegin
+CREATE TRIGGER guarda_meta_anterior AFTER UPDATE OF meta_desde ON atividades
+WHEN NEW.meta_desde > OLD.meta_desde
+BEGIN
+  INSERT INTO metas_anteriores (atividade_id, desde, ate, modo_meta, alvo_dia, vezes_semana, dias_semana)
+  VALUES (OLD.id, OLD.meta_desde, NEW.meta_desde, OLD.modo_meta, OLD.alvo_dia, OLD.vezes_semana, OLD.dias_semana);
+END;
+-- +goose StatementEnd
+```
+
+Editar é **um `UPDATE`**; no `SET`, as expressões leem os valores antigos, então o
+próprio SQL decide se a meta mudou. A guarda do tipo (RN-11) fica no `WHERE`
+(entra com `checkins_dia`, na 0.3.0): nenhuma linha devolvida + atividade
+existente = 422 **sem alteração parcial**.
+
+```sql
+-- name: AtualizarAtividade :one
+UPDATE atividades SET
+  nome = @nome, nome_chave = @nome_chave, descricao = @descricao,
+  tipo = @tipo, unidade = @unidade, valores_rapidos = @valores_rapidos,
+  meta_desde = CASE WHEN modo_meta IS NOT @modo_meta OR alvo_dia IS NOT @alvo_dia
+                      OR vezes_semana IS NOT @vezes_semana OR dias_semana IS NOT @dias_semana
+                    THEN @hoje ELSE meta_desde END,
+  sequencia_desde = CASE WHEN modo_meta IS NOT @modo_meta THEN @hoje ELSE sequencia_desde END,
+  modo_meta = @modo_meta, alvo_dia = @alvo_dia, vezes_semana = @vezes_semana, dias_semana = @dias_semana,
+  atualizado_em = @agora
+WHERE id = @id AND usuario_id = @usuario_id
+  AND (tipo = @tipo OR NOT EXISTS (
+        SELECT 1 FROM checkins_dia c WHERE c.atividade_id = atividades.id AND c.valor > 0))
+RETURNING *;
+```
+
+O trigger e o `CASE` são testados nos **dois drivers** (local e libSQL),
+inclusive a criação do trigger pelo goose em lote.
+
+**`checkins_dia`** (0.3.0) — uma linha por atividade por dia, com o **total**:
+
+```sql
+CREATE TABLE checkins_dia (
+  atividade_id  INTEGER NOT NULL REFERENCES atividades (id) ON DELETE CASCADE,
+  data          TEXT    NOT NULL,                                  -- AAAA-MM-DD (São Paulo)
+  valor         INTEGER NOT NULL CHECK (valor BETWEEN 0 AND 99999999), -- centésimos
+  atualizado_em INTEGER NOT NULL,
+  PRIMARY KEY (atividade_id, data)
+);
+```
+
+Comandos (dono e "não arquivada" conferidos no próprio SQL; nenhuma linha
+devolvida = 404/422):
+
+```sql
+-- name: SomarCheckin :one          -- contagem e quantidade (+valor)
+INSERT INTO checkins_dia (atividade_id, data, valor, atualizado_em)
+SELECT a.id, @data, @delta, @agora FROM atividades a
+WHERE a.id = @atividade_id AND a.usuario_id = @usuario_id AND a.arquivada_em IS NULL
+ON CONFLICT (atividade_id, data) DO UPDATE
+  SET valor = min(checkins_dia.valor + excluded.valor, 99999999), atualizado_em = excluded.atualizado_em
+RETURNING valor;
+
+-- name: DefinirCheckin :one        -- sim/não (0|100) e editor de dia (total)
+--   igual ao anterior, com DO UPDATE SET valor = excluded.valor, ...
+
+-- name: SubtrairCheckin :one       -- "−", desfazer
+UPDATE checkins_dia SET valor = max(valor - @delta, 0), atualizado_em = @agora
+WHERE atividade_id = @atividade_id AND data = @data
+  AND atividade_id IN (SELECT id FROM atividades WHERE usuario_id = @usuario_id AND arquivada_em IS NULL)
+RETURNING valor;
+```
+
+- Linhas com valor 0 ficam e contam como "sem registro".
+- **Hoje = 3 consultas** (podem ir em paralelo): atividades ativas; `checkins_dia`
+  e `metas_anteriores` dessas atividades (por `JOIN` com `usuario_id`, nunca uma
+  consulta por atividade). Progresso, seção, sequência e recorde são calculados
+  em Go puro (`internal/domain`).
+- Arquivar/desarquivar = `UPDATE … SET arquivada_em = @agora | NULL`. Excluir =
+  `DELETE` (cascata). Número para a confirmação:
+  `SELECT count(*) FROM checkins_dia WHERE atividade_id = ? AND valor > 0`.
+
 ## Testes
 
 - `internal/domain`: tabelas de casos para validação e regras (o foco).
@@ -219,8 +424,15 @@ sempre a mesma versão.
 | `make generate` | templ + sqlc + CSS minificado |
 | `make test` | testes com race detector |
 | `make lint` | gofmt + go vet + golangci-lint |
+| `make vuln` | govulncheck: vulnerabilidades conhecidas que o código realmente chama (também no CI e toda segunda) |
 | `make build` | gera e compila `./bin/checkin` com versão/commit via `-ldflags` |
 | `make docker` | imagem Docker |
+
+**Dependências**: o Dependabot (`.github/dependabot.yml`) abre PRs semanais
+para a `develop` com as libs Go (`go.mod`, inclusive o `templ`), as GitHub
+Actions e as imagens do `Dockerfile`; as atualizações menores de Go vêm num
+PR só. As ferramentas fixadas no `Makefile` e o htmx são atualizados à mão,
+trocando a versão no topo do `Makefile`.
 
 ## Deploy
 
@@ -237,7 +449,7 @@ constrói o `Dockerfile` e roda a imagem como Vercel Function. Na Vercel:
    (`VERCEL_PROJECT_PRODUCTION_URL`). Defina-a ao usar domínio próprio. O
    callback do Google é `$BASE_URL/auth/google/callback`.
 
-O commit do `/health` vem de `VERCEL_GIT_COMMIT_SHA`.
+O commit do `/health` vem de `VERCEL_GIT_COMMIT_SHA`; a versão, da última release do `CHANGELOG.md` (o build da Vercel não passa `VERSAO`), com `-preview` nos previews.
 
 **Ambientes e branches**:
 
@@ -288,6 +500,6 @@ máquina (SQLite não é compartilhado entre instâncias).
 
 ## Próximos passos
 
-- Tabela `checkins (id, atividade_id, data TEXT YYYY-MM-DD, criado_em)` e o
-  botão de check-in do dia na lista, com progresso da meta no período.
-- Export JSON/CSV dos check-ins.
+O trabalho até a 1.0 está em [BACKLOG.md](BACKLOG.md): issues em ordem de
+execução, uma PR vertical cada, com critérios de aceite. Telas em [UX.md](UX.md)
+e visual em [IDENTIDADE_VISUAL.md](IDENTIDADE_VISUAL.md).

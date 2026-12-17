@@ -11,7 +11,9 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/a-h/templ"
@@ -30,6 +32,7 @@ type Handlers struct {
 	log     *slog.Logger
 	versao  string
 	commit  string
+	agora   func() time.Time
 }
 
 // Deps são as dependências para criar os handlers.
@@ -40,15 +43,25 @@ type Deps struct {
 	Log     *slog.Logger
 	Versao  string
 	Commit  string
+	// Agora é o relógio (nil = time.Now); os testes injetam um fixo.
+	Agora func() time.Time
 }
 
 // Novo cria os handlers.
 func Novo(d Deps) *Handlers {
+	agora := d.Agora
+	if agora == nil {
+		agora = time.Now
+	}
 	return &Handlers{
 		store: d.Store, sessoes: d.Sessoes, semAuth: d.SemAuth,
-		log: d.Log, versao: d.Versao, commit: d.Commit,
+		log: d.Log, versao: d.Versao, commit: d.Commit, agora: agora,
 	}
 }
+
+// hoje é a data de São Paulo no momento da requisição (RN-01). Cada handler
+// chama uma vez e passa adiante: o domínio não lê o relógio.
+func (h *Handlers) hoje() domain.Data { return domain.DataDe(h.agora()) }
 
 // ehHTMX informa se a requisição veio do htmx (e espera só um fragmento).
 func ehHTMX(r *http.Request) bool {
@@ -63,6 +76,32 @@ func usuario(r *http.Request) domain.Usuario {
 		panic("handlers: rota protegida sem usuário no contexto")
 	}
 	return u
+}
+
+// avisos são as mensagens que um redirect pode pedir com ?aviso=<chave>
+// (docs/UX.md §5.1): só chaves conhecidas, nunca texto vindo da URL.
+var avisos = map[string]views.OpAviso{
+	avisoMetaNova: {Tipo: views.AvisoSucesso, Mensagem: "A nova meta vale a partir de hoje."},
+}
+
+const avisoMetaNova = "meta-nova"
+
+// comAviso acrescenta aviso=<chave> à query do destino de um redirect.
+func comAviso(destino, chave string) string {
+	sep := "?"
+	if strings.Contains(destino, "?") {
+		sep = "&"
+	}
+	return destino + sep + "aviso=" + url.QueryEscape(chave)
+}
+
+// paginaComAviso é a pagina com o aviso pedido por ?aviso=. Só para as
+// páginas de destino de um redirect que deu certo: erros e /entrar nunca
+// mostram o aviso.
+func (h *Handlers) paginaComAviso(r *http.Request, titulo string) views.Pagina {
+	p := h.pagina(r, titulo)
+	p.Aviso = avisos[r.URL.Query().Get("aviso")]
+	return p
 }
 
 func (h *Handlers) pagina(r *http.Request, titulo string) views.Pagina {

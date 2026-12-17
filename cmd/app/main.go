@@ -42,6 +42,10 @@ func executar() error {
 	if err != nil {
 		return fmt.Errorf("configuração inválida: %w", err)
 	}
+	if os.Getenv("VERCEL_ENV") == "preview" {
+		// O preview roda a develop: código ainda não lançado nesta versão.
+		versao += "-preview"
+	}
 	if commit == "desconhecido" {
 		// Na Vercel a imagem é construída sem build args; o commit vem do ambiente.
 		if sha := os.Getenv("VERCEL_GIT_COMMIT_SHA"); len(sha) >= 7 {

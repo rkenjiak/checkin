@@ -1,0 +1,121 @@
+package static
+
+import (
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// Os testes deste arquivo leem o app.css GERADO (o que o navegador recebe):
+// a minificação não pode juntar regras que precisam ficar separadas.
+
+func lerAppCSS(t *testing.T) string {
+	t.Helper()
+	b, err := os.ReadFile("css/app.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// reRegra pega "seletores{declarações}" sem blocos aninhados.
+var reRegra = regexp.MustCompile(`([^{}]+)\{([^{}]*)\}`)
+
+// Chrome/Safari usam ::-webkit-progress-*; Firefox, ::-moz-progress-bar. Um
+// pseudo-elemento desconhecido invalida a regra inteira, então -webkit- e
+// -moz- nunca podem dividir a mesma lista de seletores, e a barra "feita"
+// precisa de verde nas duas.
+func TestCSS_BarraProgressoFeitaNosDoisMotores(t *testing.T) {
+	css := lerAppCSS(t)
+	verdes := map[string]bool{}
+	for _, m := range reRegra.FindAllStringSubmatch(css, -1) {
+		sel, decl := m[1], m[2]
+		temWebkit := strings.Contains(sel, "::-webkit-progress")
+		temMoz := strings.Contains(sel, "::-moz-progress")
+		if temWebkit && temMoz {
+			t.Errorf("regra agrupa -webkit- e -moz- (o navegador descarta a regra toda): %s", sel)
+		}
+		if strings.Contains(sel, `.barra-progresso[data-estado=feito]`) && strings.Contains(decl, "--cor-sucesso") {
+			if strings.Contains(sel, "::-webkit-progress-value") {
+				verdes["webkit"] = true
+			}
+			if strings.Contains(sel, "::-moz-progress-bar") {
+				verdes["moz"] = true
+			}
+		}
+	}
+	for _, motor := range []string{"webkit", "moz"} {
+		if !verdes[motor] {
+			t.Errorf("barra de progresso feita sem verde (--cor-sucesso) no %s", motor)
+		}
+	}
+}
+
+func TestCSS_ReducedMotionAnulaAnimacoesEEscalas(t *testing.T) {
+	css := lerAppCSS(t)
+	i := strings.Index(css, "prefers-reduced-motion:reduce")
+	if i < 0 {
+		t.Fatal("sem @media (prefers-reduced-motion: reduce)")
+	}
+	bloco := blocoBalanceado(css[i:])
+	for _, s := range []string{
+		"animation-duration:.01ms!important",
+		"animation-iteration-count:1!important",
+		"transition-duration:.01ms!important",
+		".botao:active", ".botao-checkin:active", ".chip-rapido:active", "scale:none",
+	} {
+		if !strings.Contains(bloco, s) {
+			t.Errorf("prefers-reduced-motion sem %q", s)
+		}
+	}
+}
+
+// blocoBalanceado devolve s do início até fechar a primeira chave aberta,
+// para olhar só o conteúdo do @media e não o resto do arquivo.
+func blocoBalanceado(s string) string {
+	nivel := 0
+	for i, r := range s {
+		switch r {
+		case '{':
+			nivel++
+		case '}':
+			nivel--
+			if nivel == 0 {
+				return s[:i+1]
+			}
+		}
+	}
+	return s
+}
+
+// Formulário de atividade (docs/UX.md §3.6): os campos condicionais só somem
+// dentro de @supports selector(:has(*)); sem suporte, tudo aparece.
+func TestCSS_FormularioAtividadeCondicionalPorHas(t *testing.T) {
+	css := lerAppCSS(t)
+	i := strings.Index(css, "@supports selector(:has(*))")
+	if i < 0 {
+		t.Fatal("sem @supports selector(:has(*))")
+	}
+	bloco := blocoBalanceado(css[i:])
+	for _, s := range []string{
+		".form-atividade:not(:has(#tipo-contagem:checked,#tipo-quantidade:checked))",
+		".form-atividade:has(#meta-sem:checked) .so-alvo",
+		".form-atividade:not(:has(#meta-semanal:checked)) .so-xsemana",
+		".form-atividade:not(:has(#meta-dias:checked)) .so-dias",
+		".form-atividade:not(:has(#unidade-outra:checked)) .so-outra",
+		".form-atividade .nota-condicional",
+		"display:none",
+	} {
+		if !strings.Contains(bloco, s) {
+			t.Errorf("@supports :has() sem %q", s)
+		}
+	}
+	// Fora do @supports, nada de .so-* escondido (senão some sem :has()).
+	fora := strings.Replace(css, bloco, "", 1)
+	for _, m := range reRegra.FindAllStringSubmatch(fora, -1) {
+		if strings.Contains(m[1], ".so-") && strings.Contains(m[2], "display:none") {
+			t.Errorf("regra esconde campo condicional fora do @supports: %s", m[0])
+		}
+	}
+}

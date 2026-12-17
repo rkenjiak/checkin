@@ -4,10 +4,12 @@ import "checkin/static"
 
 templ Base(p Pagina) {
 	<!DOCTYPE html>
-	<html lang="pt-BR" class="h-full bg-stone-50">
+	<html lang="pt-BR" class="h-full">
 		<head>
 			<meta charset="utf-8"/>
-			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+			<meta name="theme-color" content="#FAF7F1" media="(prefers-color-scheme: light)"/>
+			<meta name="theme-color" content="#15120F" media="(prefers-color-scheme: dark)"/>
 			<meta name="htmx-config" content={ htmxConfig }/>
 			<title>
 				if p.Titulo != "" {
@@ -21,47 +23,66 @@ templ Base(p Pagina) {
 			<script src={ static.URL("js/htmx.min.js") } defer></script>
 			<script src={ static.URL("js/app.js") } defer></script>
 		</head>
-		<body class="min-h-full text-stone-900 antialiased">
-			<header class="border-b border-stone-200 bg-white">
-				<div class="mx-auto flex max-w-3xl items-center justify-between gap-4 px-4 py-3">
-					<a href="/" class="flex items-center gap-2 font-semibold tracking-tight">
+		<body class="min-h-full bg-fundo text-texto antialiased">
+			<a href="#conteudo" class="pular-conteudo">Pular para o conteúdo</a>
+			<header class="border-b border-borda bg-fundo">
+				<div class="mx-auto flex max-w-3xl items-center justify-between gap-4 px-4 py-2">
+					<a href="/" class="alvo flex items-center gap-2 rounded-lg font-semibold tracking-tight">
 						<img src={ static.URL("img/icon.svg") } alt="" class="size-7"/>
 						CheckIn
 					</a>
 					if p.Usuario != nil {
-						<div class="flex items-center gap-3 text-sm text-stone-600">
+						<div class="flex items-center gap-3 text-sm text-texto-secundario">
 							<span title={ p.Usuario.Email }>Olá, { p.Usuario.PrimeiroNome() }</span>
 							if p.PodeSair {
 								<form method="post" action="/sair">
-									<button type="submit" class="botao botao-secundario px-3 py-1.5">Sair</button>
+									@Botao(OpBotao{Variante: BotaoSecundario, Classe: "px-3"}) {
+										Sair
+									}
 								</form>
 							}
 						</div>
 					}
 				</div>
 			</header>
-			<main class="mx-auto max-w-3xl px-4 py-8">
+			<main id="conteudo" class="mx-auto max-w-3xl px-4 py-8">
 				{ children... }
 			</main>
-			<div
-				id="aviso"
-				role="alert"
-				hidden
-				class="fixed inset-x-4 bottom-4 mx-auto flex max-w-md items-start gap-3 rounded-lg bg-stone-900 px-4 py-3 text-sm text-white shadow-lg"
-			>
-				<p data-mensagem class="flex-1"></p>
-				<button type="button" data-fechar-aviso class="text-stone-300 hover:text-white" aria-label="Fechar aviso">✕</button>
-			</div>
+			@regiaoAvisos(p.Aviso)
 		</body>
 	</html>
 }
 
 templ PaginaErro(p Pagina, status int, mensagem string) {
 	@Base(p) {
-		<div class="rounded-xl border border-stone-200 bg-white p-8 text-center">
-			<p class="text-sm font-semibold text-marca-600">Erro { status }</p>
+		@Cartao("p-8 text-center") {
+			<p class="text-sm font-semibold text-marca-texto">Erro { status }</p>
 			<h1 class="mt-2 text-xl font-semibold">{ mensagem }</h1>
-			<a href="/" class="botao botao-secundario mt-6">Voltar ao início</a>
-		</div>
+			@Botao(OpBotao{Variante: BotaoSecundario, Href: "/", Classe: "mt-6"}) {
+				Voltar ao início
+			}
+		}
 	}
+}
+
+// regiaoAvisos é a ÚNICA região de avisos da página (docs/UX.md §5.2): avisos
+// comuns entram em #avisos (role="status", polido); erros no filho
+// role="alert". Ambos existem desde o carregamento, para o leitor de tela
+// anunciar o que for inserido depois. O <template> é o molde que o app.js
+// clona para avisos criados no navegador (sem HTML montado em JS). Um aviso
+// vindo do servidor (Pagina.Aviso) já nasce dentro dela.
+templ regiaoAvisos(aviso OpAviso) {
+	<div id="avisos" role="status" aria-live="polite" class="avisos">
+		<div id="avisos-erro" role="alert" class="avisos-erro">
+			if aviso.Mensagem != "" && aviso.tipoOuInfo() == AvisoErro {
+				@Aviso(aviso)
+			}
+		</div>
+		if aviso.Mensagem != "" && aviso.tipoOuInfo() != AvisoErro {
+			@Aviso(aviso)
+		}
+	</div>
+	<template id="modelo-aviso">
+		@Aviso(OpAviso{})
+	</template>
 }

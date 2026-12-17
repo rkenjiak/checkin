@@ -1,48 +1,335 @@
-/* Fonte do Tailwind. O CSS final (app.css) é gerado por `make generate`/`make dev`. */
+/* static/css/tailwind.css — CheckIn · design system "Caderno Vivo"
+   Tailwind v4 standalone · CSP style-src 'self' (nenhum style="" nos templates)
+   Tema: claro por padrão; escuro AUTOMÁTICO via prefers-color-scheme (sem cookie, sem data-tema).
+   Tokens e contrastes: docs/IDENTIDADE_VISUAL.md §3 e §11. O teste static/contraste_test.go
+   lê os --cor-* daqui e confere a tabela de contrastes (§3.3) nos dois modos.
+   O CSS final (app.css) é gerado por `make generate`/`make dev`. */
 @import "tailwindcss" source(none);
 @source "../../internal/web/views/**/*.templ";
 @source "../js/app.js";
 
-@theme {
-  --color-marca-50: oklch(98.7% 0.022 95.277);
-  --color-marca-100: oklch(96.2% 0.059 95.617);
-  --color-marca-500: oklch(76.9% 0.188 70.08);
-  --color-marca-600: oklch(66.6% 0.179 58.318);
-  --color-marca-700: oklch(55.5% 0.163 48.998);
+/* 1. Tokens semânticos. Claro = padrão. */
+:root {
+  color-scheme: light dark;
+
+  --cor-fundo: oklch(97.6% 0.008 78);             /* #FAF7F1 */
+  --cor-superficie: oklch(100% 0 0);              /* #FFFFFF */
+  --cor-superficie-sutil: oklch(94.6% 0.011 75);  /* #F2ECE5 */
+  --cor-borda: oklch(88.5% 0.012 75);             /* #DED8D1 decorativa */
+  --cor-borda-forte: oklch(61% 0.015 70);         /* #89827A ≥3:1 */
+  --cor-texto: oklch(22% 0.012 62);               /* #1F1915 */
+  --cor-texto-secundario: oklch(44.5% 0.014 65);  /* #5A524C */
+  --cor-texto-suave: oklch(51% 0.012 68);         /* #6B655F */
+
+  --cor-marca: oklch(55.5% 0.16 40);              /* #BD4919 */
+  --cor-marca-hover: oklch(49% 0.145 39);         /* #A13A12 */
+  --cor-marca-suave: oklch(94.8% 0.025 48);       /* #FDE9E0 */
+  --cor-marca-texto: oklch(46.5% 0.135 39);       /* #953713 */
+  --cor-sobre-marca: oklch(99.2% 0.003 75);       /* #FEFCFA */
+
+  --cor-sucesso: oklch(50.5% 0.118 154);          /* #187844 */
+  --cor-sucesso-suave: oklch(94.8% 0.028 154);    /* #E0F4E5 */
+  --cor-sucesso-texto: oklch(43.5% 0.105 154);    /* #0B6135 */
+  --cor-sucesso-borda: oklch(83.5% 0.062 154);    /* #AAD5B7 decorativa */
+  --cor-parcial: oklch(62% 0.13 76);              /* #B27901 */
+  --cor-parcial-suave: oklch(95.5% 0.036 84);     /* #FCEFD5 */
+  --cor-parcial-texto: oklch(47.5% 0.1 72);       /* #7E5104 */
+  --cor-pendente-suave: oklch(94% 0.01 74);       /* #EFEAE4 */
+  --cor-pendente-texto: oklch(48.5% 0.013 68);    /* #645E57 */
+  --cor-perigo: oklch(52% 0.185 22);              /* #BC2534 */
+  --cor-perigo-suave: oklch(95% 0.024 20);        /* #FEE9E8 */
+  --cor-perigo-texto: oklch(46.5% 0.168 22);      /* #A31C2B */
+  --cor-perigo-borda: oklch(84% 0.072 20);        /* #F6B8B7 decorativa */
+  --cor-aviso: oklch(62.5% 0.14 62);              /* #C2710E */
+  --cor-aviso-suave: oklch(95.2% 0.032 68);       /* #FEECD9 */
+  --cor-aviso-texto: oklch(46.5% 0.112 58);       /* #864600 */
+  --cor-aviso-borda: oklch(84.5% 0.075 64);       /* #EFC299 decorativa */
+
+  /* Destaque de atividade: no MVP = marca. Cor por atividade na v1.1. */
+  --destaque: var(--cor-marca);
+  --destaque-suave: var(--cor-marca-suave);
+  --destaque-texto: var(--cor-marca-texto);
+
+  --sombra-cartao: 0 1px 2px oklch(22% 0.02 60 / 0.05), 0 4px 12px -4px oklch(22% 0.02 60 / 0.06);
+  --sombra-flutuante: 0 8px 24px -6px oklch(22% 0.02 60 / 0.14), 0 2px 6px oklch(22% 0.02 60 / 0.06);
 }
 
+@media (prefers-color-scheme: dark) {
+  :root {
+    --cor-fundo: oklch(18.5% 0.008 62);           /* #15120F */
+    --cor-superficie: oklch(23.2% 0.01 62);       /* #211C19 */
+    --cor-superficie-sutil: oklch(28.5% 0.012 64);/* #2E2924 */
+    --cor-borda: oklch(34% 0.012 64);             /* #3D3732 */
+    --cor-borda-forte: oklch(56% 0.014 65);       /* #7A736C */
+    --cor-texto: oklch(94.2% 0.007 78);           /* #EEEBE7 */
+    --cor-texto-secundario: oklch(77.5% 0.01 74); /* #BAB5AF */
+    --cor-texto-suave: oklch(67.5% 0.01 72);      /* #9B9690 */
+
+    --cor-marca: oklch(71.5% 0.148 44);           /* #EE8150 */
+    --cor-marca-hover: oklch(76.5% 0.135 46);     /* #F89666 */
+    --cor-marca-suave: oklch(29.5% 0.048 42);     /* #412419 */
+    --cor-marca-texto: oklch(79.5% 0.118 46);     /* #FBA47A */
+    --cor-sobre-marca: oklch(18% 0.014 42);       /* #17100D texto ESCURO sobre preenchidos */
+
+    --cor-sucesso: oklch(69.5% 0.135 154);        /* #4DB575 */
+    --cor-sucesso-suave: oklch(28% 0.044 154);    /* #162F1F */
+    --cor-sucesso-texto: oklch(79.5% 0.12 154);   /* #7AD399 */
+    --cor-sucesso-borda: oklch(42% 0.072 154);    /* #2A583B */
+    --cor-parcial: oklch(77% 0.135 80);           /* #E1AA40 */
+    --cor-parcial-suave: oklch(29.5% 0.046 75);   /* #3A2910 */
+    --cor-parcial-texto: oklch(83.5% 0.118 82);   /* #EFC16A */
+    --cor-pendente-suave: oklch(27% 0.01 62);     /* #2A2522 */
+    --cor-pendente-texto: oklch(72.5% 0.01 70);   /* #AAA5A0 */
+    --cor-perigo: oklch(68% 0.172 22);            /* #F06567 */
+    --cor-perigo-suave: oklch(28% 0.055 20);      /* #401D1D */
+    --cor-perigo-texto: oklch(78.5% 0.118 22);    /* #FC9A97 */
+    --cor-perigo-borda: oklch(44% 0.095 22);      /* #7F3A3A */
+    --cor-aviso: oklch(75% 0.14 66);              /* #E99A3F */
+    --cor-aviso-suave: oklch(29% 0.048 60);       /* #3D2511 */
+    --cor-aviso-texto: oklch(83% 0.115 68);       /* #F9B972 */
+    --cor-aviso-borda: oklch(45% 0.082 62);       /* #754A20 */
+
+    --sombra-cartao: inset 0 1px 0 oklch(100% 0 0 / 0.04);
+    --sombra-flutuante: 0 12px 28px -8px oklch(0% 0 0 / 0.55);
+  }
+}
+
+/* 2. Ponte para utilitários. Raios: padrões do Tailwind (lg 8 · xl 12 · 2xl 16 · 3xl 24). */
+@theme inline {
+  --color-*: initial;
+  /* Fonte do sistema; a "Plus Jakarta Sans" auto-hospedada entra na CI-25. */
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  --color-fundo: var(--cor-fundo);
+  --color-superficie: var(--cor-superficie);
+  --color-superficie-sutil: var(--cor-superficie-sutil);
+  --color-borda: var(--cor-borda);
+  --color-borda-forte: var(--cor-borda-forte);
+  --color-texto: var(--cor-texto);
+  --color-texto-secundario: var(--cor-texto-secundario);
+  --color-texto-suave: var(--cor-texto-suave);
+
+  --color-marca: var(--cor-marca);
+  --color-marca-hover: var(--cor-marca-hover);
+  --color-marca-suave: var(--cor-marca-suave);
+  --color-marca-texto: var(--cor-marca-texto);
+  --color-sobre-marca: var(--cor-sobre-marca);
+
+  --color-sucesso: var(--cor-sucesso);
+  --color-sucesso-suave: var(--cor-sucesso-suave);
+  --color-sucesso-texto: var(--cor-sucesso-texto);
+  --color-sucesso-borda: var(--cor-sucesso-borda);
+  --color-parcial: var(--cor-parcial);
+  --color-parcial-suave: var(--cor-parcial-suave);
+  --color-parcial-texto: var(--cor-parcial-texto);
+  --color-pendente-suave: var(--cor-pendente-suave);
+  --color-pendente-texto: var(--cor-pendente-texto);
+  --color-perigo: var(--cor-perigo);
+  --color-perigo-suave: var(--cor-perigo-suave);
+  --color-perigo-texto: var(--cor-perigo-texto);
+  --color-perigo-borda: var(--cor-perigo-borda);
+  --color-aviso: var(--cor-aviso);
+  --color-aviso-suave: var(--cor-aviso-suave);
+  --color-aviso-texto: var(--cor-aviso-texto);
+  --color-aviso-borda: var(--cor-aviso-borda);
+
+  --color-destaque: var(--destaque);
+  --color-destaque-suave: var(--destaque-suave);
+  --color-destaque-texto: var(--destaque-texto);
+
+  --shadow-cartao: var(--sombra-cartao);
+  --shadow-flutuante: var(--sombra-flutuante);
+
+  --ease-padrao: cubic-bezier(0.2, 0, 0, 1);
+  --ease-carimbo: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --animate-carimbo: carimbo 380ms var(--ease-carimbo);
+  --animate-pulso: pulso 220ms var(--ease-carimbo);
+  --animate-entrar: entrar 260ms var(--ease-padrao);
+
+  @keyframes carimbo { 0% { scale: 0.84; } 55% { scale: 1.09; } 100% { scale: 1; } }
+  @keyframes pulso { 0%, 100% { scale: 1; } 45% { scale: 1.14; } }
+  @keyframes entrar { from { opacity: 0; translate: 0 8px; } to { opacity: 1; translate: 0 0; } }
+}
+
+/* 3. Base */
 @layer base {
-  /* Esmaece o elemento que o htmx está removendo (hx-swap com swap:150ms). */
-  .htmx-swapping {
-    opacity: 0;
-    transition: opacity 150ms ease-out;
-  }
+  html { -webkit-tap-highlight-color: transparent; }
+  body { @apply bg-fundo font-sans text-base text-texto antialiased; }
+  :focus-visible { outline: 2px solid var(--cor-marca); outline-offset: 2px; }
+  .htmx-swapping { opacity: 0; transition: opacity 150ms ease-out; }
 }
 
+/* 4. Componentes (usados pelos componentes Templ) */
 @layer components {
-  .campo {
-    @apply block w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-xs
-      focus:border-marca-500 focus:ring-2 focus:ring-marca-500/30 focus:outline-none
-      aria-invalid:border-red-500 aria-invalid:ring-red-500/20;
-  }
-  .rotulo {
-    @apply mb-1 block text-sm font-medium text-stone-700;
-  }
-  .erro-campo {
-    @apply mt-1 text-sm text-red-600;
-  }
+  .cartao { @apply rounded-2xl border border-borda bg-superficie p-4 shadow-cartao lg:p-5; }
+
   .botao {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold
-      transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marca-600
-      disabled:opacity-50 cursor-pointer;
+    @apply inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-2 rounded-xl px-4
+      text-base font-semibold transition-colors duration-150
+      active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50
+      aria-disabled:pointer-events-none aria-disabled:opacity-50;
   }
-  .botao-primario {
-    @apply bg-marca-600 text-white hover:bg-marca-700;
+  .botao-primario   { @apply bg-marca text-sobre-marca hover:bg-marca-hover; }
+  .botao-secundario { @apply border border-borda-forte bg-superficie text-texto hover:bg-superficie-sutil; }
+  .botao-perigo     { @apply bg-perigo text-sobre-marca; }
+  .botao-fantasma   { @apply text-marca-texto hover:bg-marca-suave; }
+
+  /* Sim/não: <button aria-pressed> com rótulo ESTÁVEL ("Academia feita hoje") */
+  .botao-checkin {
+    @apply grid size-14 shrink-0 cursor-pointer place-items-center rounded-full border-2 border-borda-forte
+      bg-superficie text-texto-suave transition-colors duration-150 active:scale-90 lg:size-12;
   }
-  .botao-secundario {
-    @apply border border-stone-300 bg-white text-stone-700 hover:bg-stone-50;
+  .botao-checkin[aria-pressed="true"] { @apply border-sucesso bg-sucesso text-sobre-marca; }
+
+  /* Valor rápido: rótulo livre vindo da atividade ("+250 ml", "+5", "+0,5 h") */
+  .chip-rapido {
+    @apply inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center whitespace-nowrap rounded-xl
+      border border-borda bg-superficie-sutil px-3 text-sm font-semibold tabular-nums text-texto
+      transition-colors duration-150 hover:border-destaque hover:bg-destaque-suave hover:text-destaque-texto active:scale-95;
   }
-  .botao-perigo {
-    @apply text-red-700 hover:bg-red-50;
+  .chip-rapido-primario { @apply border-destaque bg-destaque text-sobre-marca hover:bg-marca-hover hover:text-sobre-marca; }
+
+  .campo {
+    @apply block min-h-11 w-full rounded-xl border border-borda-forte bg-superficie px-3.5 py-2.5 text-base text-texto
+      placeholder:text-texto-suave focus-visible:border-marca aria-invalid:border-perigo;
   }
+
+  .rotulo     { @apply mb-1 block text-sm font-medium text-texto; }
+  .erro-campo { @apply mt-1 text-sm text-perigo-texto; }
+  .dica-campo { @apply mt-1 text-sm text-texto-suave; }
+  .erro-formulario { @apply mb-4 rounded-lg bg-perigo-suave px-3 py-2 text-sm text-perigo-texto; }
+
+  /* Checkbox/radio dentro do rótulo: o <label> inteiro é o alvo (44 px). */
+  .marcador {
+    @apply inline-flex min-h-11 min-w-11 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm text-texto;
+  }
+  .marcador input { @apply size-5 shrink-0 cursor-pointer accent-marca; }
+
+  /* Alvo de toque mínimo (44 × 44) para links que não são .botao. */
+  .alvo { @apply inline-flex min-h-11 min-w-11 items-center; }
+  .pular-conteudo {
+    @apply sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:inline-flex
+      focus:min-h-11 focus:items-center focus:rounded-xl focus:bg-superficie focus:px-4 focus:font-semibold
+      focus:text-marca-texto focus:shadow-flutuante;
+  }
+
+  /* Região ÚNICA de avisos (UX §5.2): #avisos role="status" + filho role="alert".
+     Celular: largura total − 32 px, acima da área segura; PC: canto inferior direito, 360 px. */
+  .avisos {
+    @apply pointer-events-none fixed inset-x-4 z-40 mx-auto flex max-w-md flex-col gap-2
+      lg:right-6 lg:left-auto lg:w-90;
+    bottom: calc(1rem + env(safe-area-inset-bottom));
+  }
+  .avisos-erro { @apply flex flex-col gap-2; }
+  .aviso {
+    @apply pointer-events-auto flex items-start gap-2 rounded-xl bg-texto py-1 pr-1 pl-4 text-sm
+      text-fundo shadow-flutuante;
+  }
+  .aviso[data-tipo="erro"] { @apply bg-perigo text-sobre-marca; }
+  .aviso :focus-visible { outline-color: currentColor; }
+  .aviso-fechar { @apply grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg; }
+
+  .estado-vazio {
+    @apply flex flex-col items-center gap-1 rounded-2xl border border-dashed border-borda-forte px-6 py-10
+      text-center;
+  }
+  .estado-vazio-icone { @apply mb-2 grid size-12 place-items-center rounded-full bg-superficie-sutil text-texto-suave; }
+
+  .nota-condicional { @apply font-normal text-texto-suave; }
+  /* Aviso junto de um campo (ex.: trocar o modo da meta recomeça a sequência). */
+  .nota-aviso { @apply rounded-lg border border-aviso-borda bg-aviso-suave px-3 py-2 text-sm text-aviso-texto; }
+
+  /* Faixa de status sob o cabeçalho (UX §6): "Atividade arquivada · Desarquivar". */
+  .faixa {
+    @apply flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-aviso-borda
+      bg-aviso-suave py-1 pr-1 pl-4 text-sm font-medium text-aviso-texto;
+  }
+
+  /* Zona de perigo da edição (UX §3.6): ações que tiram a atividade de uso. */
+  .zona-perigo { @apply space-y-3 rounded-2xl border border-perigo-borda p-4 lg:p-5; }
+  .zona-perigo-titulo { @apply text-base font-semibold text-perigo-texto; }
+
+  /* Opção (radio/checkbox) com cara de cartão, segmento ou chip. O input fica
+     por cima, invisível mas clicável e focável; estado e foco aparecem no irmão
+     .opcao-corpo (seletor +, sem depender de :has()). */
+  .opcao { @apply relative flex min-w-11 cursor-pointer; }
+  .opcao-entrada { @apply absolute inset-0 z-10 m-0 size-full cursor-pointer appearance-none opacity-0 disabled:cursor-not-allowed; }
+  .opcao-corpo {
+    @apply flex min-h-11 w-full flex-col items-center justify-center rounded-xl border border-borda-forte bg-superficie
+      px-3 py-2 text-center text-sm font-semibold text-texto transition-colors duration-150;
+  }
+  .opcao-descricao { @apply text-sm font-normal text-texto-secundario; }
+  .opcao-entrada:checked + .opcao-corpo { @apply border-marca bg-marca-suave text-marca-texto; }
+  .opcao-entrada:checked + .opcao-corpo .opcao-descricao { @apply text-marca-texto; }
+  .opcao-entrada:focus-visible + .opcao-corpo { outline: 2px solid var(--cor-marca); outline-offset: 2px; }
+  .opcao-entrada[aria-invalid="true"] + .opcao-corpo { @apply border-perigo; }
+  .opcao-entrada:disabled + .opcao-corpo { @apply opacity-50; }
+  .opcao-cartao .opcao-corpo { @apply min-h-20 gap-1 border-2 px-2 py-3; }
+  .opcao-chip .opcao-corpo { @apply rounded-full px-4; }
+  /* Chips de dia: círculos de 44 px com 8 px entre si (UX §7); em telas estreitas quebram linha. */
+  .dias-semana { @apply flex flex-wrap gap-2; }
+  .opcao-dia .opcao-corpo { @apply size-11 rounded-full px-0 py-0; }
+
+  /* Stepper: [−] n [+]. Os botões nascem hidden e o app.js os mostra; sem JS
+     fica o campo numérico. */
+  .stepper { @apply flex flex-wrap items-center gap-2; }
+
+  .selo { @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums; }
+  .selo-sucesso  { @apply bg-sucesso-suave text-sucesso-texto; }
+  .selo-parcial  { @apply bg-parcial-suave text-parcial-texto; }
+  .selo-pendente { @apply bg-pendente-suave text-pendente-texto; }
+  .selo-marca    { @apply bg-marca-suave text-marca-texto; }
+
+  /* <progress aria-hidden="true">. Regras -webkit- e -moz- SEPARADAS: um seletor
+     inválido derruba a regra inteira, então não podem ser agrupadas. */
+  .barra-progresso { @apply block h-2 w-full appearance-none overflow-hidden rounded-full border-0 bg-superficie-sutil; }
+  .barra-progresso::-webkit-progress-bar { background: var(--cor-superficie-sutil); border-radius: 9999px; }
+  .barra-progresso::-webkit-progress-value { background: var(--destaque); border-radius: 9999px; }
+  .barra-progresso::-moz-progress-bar { background: var(--destaque); border-radius: 9999px; }
+  .barra-progresso[data-estado="feito"]::-webkit-progress-value { background: var(--cor-sucesso); }
+  .barra-progresso[data-estado="feito"]::-moz-progress-bar { background: var(--cor-sucesso); }
+
+  /* Calendário: forma + ícone por estado (seção 8) */
+  .dia {
+    @apply relative flex aspect-square min-h-11 flex-col items-center justify-center gap-0.5 rounded-lg
+      border-2 border-transparent text-sm font-semibold tabular-nums text-texto;
+  }
+  .dia[data-estado="feito"]          { @apply border-sucesso bg-sucesso text-sobre-marca; }
+  .dia[data-estado="parcial"]        { @apply border-parcial text-parcial-texto;
+                                       background: linear-gradient(to top, var(--cor-parcial-suave) 50%, var(--cor-superficie) 50%); }
+  .dia[data-estado="nao-cumprido"]   { @apply bg-pendente-suave text-pendente-texto; }
+  .dia[data-estado="extra"]          { @apply border-sucesso text-sucesso-texto; }
+  .dia[data-estado="nao-programado"] { @apply font-normal text-texto-suave; }
+  .dia[data-estado="futuro"]         { @apply font-normal text-texto-suave; }
+  .dia[aria-current="date"]          { box-shadow: 0 0 0 2px var(--cor-superficie), 0 0 0 4px var(--cor-marca); }
+}
+
+/* 5. Formulário de atividade (docs/UX.md §3.6): campos que não se aplicam somem
+   por :has(), sem JS. Fora de @layer para vencer utilitários de display. Sem
+   suporte a :has(), nada some, as notas "(só para …)" aparecem e o servidor
+   ignora o que não se aplica. */
+@supports selector(:has(*)) {
+  .form-atividade:not(:has(#tipo-contagem:checked, #tipo-quantidade:checked)) :is(.so-medida, .so-alvo) { display: none; }
+  .form-atividade:has(#meta-sem:checked) .so-alvo { display: none; }
+  .form-atividade:not(:has(#meta-semanal:checked)) .so-xsemana { display: none; }
+  .form-atividade:not(:has(#meta-dias:checked)) .so-dias { display: none; }
+  .form-atividade:not(:has(#unidade-outra:checked)) .so-outra { display: none; }
+  .form-atividade:has([data-modo-salvo]:checked) .so-troca-modo { display: none; }
+  .form-atividade .nota-condicional { display: none; }
+}
+
+/* 6. Celebração serena: só no fragmento marcado pelo servidor */
+[data-celebrar] .botao-checkin,
+[data-celebrar] .chip-rapido-primario { animation: var(--animate-carimbo); }
+.pulso-numero { display: inline-block; animation: var(--animate-pulso); }
+.aviso-entrar { animation: var(--animate-entrar); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .botao:active, .botao-checkin:active, .chip-rapido:active { scale: none; }
 }

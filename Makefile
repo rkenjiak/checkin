@@ -7,6 +7,7 @@ AIR_VERSAO           := v1.67.6
 GOLANGCI_LINT_VERSAO := v2.16.0
 TAILWIND_VERSAO      := v4.3.5
 HTMX_VERSAO          := 2.0.11
+GOVULNCHECK_VERSAO   := v1.10.0
 
 BIN      := $(CURDIR)/bin
 SQLC     := $(BIN)/sqlc-$(SQLC_VERSAO)
@@ -85,6 +86,10 @@ lint: $(LINT) ## gofmt + go vet + golangci-lint
 	@test -z "$$(gofmt -l cmd internal static tools)" || (gofmt -l cmd internal static tools && echo "arquivos acima não estão formatados (rode: gofmt -w cmd internal static tools)" && exit 1)
 	go vet ./...
 	$(LINT) run
+
+.PHONY: vuln
+vuln: ## Procura vulnerabilidades conhecidas que o código realmente usa (govulncheck)
+	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSAO) ./...
 
 .PHONY: verificar-gerado
 verificar-gerado: generate ## Falha se o código gerado commitado estiver desatualizado

@@ -1,9 +1,8 @@
 package handlers
 
 import (
+	"errors"
 	"net/http"
-
-	"github.com/a-h/templ"
 
 	"checkin/internal/domain"
 	"checkin/internal/web/views"
@@ -13,23 +12,69 @@ import (
 // está configurado (views.htmxConfig) para trocar o conteúdo nesse status.
 const statusInvalido = http.StatusUnprocessableEntity
 
-func entradaDoForm(r *http.Request) domain.EntradaAtividade {
+// destinoAposCriar é para onde a criação leva: a Hoje (RF-02), que na 0.2.0
+// ainda redireciona para /atividades.
+const destinoAposCriar = "/"
+
+// entradaDoForm lê o formulário de atividade. A unidade vem do chip escolhido
+// (unidade_opcao) ou, com "outra", do campo livre (unidade); outra informa
+// qual dos dois, para reexibir o formulário como estava.
+func entradaDoForm(r *http.Request) (e domain.EntradaAtividade, outra bool) {
+	_ = r.ParseForm() // erro de parse = campos vazios, que a validação recusa
+	f := r.PostForm
+	unidade, outra := views.LerUnidade(f.Get("unidade_opcao"), f.Get("unidade"))
 	return domain.EntradaAtividade{
-		Nome:       r.PostFormValue("nome"),
-		Descricao:  r.PostFormValue("descricao"),
-		Frequencia: r.PostFormValue("frequencia"),
-		Meta:       r.PostFormValue("meta"),
-	}
+		Nome:           f.Get("nome"),
+		Descricao:      f.Get("descricao"),
+		Tipo:           f.Get("tipo"),
+		Unidade:        unidade,
+		ValoresRapidos: f["valor_rapido"],
+		ModoMeta:       f.Get("modo_meta"),
+		AlvoDia:        f.Get("alvo_dia"),
+		VezesSemana:    f.Get("vezes_semana"),
+		DiasSemana:     f["dias"],
+	}, outra
 }
 
-func formComErros(id int64, e domain.EntradaAtividade, erros domain.ErrosValidacao) views.FormAtividade {
-	return views.FormAtividade{
-		ID: id, Nome: e.Nome, Descricao: e.Descricao,
-		Frequencia: e.Frequencia, Meta: e.Meta, Erros: erros,
+// redirecionar encerra um POST que deu certo: 303 sem htmx; com htmx,
+// HX-Redirect (o XHR seguiria o 303 e trocaria só o formulário).
+func redirecionar(w http.ResponseWriter, r *http.Request, destino string) {
+	if ehHTMX(r) {
+		w.Header().Set("HX-Redirect", destino)
+		w.WriteHeader(http.StatusOK)
+		return
 	}
+	http.Redirect(w, r, destino, http.StatusSeeOther)
 }
 
-// ListarAtividades: GET /atividades
+// formInvalido devolve 422: com htmx, só o formulário; sem, a página inteira
+// (o autofocus no primeiro campo com erro faz o foco sem JS).
+func (h *Handlers) formInvalido(w http.ResponseWriter, r *http.Request, titulo string, form views.FormAtividade) {
+	if ehHTMX(r) {
+		h.render(w, r, statusInvalido, views.FormularioAtividade(form))
+		return
+	}
+	h.render(w, r, statusInvalido, views.PaginaFormAtividade(h.pagina(r, titulo), form))
+}
+
+// obterAtividade lê a atividade do caminho; de outro usuário (ou inexistente)
+// já responde 404 e devolve ok=false.
+func (h *Handlers) obterAtividade(w http.ResponseWriter, r *http.Request) (domain.Atividade, bool) {
+	id, ok := idDoCaminho(r)
+	if !ok {
+		h.naoEncontrado(w, r)
+		return domain.Atividade{}, false
+	}
+	a, err := h.store.ObterAtividade(r.Context(), usuario(r).ID, id)
+	if err != nil {
+		h.tratarErro(w, r, err)
+		return domain.Atividade{}, false
+	}
+	return a, true
+}
+
+// ListarAtividades: GET /atividades — as ativas, em ordem alfabética, e o
+// link "Arquivadas (n)" quando há alguma.
 func (h *Handlers) ListarAtividades(w http.ResponseWriter, r *http.Request) {
 	u := usuario(r)
 	atividades, err := h.store.ListarAtividades(r.Context(), u.ID)
@@ -37,17 +82,89 @@ func (h *Handlers) ListarAtividades(w http.ResponseWriter, r *http.Request) {
 		h.erroInterno(w, r, err)
 		return
 	}
-	h.render(w, r, http.StatusOK, views.PaginaAtividades(h.pagina(r, "Atividades"), views.FormVazio(), atividades))
+	arquivadas, err := h.store.ContarArquivadas(r.Context(), u.ID)
+	if err != nil {
+		h.erroInterno(w, r, err)
+		return
+	}
+	h.render(w, r, http.StatusOK, views.PaginaAtividades(h.paginaComAviso(r, "Atividades"), atividades, arquivadas))
 }
 
-// CriarAtividade: POST /atividades
+// ListarArquivadas: GET /atividades/arquivadas
+func (h *Handlers) ListarArquivadas(w http.ResponseWriter, r *http.Request) {
+	arquivadas, err := h.store.ListarArquivadas(r.Context(), usuario(r).ID)
+	if err != nil {
+		h.erroInterno(w, r, err)
+		return
+	}
+	h.render(w, r, http.StatusOK, views.PaginaArquivadas(h.pagina(r, "Arquivadas"), arquivadas))
+}
+
+// ArquivarAtividade: POST /atividades/{id}/arquivar (zona de perigo de
+// Editar). Leva à página da atividade, que mostra a faixa com [Desarquivar].
+func (h *Handlers) ArquivarAtividade(w http.ResponseWriter, r *http.Request) {
+	id, ok := idDoCaminho(r)
+	if !ok {
+		h.naoEncontrado(w, r)
+		return
+	}
+	a, err := h.store.ArquivarAtividade(r.Context(), usuario(r).ID, id)
+	if err != nil {
+		h.tratarErro(w, r, err)
+		return
+	}
+	redirecionar(w, r, views.URLAtividade(a.ID))
+}
+
+// DesarquivarAtividade: POST /atividades/{id}/desarquivar (faixa da página
+// da atividade e Arquivadas). Com voltar=arquivadas, volta para a lista de
+// arquivadas; senão, para a página da atividade.
+func (h *Handlers) DesarquivarAtividade(w http.ResponseWriter, r *http.Request) {
+	id, ok := idDoCaminho(r)
+	if !ok {
+		h.naoEncontrado(w, r)
+		return
+	}
+	a, err := h.store.DesarquivarAtividade(r.Context(), usuario(r).ID, id)
+	if err != nil {
+		h.tratarErro(w, r, err)
+		return
+	}
+	destino := views.URLAtividade(a.ID)
+	if r.PostFormValue("voltar") == views.VoltarArquivadas {
+		destino = views.URLArquivadas
+	}
+	redirecionar(w, r, destino)
+}
+
+// atividadeArquivada responde 409 a quem tenta alterar uma arquivada, que é
+// somente leitura (RF-06). Sem JS, página de erro; com htmx (que não troca o
+// conteúdo em 4xx), HX-Redirect para a página da atividade, onde a faixa
+// "Atividade arquivada · Desarquivar" explica o porquê.
+func (h *Handlers) atividadeArquivada(w http.ResponseWriter, r *http.Request, a domain.Atividade) {
+	if ehHTMX(r) {
+		w.Header().Set("HX-Redirect", views.URLAtividade(a.ID))
+		w.WriteHeader(http.StatusConflict)
+		return
+	}
+	h.paginaErro(w, r, http.StatusConflict, "Esta atividade está arquivada. Desarquive para editar.")
+}
+
+// NovaAtividade: GET /atividades/nova[?modelo=<slug>] — com um modelo
+// conhecido, o formulário vem pré-preenchido; slug desconhecido abre vazio.
+func (h *Handlers) NovaAtividade(w http.ResponseWriter, r *http.Request) {
+	form := formNova(r.URL.Query().Get("modelo"))
+	h.render(w, r, http.StatusOK, views.PaginaFormAtividade(h.paginaComAviso(r, "Nova atividade"), form))
+}
+
+// CriarAtividade: POST /atividades/nova
 func (h *Handlers) CriarAtividade(w http.ResponseWriter, r *http.Request) {
 	u := usuario(r)
-	entrada := entradaDoForm(r)
+	entrada, outra := entradaDoForm(r)
 
 	dados, erros := domain.ValidarAtividade(entrada)
 	if erros == nil {
-		_, err := h.store.CriarAtividade(r.Context(), u.ID, dados)
+		_, err := h.store.CriarAtividade(r.Context(), u.ID, dados, h.hoje())
 		if ev, ok := domain.ComoErrosValidacao(err); ok {
 			erros = ev
 		} else if err != nil {
@@ -55,143 +172,76 @@ func (h *Handlers) CriarAtividade(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-
 	if erros != nil {
-		form := formComErros(0, entrada, erros)
-		if ehHTMX(r) {
-			h.render(w, r, statusInvalido, views.FormNovaAtividade(form))
-			return
-		}
-		atividades, err := h.store.ListarAtividades(r.Context(), u.ID)
-		if err != nil {
-			h.erroInterno(w, r, err)
-			return
-		}
-		h.render(w, r, statusInvalido, views.PaginaAtividades(h.pagina(r, "Atividades"), form, atividades))
+		form := views.FormDeEntrada(0, entrada, outra, erros)
+		form.Atalhos = atalhosModelos // página inteira (sem htmx) igual à do GET
+		h.formInvalido(w, r, "Nova atividade", form)
 		return
 	}
-
-	if !ehHTMX(r) {
-		http.Redirect(w, r, "/atividades", http.StatusSeeOther)
-		return
-	}
-	// Formulário limpo no lugar do antigo + lista atualizada fora da área alvo (OOB).
-	atividades, err := h.store.ListarAtividades(r.Context(), u.ID)
-	if err != nil {
-		h.erroInterno(w, r, err)
-		return
-	}
-	h.render(w, r, http.StatusOK, templ.Join(
-		views.FormNovaAtividade(views.FormVazio()),
-		views.ListaAtividades(atividades, true),
-	))
+	redirecionar(w, r, destinoAposCriar)
 }
 
-// LinhaAtividade: GET /atividades/{id} — fragmento da linha (usado no "Cancelar").
-func (h *Handlers) LinhaAtividade(w http.ResponseWriter, r *http.Request) {
-	if !ehHTMX(r) {
-		http.Redirect(w, r, "/atividades", http.StatusSeeOther)
-		return
-	}
-	id, ok := idDoCaminho(r)
+// VerAtividade: GET /atividades/{id} — página da atividade.
+func (h *Handlers) VerAtividade(w http.ResponseWriter, r *http.Request) {
+	a, ok := h.obterAtividade(w, r)
 	if !ok {
-		h.naoEncontrado(w, r)
 		return
 	}
-	a, err := h.store.ObterAtividade(r.Context(), usuario(r).ID, id)
-	if err != nil {
-		h.tratarErro(w, r, err)
-		return
-	}
-	h.render(w, r, http.StatusOK, views.LinhaAtividade(a))
+	h.render(w, r, http.StatusOK, views.PaginaAtividade(h.paginaComAviso(r, a.Nome), a))
 }
 
-// EditarAtividade: GET /atividades/{id}/editar — formulário inline (htmx) ou página.
+// EditarAtividade: GET /atividades/{id}/editar
 func (h *Handlers) EditarAtividade(w http.ResponseWriter, r *http.Request) {
-	id, ok := idDoCaminho(r)
+	a, ok := h.obterAtividade(w, r)
 	if !ok {
-		h.naoEncontrado(w, r)
 		return
 	}
-	a, err := h.store.ObterAtividade(r.Context(), usuario(r).ID, id)
-	if err != nil {
-		h.tratarErro(w, r, err)
+	if a.Arquivada() {
+		// Arquivada é somente leitura: a página dela tem a faixa [Desarquivar].
+		http.Redirect(w, r, views.URLAtividade(a.ID), http.StatusSeeOther)
 		return
 	}
-	form := views.FormDeAtividade(a)
-	if ehHTMX(r) {
-		h.render(w, r, http.StatusOK, views.LinhaEdicao(form))
-		return
-	}
-	h.render(w, r, http.StatusOK, views.PaginaEditarAtividade(h.pagina(r, "Editar "+a.Nome), form))
+	h.render(w, r, http.StatusOK, views.PaginaFormAtividade(h.paginaComAviso(r, "Editar "+a.Nome), views.FormDeAtividade(a)))
 }
 
-// AtualizarAtividade: POST /atividades/{id}
+// AtualizarAtividade: POST /atividades/{id}/editar
 func (h *Handlers) AtualizarAtividade(w http.ResponseWriter, r *http.Request) {
-	id, ok := idDoCaminho(r)
+	// Lê antes de validar: atividade de outro usuário é 404 mesmo com o
+	// formulário inválido.
+	a, ok := h.obterAtividade(w, r)
 	if !ok {
-		h.naoEncontrado(w, r)
 		return
 	}
-	u := usuario(r)
-	entrada := entradaDoForm(r)
+	if a.Arquivada() {
+		h.atividadeArquivada(w, r, a)
+		return
+	}
+	entrada, outra := entradaDoForm(r)
 
 	dados, erros := domain.ValidarAtividade(entrada)
-	var atualizada domain.Atividade
 	if erros == nil {
-		var err error
-		atualizada, err = h.store.AtualizarAtividade(r.Context(), u.ID, id, dados)
+		_, err := h.store.AtualizarAtividade(r.Context(), usuario(r).ID, a.ID, dados, h.hoje())
 		if ev, ok := domain.ComoErrosValidacao(err); ok {
 			erros = ev
+		} else if errors.Is(err, domain.ErrAtividadeArquivada) {
+			h.atividadeArquivada(w, r, a) // arquivada entre a leitura e o UPDATE
+			return
 		} else if err != nil {
 			h.tratarErro(w, r, err)
 			return
 		}
 	}
-
 	if erros != nil {
-		form := formComErros(id, entrada, erros)
-		if ehHTMX(r) {
-			h.render(w, r, statusInvalido, views.LinhaEdicao(form))
-			return
-		}
-		h.render(w, r, statusInvalido, views.PaginaEditarAtividade(h.pagina(r, "Editar atividade"), form))
+		form := views.FormDeEntrada(a.ID, entrada, outra, erros)
+		form.MetaAtual = a.DescricaoMeta()
+		form.ModoSalvo = string(a.ModoMeta)
+		h.formInvalido(w, r, "Editar "+a.Nome, form)
 		return
 	}
-
-	if ehHTMX(r) {
-		h.render(w, r, http.StatusOK, views.LinhaAtividade(atualizada))
-		return
+	destino := views.URLAtividade(a.ID)
+	if dados.Meta() != a.Meta() {
+		// RN-13: a meta nova vale a partir de hoje; o passado segue com a da época.
+		destino = comAviso(destino, avisoMetaNova)
 	}
-	http.Redirect(w, r, "/atividades", http.StatusSeeOther)
-}
-
-// ExcluirAtividade: POST /atividades/{id}/excluir
-func (h *Handlers) ExcluirAtividade(w http.ResponseWriter, r *http.Request) {
-	id, ok := idDoCaminho(r)
-	if !ok {
-		h.naoEncontrado(w, r)
-		return
-	}
-	u := usuario(r)
-	if err := h.store.ExcluirAtividade(r.Context(), u.ID, id); err != nil {
-		h.tratarErro(w, r, err)
-		return
-	}
-	if !ehHTMX(r) {
-		http.Redirect(w, r, "/atividades", http.StatusSeeOther)
-		return
-	}
-	// Resposta vazia remove a linha (hx-target="closest li"). Se a lista
-	// ficou vazia, enviamos a lista inteira via OOB para mostrar o estado vazio.
-	atividades, err := h.store.ListarAtividades(r.Context(), u.ID)
-	if err != nil {
-		h.erroInterno(w, r, err)
-		return
-	}
-	if len(atividades) > 0 {
-		w.WriteHeader(http.StatusOK)
-		return
-	}
-	h.render(w, r, http.StatusOK, views.ListaAtividades(nil, true))
+	redirecionar(w, r, destino)
 }

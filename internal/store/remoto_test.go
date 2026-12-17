@@ -2,11 +2,9 @@ package store_test
 
 import (
 	"context"
-	"errors"
 	"os"
 	"testing"
 
-	"checkin/internal/domain"
 	"checkin/internal/store"
 )
 
@@ -35,7 +33,7 @@ func TestBancoRemoto(t *testing.T) {
 	}
 
 	// Começa do zero e confere que as migrações são idempotentes.
-	for _, ddl := range []string{"DROP TABLE IF EXISTS atividades", "DROP TABLE IF EXISTS usuarios", "DROP TABLE IF EXISTS goose_db_version"} {
+	for _, ddl := range []string{"DROP TABLE IF EXISTS metas_anteriores", "DROP TABLE IF EXISTS atividades", "DROP TABLE IF EXISTS usuarios", "DROP TABLE IF EXISTS goose_db_version"} {
 		if _, err := sqlDB.ExecContext(ctx, ddl); err != nil {
 			t.Fatal(err)
 		}
@@ -56,29 +54,15 @@ func TestBancoRemoto(t *testing.T) {
 		t.Fatalf("upsert do usuário: %v (id %d ≠ %d)", err, deNovo.ID, u.ID)
 	}
 
-	dados := domain.DadosAtividade{Nome: "Ler", Frequencia: domain.FrequenciaDiaria, Meta: 1}
-	a, err := st.CriarAtividade(ctx, u.ID, dados)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := st.CriarAtividade(ctx, u.ID, domain.DadosAtividade{Nome: "LER", Frequencia: domain.FrequenciaSemanal, Meta: 2}); !errors.Is(err, domain.ErrNomeDuplicado) {
-		t.Fatalf("esperava ErrNomeDuplicado, veio %v", err)
-	}
+	// Mesmo roteiro do driver local: CHECKs, nome_chave (ÁGUA × água), NULLs.
+	testarAtividades(t, sqlDB, st)
 
-	dados.Meta = 3
-	if a, err = st.AtualizarAtividade(ctx, u.ID, a.ID, dados); err != nil || a.Meta != 3 {
-		t.Fatalf("atualizar: %v (meta %d)", err, a.Meta)
+	// Versionamento da meta: o trigger criado pelo goose em lote funciona aqui.
+	var gatilhos int
+	if err := sqlDB.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE type = 'trigger' AND name = 'guarda_meta_anterior'").Scan(&gatilhos); err != nil || gatilhos != 1 {
+		t.Fatalf("trigger guarda_meta_anterior: %d (%v)", gatilhos, err)
 	}
-	lista, err := st.ListarAtividades(ctx, u.ID)
-	if err != nil || len(lista) != 1 {
-		t.Fatalf("listar: %v (%d itens)", err, len(lista))
-	}
-	if err := st.ExcluirAtividade(ctx, u.ID, a.ID); err != nil {
-		t.Fatal(err)
-	}
-	if err := st.ExcluirAtividade(ctx, u.ID, a.ID); !errors.Is(err, domain.ErrNaoEncontrado) {
-		t.Fatalf("excluir de novo: esperava ErrNaoEncontrado, veio %v", err)
-	}
+	testarVersionamentoMeta(t, st)
 
 	// Transação em lote: um comando que falha desfaz os anteriores.
 	tx, err := sqlDB.BeginTx(ctx, nil)
@@ -88,7 +72,15 @@ func TestBancoRemoto(t *testing.T) {
 	if _, err := tx.ExecContext(ctx, "INSERT INTO usuarios (email, nome, criado_em, atualizado_em) VALUES (?, ?, 0, 0)", "lote@exemplo.com", "Lote"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.QueryContext(ctx, "SELECT 1"); err == nil {
+	lerNoLote := func() error {
+		linhas, err := tx.QueryContext(ctx, "SELECT 1")
+		if err != nil {
+			return err
+		}
+		defer func() { _ = linhas.Close() }()
+		return nil
+	}
+	if lerNoLote() == nil {
 		t.Error("leitura dentro da transação em lote deveria falhar")
 	}
 	if _, err := tx.ExecContext(ctx, "INSERT INTO tabela_que_nao_existe VALUES (1)"); err != nil {
@@ -103,7 +95,7 @@ func TestBancoRemoto(t *testing.T) {
 	}
 
 	// Limpa, para não deixar nada num banco de verdade.
-	for _, ddl := range []string{"DROP TABLE atividades", "DROP TABLE usuarios", "DROP TABLE goose_db_version"} {
+	for _, ddl := range []string{"DROP TABLE metas_anteriores", "DROP TABLE atividades", "DROP TABLE usuarios", "DROP TABLE goose_db_version"} {
 		if _, err := sqlDB.ExecContext(ctx, ddl); err != nil {
 			t.Fatal(err)
 		}

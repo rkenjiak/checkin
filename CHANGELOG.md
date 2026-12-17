@@ -13,6 +13,30 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ## [Não lançado]
 
+## [0.2.0] - 2026-12-16
+
+### Adicionado
+
+- Mudar a meta não reescreve o passado: a nova meta vale a partir de hoje ("A nova meta vale a partir de hoje.") e as metas anteriores ficam guardadas para avaliar os dias e semanas já passados com a meta da época. Mudar a meta mais de uma vez no mesmo dia guarda só a anterior a hoje. Ao escolher outro tipo de meta na edição, o formulário avisa que a sequência e o recorde recomeçam (os registros continuam).
+- Arquivar e desarquivar atividades: [Arquivar] fica na zona de perigo da edição e a página Arquivadas (`/atividades/arquivadas`) lista as arquivadas com a data e [Desarquivar]. A arquivada some de Atividades (que ganha o link "Arquivadas (n)") e sua página fica somente leitura, com a faixa "Atividade arquivada · Desarquivar". Arquivadas continuam contando para o limite de 100 e para nomes repetidos: usar o nome de uma arquivada avisa que ela está arquivada, com link para Arquivadas.
+
+### Modificado
+
+- Novo visual "Caderno Vivo": fundo de papel creme, tinta carvão e laranja terracota, com textos e botões mais legíveis (contraste mínimo de 4,5:1). O app passa a ficar escuro sozinho quando o celular ou computador está no modo escuro.
+- Atividades configuráveis: tipo (Sim/não, Contagem, Quantidade), unidade, até 3 valores rápidos e meta Diária, X por semana, Dias fixos ou Sem meta, com números em pt-BR ("5,2" ou "5.2"). Nomes repetidos são recusados sem diferenciar maiúsculas nem acentos ("ÁGUA" × "água"). A migração recria a tabela de atividades: as atividades da 0.1.0 são apagadas.
+- Criar e editar atividade agora é uma página própria (`/atividades/nova`, `/atividades/{id}/editar`) com cartões para o tipo, chips de unidade (com "outra"), valores rápidos sugeridos pela unidade, meta em controle segmentado e campos que só aparecem quando fazem sentido (mesmo sem JavaScript). Cada atividade ganha sua página (`/atividades/{id}`) e a lista mostra as ativas em ordem alfabética com o resumo da meta. Erros aparecem junto do campo, com o foco no primeiro.
+- Meta em dias fixos: os dias são escolhidos em chips S T Q Q S S D (lidos por extenso, "segunda-feira"…) e o resumo da meta diz "dias úteis", "fim de semana", "todos os dias" ou a lista ("seg, qua, sex"). Sem nenhum dia marcado, o formulário pede "Escolha pelo menos um dia."
+- Modelos prontos em Nova atividade: Beber água, Academia, Corrida, Estudar, Ler e Meditar preenchem o formulário com tipo, unidade, meta e valores rápidos (`/atividades/nova?modelo=agua`). Nada é salvo até tocar em "Criar atividade", e dá para ajustar tudo antes.
+- Botões, campos e avisos com tamanho confortável para o toque (mínimo de 44 px), foco sempre visível no teclado, link "Pular para o conteúdo" e menos animação para quem pede movimento reduzido no sistema. Erros de formulário passam a ser anunciados por leitores de tela junto do campo.
+
+### Removido
+
+- Edição inline na lista e o botão "Excluir" sem confirmação (`POST /atividades`, `POST /atividades/{id}` e `POST /atividades/{id}/excluir`). Excluir volta com confirmação na 0.3.0.
+
+### Corrigido
+
+- `/health` na Vercel mostra a versão lançada (lida do CHANGELOG no build da imagem) em vez de `dev`; nos previews, com o sufixo `-preview`.
+
 ## [0.1.0] - 2026-12-16
 
 ### Adicionado
@@ -28,5 +52,6 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 - Banco Turso/libSQL remoto (`TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`); o SQLite em arquivo continua para dev e Docker/VPS. Como o Turso por HTTP não guarda sessão, não há transações interativas: as do goose vão num lote atômico e a criação de atividade com limite é um comando SQL só.
 - Deploy na Vercel como Container: só `main` (produção) e `develop` (preview) fazem deploy. Na produção o app recusa subir sem Turso; no preview sem Turso usa um SQLite descartável e roda sem login. A `BASE_URL` e o commit vêm do ambiente da Vercel.
 
-[Não lançado]: https://github.com/rkenjiak/checkin/compare/v0.1.0...develop
+[Não lançado]: https://github.com/rkenjiak/checkin/compare/v0.2.0...develop
+[0.2.0]: https://github.com/rkenjiak/checkin/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/rkenjiak/checkin/releases/tag/v0.1.0

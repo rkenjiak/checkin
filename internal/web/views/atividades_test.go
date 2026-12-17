@@ -1,0 +1,278 @@
+package views
+
+import (
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"checkin/internal/domain"
+)
+
+func contemTodos(t *testing.T, html string, trechos ...string) {
+	t.Helper()
+	for _, s := range trechos {
+		if !strings.Contains(html, s) {
+			t.Errorf("falta %q", s)
+		}
+	}
+}
+
+func naoContemNenhum(t *testing.T, html string, trechos ...string) {
+	t.Helper()
+	for _, s := range trechos {
+		if strings.Contains(html, s) {
+			t.Errorf("não deveria ter %q", s)
+		}
+	}
+}
+
+var reAutofocus = regexp.MustCompile(`<(?:input|textarea|select)\b[^>]*\sautofocus[^>]*>`)
+
+// Foco no primeiro campo inválido, na ordem da tela (RF-02): sem JS pelo
+// autofocus do navegador; com htmx, que foca [autofocus] após a troca.
+func TestFormulario_AutofocusNoPrimeiroErro(t *testing.T) {
+	casos := []struct {
+		nome  string
+		erros domain.ErrosValidacao
+		quero string // trecho do único controle com autofocus
+	}{
+		{"nome antes de alvo", domain.ErrosValidacao{"alvo_dia": "x", "nome": "x"}, `name="nome"`},
+		{"tipo: primeiro cartão", domain.ErrosValidacao{"tipo": "x", "descricao": "x"}, `id="tipo-simnao"`},
+		{"unidade: primeiro chip", domain.ErrosValidacao{"unidade": "x", "alvo_dia": "x"}, `value="km"`},
+		{"valores rápidos: primeiro campo", domain.ErrosValidacao{"valores_rapidos": "x"}, `id="nova-valor-rapido-1"`},
+		{"meta: primeiro segmento", domain.ErrosValidacao{"modo_meta": "x", "vezes_semana": "x"}, `id="meta-diaria"`},
+		{"vezes por semana", domain.ErrosValidacao{"vezes_semana": "x"}, `name="vezes_semana"`},
+		{"dias: primeiro dia", domain.ErrosValidacao{"dias_semana": "x"}, `value="0"`},
+		{"descrição", domain.ErrosValidacao{"descricao": "x"}, `name="descricao"`},
+	}
+	for _, c := range casos {
+		t.Run(c.nome, func(t *testing.T) {
+			f := FormVazio()
+			f.Erros = c.erros
+			html := renderizar(t, FormularioAtividade(f))
+			focos := reAutofocus.FindAllString(html, -1)
+			if len(focos) != 1 || !strings.Contains(focos[0], c.quero) {
+				t.Errorf("autofocus em %q, quero 1 controle com %q", focos, c.quero)
+			}
+		})
+	}
+
+	// Erro na unidade com "outra" marcada: o foco vai para o campo livre.
+	f0 := FormDeEntrada(0, domain.EntradaAtividade{Tipo: "QUANTIDADE", ModoMeta: "DIARIA"}, true,
+		domain.ErrosValidacao{"unidade": "Informe a unidade.", "alvo_dia": "x"})
+	focos := reAutofocus.FindAllString(renderizar(t, FormularioAtividade(f0)), -1)
+	if len(focos) != 1 || !strings.Contains(focos[0], `name="unidade"`) || strings.Contains(focos[0], "unidade_opcao") {
+		t.Errorf("outra marcada: autofocus em %q, quero só o campo livre", focos)
+	}
+
+	html := renderizar(t, FormularioAtividade(FormVazio()))
+	if reAutofocus.MatchString(html) {
+		t.Error("sem erro, nada de autofocus")
+	}
+	// Só erro geral: nenhum campo recebe foco, a mensagem tem role=alert.
+	f := FormVazio()
+	f.Erros = domain.ErrosValidacao{domain.CampoGeral: "Limite."}
+	html = renderizar(t, FormularioAtividade(f))
+	if reAutofocus.MatchString(html) || !strings.Contains(html, `role="alert"`) {
+		t.Error("erro geral: sem autofocus e com role=alert")
+	}
+}
+
+// Campos condicionais (UX §3.6): as classes .so-* que o CSS esconde por
+// :has(), os ids que os seletores usam e as notas para quem não tem :has().
+func TestFormulario_CamposCondicionais(t *testing.T) {
+	html := renderizar(t, FormularioAtividade(FormVazio()))
+	contemTodos(t, html,
+		`class="form-atividade`,
+		`id="tipo-simnao"`, `id="tipo-contagem"`, `id="tipo-quantidade"`,
+		`id="meta-diaria"`, `id="meta-semanal"`, `id="meta-dias"`, `id="meta-sem"`, `id="unidade-outra"`,
+		`class="so-medida`, `class="so-alvo`, `class="so-xsemana`, `class="so-dias`, `class="so-outra`,
+		`<span class="nota-condicional">(só para Contagem e Quantidade)</span>`,
+		`(só para X por semana)`, `(só para Dias fixos)`,
+		`method="post" action="/atividades/nova" hx-post="/atividades/nova"`,
+		"Criar atividade", `placeholder="Ex.: Beber água"`,
+	)
+	// Novo: Sim/não + Todo dia marcados.
+	contemTodos(t, html, `id="tipo-simnao" name="tipo" value="SIM_NAO" checked`, `id="meta-diaria" name="modo_meta" value="DIARIA" checked`)
+	naoContemNenhum(t, html, "Trocar a unidade", "Meta atual", "Academia, corrida")
+}
+
+func TestFormulario_ChipsDeUnidade(t *testing.T) {
+	t.Run("chip com sugestões", func(t *testing.T) {
+		f := FormVazio()
+		f.Tipo, f.Unidade = "QUANTIDADE", "ml"
+		html := renderizar(t, FormularioAtividade(f))
+		contemTodos(t, html,
+			`name="unidade_opcao" value="ml" checked data-sugestoes="250 500 1000"`,
+			`name="unidade_opcao" value="km" data-sugestoes="1 5 10"`,
+		)
+		// "outra" desmarcada e o campo livre vazio.
+		naoContemNenhum(t, html, `value="outra" checked`, `name="unidade" type="text" class="campo" value="ml"`)
+	})
+	t.Run("unidade fora dos chips vai para outra", func(t *testing.T) {
+		f := FormDeAtividade(domain.Atividade{ID: 7, Nome: "Questões", Tipo: domain.TipoContagem, Unidade: "questões", ModoMeta: domain.MetaSemMeta})
+		html := renderizar(t, FormularioAtividade(f))
+		contemTodos(t, html, `id="unidade-outra" name="unidade_opcao" value="outra" checked`, `value="questões"`)
+	})
+	t.Run("outra escolhida com chip igual", func(t *testing.T) {
+		f := FormDeEntrada(0, domain.EntradaAtividade{Tipo: "QUANTIDADE", Unidade: "ml", ModoMeta: "DIARIA"}, true, nil)
+		html := renderizar(t, FormularioAtividade(f))
+		contemTodos(t, html, `value="outra" checked`)
+		naoContemNenhum(t, html, `value="ml" checked`)
+	})
+}
+
+func TestLerUnidade(t *testing.T) {
+	casos := []struct {
+		opcao, livre, unidade string
+		outra                 bool
+	}{
+		{"ml", "ignorado", "ml", false},
+		{UnidadeOutra, "questões", "questões", true},
+		{"", "km", "km", false}, // sem chip (cliente antigo): vale o campo livre
+		{UnidadeOutra, "", "", true},
+	}
+	for _, c := range casos {
+		if u, o := LerUnidade(c.opcao, c.livre); u != c.unidade || o != c.outra {
+			t.Errorf("LerUnidade(%q, %q) = %q, %v; quero %q, %v", c.opcao, c.livre, u, o, c.unidade, c.outra)
+		}
+	}
+}
+
+func TestFormulario_InputmodePorTipo(t *testing.T) {
+	reNumero := regexp.MustCompile(`<input[^>]*data-numero[^>]*>`)
+	for tipo, modo := range map[string]string{"CONTAGEM": "numeric", "QUANTIDADE": "decimal", "SIM_NAO": "decimal"} {
+		f := FormVazio()
+		f.Tipo = tipo
+		html := renderizar(t, FormularioAtividade(f))
+		campos := reNumero.FindAllString(html, -1)
+		if len(campos) != domain.MaxValoresRapidos+1 { // valores rápidos + alvo
+			t.Fatalf("%s: %d campos numéricos", tipo, len(campos))
+		}
+		for _, c := range campos {
+			if !strings.Contains(c, `inputmode="`+modo+`"`) {
+				t.Errorf("%s: quero inputmode=%s em %s", tipo, modo, c)
+			}
+		}
+		contemTodos(t, html, `name="vezes_semana" type="number" inputmode="numeric"`, `data-modo-numero="numeric"`)
+	}
+}
+
+func TestFormulario_Edicao(t *testing.T) {
+	a := domain.Atividade{
+		ID: 3, Nome: "Beber água", Tipo: domain.TipoQuantidade, Unidade: "ml",
+		ModoMeta: domain.MetaDiaria, AlvoDia: 200000, ValoresRapidos: domain.ValoresRapidos{25000},
+	}
+	html := renderizar(t, FormularioAtividade(FormDeAtividade(a)))
+	contemTodos(t, html,
+		`action="/atividades/3/editar"`, `hx-post="/atividades/3/editar"`,
+		"Trocar a unidade não converte os valores já registrados.",
+		"Meta atual: 2.000 ml por dia", ">Salvar", `value="2000"`, `value="250"`,
+		`id="tipo-quantidade" name="tipo" value="QUANTIDADE" checked`,
+	)
+	naoContemNenhum(t, html, "Criar atividade")
+
+	// Sem X por semana salvo, o stepper começa em 3, como no formulário novo.
+	if f := FormDeAtividade(a); f.VezesSemana != FormVazio().VezesSemana || f.VezesSemana != "3" {
+		t.Errorf("VezesSemana = %q, quero 3", f.VezesSemana)
+	}
+	a.ModoMeta, a.VezesSemana = domain.MetaSemanal, 5
+	if f := FormDeAtividade(a); f.VezesSemana != "5" {
+		t.Errorf("VezesSemana = %q, quero 5", f.VezesSemana)
+	}
+}
+
+// O app.js filtra as sugestões de valores rápidos pelo teto do tipo marcado.
+func TestFormulario_TetoDeContagemParaSugestoes(t *testing.T) {
+	html := renderizar(t, FormularioAtividade(FormVazio()))
+	contemTodos(t, html, `id="tipo-contagem" name="tipo" value="CONTAGEM"`, `data-maximo="999"`)
+	if n := strings.Count(html, "data-maximo="); n != 1 {
+		t.Errorf("data-maximo aparece %d vezes, quero só em Contagem", n)
+	}
+}
+
+func TestPaginaAtividades(t *testing.T) {
+	p := Pagina{Titulo: "Atividades"}
+	vazia := renderizar(t, PaginaAtividades(p, nil, 0))
+	contemTodos(t, vazia, "Você ainda não acompanha nada.", `href="/atividades/nova"`)
+	naoContemNenhum(t, vazia, "Arquivadas")
+
+	soArquivadas := renderizar(t, PaginaAtividades(p, nil, 2))
+	contemTodos(t, soArquivadas, "Nenhuma atividade ativa.", `href="/atividades/arquivadas"`, "Arquivadas (2)")
+
+	ativas := []domain.Atividade{
+		{ID: 4, Nome: "Beber água", Tipo: domain.TipoQuantidade, Unidade: "ml", ModoMeta: domain.MetaDiaria, AlvoDia: 200000},
+	}
+	lista := renderizar(t, PaginaAtividades(p, ativas, 0))
+	contemTodos(t, lista, `href="/atividades/4"`, "Beber água", "Quantidade · 2.000 ml por dia", `href="/atividades/nova"`)
+	// Arquivar e excluir nunca na lista principal (RF-06).
+	naoContemNenhum(t, lista, "Excluir", "hx-confirm", "Arquivar", "/arquivar", "Arquivadas")
+
+	comArquivadas := renderizar(t, PaginaAtividades(p, ativas, 3))
+	contemTodos(t, comArquivadas, `href="/atividades/arquivadas"`, "Arquivadas (3)")
+	naoContemNenhum(t, comArquivadas, "/arquivar", "/desarquivar")
+}
+
+func TestPaginaArquivadas(t *testing.T) {
+	p := Pagina{Titulo: "Arquivadas"}
+	vazia := renderizar(t, PaginaArquivadas(p, nil))
+	contemTodos(t, vazia, "Nada arquivado.")
+
+	html := renderizar(t, PaginaArquivadas(p, []domain.Atividade{{
+		ID: 7, Nome: "Corrida", Tipo: domain.TipoSimNao, ModoMeta: domain.MetaDiaria, AlvoDia: 100,
+		// 02/12 01:30 UTC ainda é 01/12 em São Paulo.
+		ArquivadaEm: time.Date(2026, 12, 2, 1, 30, 0, 0, time.UTC),
+	}}))
+	contemTodos(t, html, "Corrida", "arquivada em 01/12/2026", `href="/atividades/7"`,
+		`action="/atividades/7/desarquivar"`, `hx-post="/atividades/7/desarquivar"`,
+		`name="voltar" value="arquivadas"`, "Desarquivar", `aria-label="Desarquivar Corrida"`)
+	naoContemNenhum(t, html, "Nada arquivado.")
+}
+
+func TestFormulario_ZonaDePerigoSoNaEdicao(t *testing.T) {
+	p := Pagina{Titulo: "Editar"}
+	nova := renderizar(t, PaginaFormAtividade(p, FormVazio()))
+	naoContemNenhum(t, nova, "Zona de perigo", "/arquivar")
+
+	edicao := renderizar(t, PaginaFormAtividade(p, FormDeAtividade(domain.Atividade{
+		ID: 5, Nome: "Ler", Tipo: domain.TipoSimNao, ModoMeta: domain.MetaDiaria, AlvoDia: 100,
+	})))
+	contemTodos(t, edicao, "Zona de perigo", `action="/atividades/5/arquivar"`, `hx-post="/atividades/5/arquivar"`, "Arquivar")
+	// A zona de perigo fica fora do formulário (que o htmx troca no 422).
+	if strings.Index(edicao, "Zona de perigo") < strings.Index(edicao, "</form>") {
+		t.Error("zona de perigo deveria vir depois do formulário de edição")
+	}
+}
+
+func TestFormulario_NomeDeArquivadaLevaParaArquivadas(t *testing.T) {
+	form := FormVazio()
+	form.Erros = domain.ErrosValidacao{"nome": domain.ErrNomeArquivado.Mensagem}
+	html := renderizar(t, FormularioAtividade(form))
+	contemTodos(t, html, "ela está arquivada", `href="/atividades/arquivadas"`, "Ver arquivadas")
+	// Texto e link separados (na tela e no que o aria-describedby lê): nada
+	// de "arquivada.Ver arquivadas".
+	if !strings.Contains(html, "ela está arquivada. <a ") {
+		t.Errorf("mensagem colada no link: %s", html[strings.Index(html, "ela está arquivada"):][:80])
+	}
+
+	form.Erros = domain.ErrosValidacao{"nome": domain.ErrNomeDuplicado.Mensagem}
+	naoContemNenhum(t, renderizar(t, FormularioAtividade(form)), `href="/atividades/arquivadas"`)
+}
+
+func TestPaginaAtividade(t *testing.T) {
+	a := domain.Atividade{
+		ID: 9, Nome: "Leitura", Descricao: "Antes de dormir", Tipo: domain.TipoContagem,
+		ModoMeta: domain.MetaSemanal, AlvoDia: 1000, VezesSemana: 3, ValoresRapidos: domain.ValoresRapidos{500},
+	}
+	html := renderizar(t, PaginaAtividade(Pagina{Titulo: a.Nome}, a))
+	contemTodos(t, html, "<h1", "Leitura", "Contagem · 10 vezes por dia, 3x por semana", "Antes de dormir",
+		`href="/atividades/9/editar"`, "Editar", "5 vezes")
+	naoContemNenhum(t, html, "Atividade arquivada", "/desarquivar")
+
+	// Arquivada: faixa com [Desarquivar] e somente leitura (sem [Editar]).
+	a.ArquivadaEm = time.Date(2026, 12, 2, 15, 0, 0, 0, time.UTC)
+	html = renderizar(t, PaginaAtividade(Pagina{Titulo: a.Nome}, a))
+	contemTodos(t, html, `role="status"`, "Atividade arquivada", `action="/atividades/9/desarquivar"`, "Desarquivar", "Leitura")
+	naoContemNenhum(t, html, "/editar", `name="voltar"`)
+}
