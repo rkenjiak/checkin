@@ -13,7 +13,7 @@ templ PaginaAdmin(p Pagina, d DadosAdmin) {
 			}
 			<h1 class="text-2xl font-semibold">Administração</h1>
 			@FormularioAdminEmail(d.Form)
-			@ListaEmailsAdmin(d, false)
+			@ListaEmailsAdmin(d, false, false)
 		</div>
 	}
 }
@@ -58,9 +58,9 @@ templ FormularioAdminEmail(form FormAdminEmail) {
 
 // ListaEmailsAdmin lista admins (sem Remover), e-mails de ALLOWED_EMAILS (sem
 // Remover) e os da tabela em ordem alfabética (RF-15). Nunca mostra atividades.
-templ ListaEmailsAdmin(d DadosAdmin, oob bool) {
+templ ListaEmailsAdmin(d DadosAdmin, oob, focarTitulo bool) {
 	<section id={ idListaEmails } aria-labelledby="admin-lista-titulo" class="space-y-3" { atributosListaEmails(oob)... }>
-		<h2 id="admin-lista-titulo" class="titulo-secao">Quem pode entrar</h2>
+		<h2 id="admin-lista-titulo" class="titulo-secao" { atributosTituloListaEmails(focarTitulo)... }>Quem pode entrar</h2>
 		if d.vazio() {
 			@EstadoVazio(OpEstadoVazio{Titulo: "Nenhum e-mail autorizado."})
 		} else {
@@ -112,18 +112,19 @@ templ ListaEmailsAdmin(d DadosAdmin, oob bool) {
 }
 
 // RespostaAdminAdicionar é a resposta htmx de POST /admin com sucesso: limpa o
-// formulário, troca a lista e mostra o aviso por OOB.
+// formulário (mantendo o foco no campo), troca a lista e mostra o aviso por OOB.
 templ RespostaAdminAdicionar(d DadosAdmin, aviso OpAviso) {
-	@FormularioAdminEmail(FormAdminEmail{})
-	@ListaEmailsAdmin(d, true)
+	@FormularioAdminEmail(FormAdminEmail{Foco: true})
+	@ListaEmailsAdmin(d, true, false)
 	@AvisoOOB(aviso)
 }
 
 // RespostaAdminLista é a resposta htmx de POST /admin/emails/{id}/remover:
-// troca só a lista e mostra o aviso por OOB (a folha fecha por hx-swap="none"
-// e HX-Trigger: fechar-folha).
+// troca só a lista (levando o foco ao título da lista quando a folha fecha) e
+// mostra o aviso por OOB (a folha fecha por hx-swap="none" e
+// HX-Trigger: fechar-folha).
 templ RespostaAdminLista(d DadosAdmin, aviso OpAviso) {
-	@ListaEmailsAdmin(d, true)
+	@ListaEmailsAdmin(d, true, true)
 	@AvisoOOB(aviso)
 }
 
@@ -176,10 +177,7 @@ templ corpoRemoverEmail(e domain.EmailAutorizado, emFolha bool) {
 		<form
 			method="post"
 			action={ templ.SafeURL(URLRemoverEmail(e.ID)) }
-			hx-post={ URLRemoverEmail(e.ID) }
-			hx-swap="none"
-			hx-sync="this:drop"
-			hx-disabled-elt="find button"
+			{ atributosFormRemover(e.ID, emFolha)... }
 		>
 			@Botao(OpBotao{Variante: BotaoPerigo, Atributos: atributosRemoverConfirmar(emFolha)}) {
 				@IconeTrash2("size-5")

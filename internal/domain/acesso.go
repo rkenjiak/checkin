@@ -68,8 +68,14 @@ func emailValido(email string) bool {
 		return false
 	}
 	for parte := range strings.SplitSeq(dominio, ".") {
-		if parte == "" || strings.HasPrefix(parte, "-") || strings.HasSuffix(parte, "-") {
+		if parte == "" || len(parte) > 63 || strings.HasPrefix(parte, "-") || strings.HasSuffix(parte, "-") {
 			return false
+		}
+		for i := range len(parte) {
+			c := parte[i]
+			if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' {
+				return false
+			}
 		}
 	}
 	addr, err := mail.ParseAddress(email)

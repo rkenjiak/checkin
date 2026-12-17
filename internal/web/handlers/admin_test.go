@@ -95,15 +95,25 @@ func TestAdmin_NaoAdminRecebe404EmTodasRotas(t *testing.T) {
 		form    url.Values
 	}{
 		{"GET", "/admin", nil},
+		{"HEAD", "/admin", nil},
 		{"POST", "/admin", url.Values{"email": {"intruso@exemplo.com"}}},
+		{"OPTIONS", "/admin", nil},
+		{"DELETE", "/admin", nil},
 		{"GET", remover, nil},
+		{"HEAD", remover, nil},
 		{"POST", remover, url.Values{}},
+		{"OPTIONS", remover, nil},
+		{"DELETE", remover, nil},
 	}
 	for _, r := range rotas {
 		for _, htmx := range []bool{false, true} {
 			nome := fmt.Sprintf("%s %s htmx=%v", r.metodo, r.caminho, htmx)
 			t.Run(nome, func(t *testing.T) {
-				esperarStatus(t, a.req(r.metodo, r.caminho, r.form, opcoes{usuario: &a.comum, htmx: htmx}), http.StatusNotFound)
+				res := a.req(r.metodo, r.caminho, r.form, opcoes{usuario: &a.comum, htmx: htmx})
+				esperarStatus(t, res, http.StatusNotFound)
+				if allow := res.Header.Get("Allow"); allow != "" {
+					t.Errorf("não admin recebeu Allow=%q (vaza existência da rota)", allow)
+				}
 			})
 		}
 	}
@@ -193,6 +203,7 @@ func TestAdmin_Listar(t *testing.T) {
 		"Atividade Secreta da Bia",
 		"Remover dono@exemplo.com",
 		"Remover velho@exemplo.com",
+		"autofocus",
 	)
 	// Admin listado também em ALLOWED_EMAILS aparece só uma vez (como Admin).
 	if n := strings.Count(corpo, "dono@exemplo.com"); n != 1+3 {
@@ -218,12 +229,12 @@ func TestAdmin_Adicionar(t *testing.T) {
 		res := a.req("POST", "/admin", url.Values{"email": {"  Bia@Gmail.COM  "}}, opcoes{usuario: &a.dono, htmx: true})
 		corpo := esperarStatus(t, res, http.StatusOK)
 		contem(t, corpo,
-			`id="form-admin-email"`, `value=""`,
+			`id="form-admin-email"`, `value=""`, "autofocus",
 			`id="lista-emails"`, `hx-swap-oob="outerHTML"`,
 			"bia@gmail.com", "Ainda não entrou",
 			`hx-swap-oob="beforeend:#avisos"`, "bia@gmail.com pode entrar.",
 		)
-		naoContem(t, corpo, "<!doctype html>", "Bia@Gmail.COM")
+		naoContem(t, corpo, "<!doctype html>", "Bia@Gmail.COM", `tabindex="-1"`)
 	})
 
 	t.Run("sem JS", func(t *testing.T) {
@@ -233,6 +244,7 @@ func TestAdmin_Adicionar(t *testing.T) {
 
 		corpo := esperarStatus(t, a.req("GET", "/admin?aviso=email-adicionado", nil, opcoes{usuario: &a.dono}), http.StatusOK)
 		contem(t, corpo, "E-mail adicionado.", "caio@gmail.com", "Ainda não entrou")
+		naoContem(t, corpo, "autofocus")
 	})
 }
 
@@ -240,15 +252,24 @@ func TestAdmin_Adicionar(t *testing.T) {
 // ou no limite de 500 responde 422 com erro no campo, com e sem htmx.
 func TestAdmin_AdicionarErros422(t *testing.T) {
 	casos := []struct {
-		nome    string
-		entrada string
-		erro    string
-		encher  bool
+		nome            string
+		entrada         string
+		erro            string
+		encher          bool
+		contemExtras    []string
+		naoContemExtras []string
 	}{
 		{nome: "vazio", entrada: "", erro: "Informe um e-mail."},
 		{nome: "só espaços", entrada: "   ", erro: "Informe um e-mail."},
 		{nome: "formato inválido", entrada: "nao-e-email", erro: "Informe um e-mail válido."},
 		{nome: "domínio sem ponto", entrada: "ana@localhost", erro: "Informe um e-mail válido."},
+		{
+			nome:            "HTML escapado no valor devolvido",
+			entrada:         `"><script>alert(1)</script>@exemplo.com`,
+			erro:            "Informe um e-mail válido.",
+			contemExtras:    []string{"&lt;script&gt;alert(1)&lt;/script&gt;@exemplo.com"},
+			naoContemExtras: []string{"<script>alert(1)</script>", `value="">`},
+		},
 		{nome: "repetido na tabela (outras maiúsculas)", entrada: " COMUM@EXEMPLO.COM ", erro: "Esse e-mail já está na lista."},
 		{nome: "repetido de ADMIN_EMAILS", entrada: "dono@exemplo.com", erro: "Esse e-mail já está na lista."},
 		{nome: "repetido de ALLOWED_EMAILS", entrada: "LEGADO@exemplo.com", erro: "Esse e-mail já está na lista."},
@@ -271,6 +292,12 @@ func TestAdmin_AdicionarErros422(t *testing.T) {
 				res := a.req("POST", "/admin", url.Values{"email": {c.entrada}}, opcoes{usuario: &a.dono, htmx: htmx})
 				corpo := esperarStatus(t, res, http.StatusUnprocessableEntity)
 				contem(t, corpo, c.erro, `aria-invalid="true"`, `aria-describedby="admin-email-erro"`, `id="admin-email-erro"`, "autofocus")
+				if len(c.contemExtras) > 0 {
+					contem(t, corpo, c.contemExtras...)
+				}
+				if len(c.naoContemExtras) > 0 {
+					naoContem(t, corpo, c.naoContemExtras...)
+				}
 				if htmx {
 					naoContem(t, corpo, "<!doctype html>", `id="lista-emails"`)
 				} else {
@@ -291,12 +318,12 @@ func TestAdmin_ConfirmarRemover(t *testing.T) {
 	}
 	caminho := "/admin/emails/" + itoa(bia.ID) + "/remover"
 
-	// Sem JS: página inteira, sem barra inferior, Cancelar → /admin.
+	// Sem JS (ou aberta em nova aba): página inteira, sem barra inferior, Cancelar → /admin, sem hx-post.
 	corpo := esperarStatus(t, a.req("GET", caminho, nil, opcoes{usuario: &a.dono}), http.StatusOK)
 	contem(t, corpo, "<!doctype html>", "Remover e-mail", "Remover “bia@exemplo.com”?",
 		"bia@exemplo.com perde o acesso em até 1 minuto; os dados não são apagados.",
 		`href="/admin"`, `action="`+caminho+`"`, `method="post"`, "Remover acesso", "botao-perigo")
-	naoContem(t, corpo, "barra-inferior", "data-fechar-folha", "hx-confirm", "confirm(")
+	naoContem(t, corpo, "barra-inferior", "data-fechar-folha", "hx-post", "hx-swap", "hx-sync", "hx-disabled-elt", "hx-confirm", "confirm(")
 
 	// Com htmx: só o fragmento da folha.
 	corpo = esperarStatus(t, a.req("GET", caminho, nil, opcoes{usuario: &a.dono, htmx: true}), http.StatusOK)
@@ -333,13 +360,13 @@ func TestAdmin_Remover(t *testing.T) {
 				if trig := res.Header.Get("HX-Trigger"); trig != "fechar-folha" {
 					t.Errorf("HX-Trigger = %q, quero fechar-folha", trig)
 				}
-				contem(t, corpo, `id="lista-emails"`, `hx-swap-oob="outerHTML"`, `hx-swap-oob="beforeend:#avisos"`, "E-mail removido.")
+				contem(t, corpo, `id="lista-emails"`, `hx-swap-oob="outerHTML"`, `id="admin-lista-titulo"`, `tabindex="-1"`, "autofocus", `hx-swap-oob="beforeend:#avisos"`, "E-mail removido.")
 				naoContem(t, corpo, "<!doctype html>", "comum@exemplo.com")
 			} else {
 				esperarRedirect(t, res, false, "/admin?aviso=email-removido")
 				corpo := esperarStatus(t, a.req("GET", "/admin?aviso=email-removido", nil, opcoes{usuario: &a.dono}), http.StatusOK)
 				contem(t, corpo, "E-mail removido.")
-				naoContem(t, corpo, "comum@exemplo.com")
+				naoContem(t, corpo, "comum@exemplo.com", "autofocus")
 			}
 
 			// Usuário e atividades continuam intactos (RN-27).

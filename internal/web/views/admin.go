@@ -24,6 +24,8 @@ func URLRemoverEmail(id int64) string { return fmt.Sprintf("/admin/emails/%d/rem
 type FormAdminEmail struct {
 	Email string
 	Erro  string
+	// Foco mantém o foco no campo após um POST via htmx (nunca no GET inicial).
+	Foco bool
 }
 
 func (f FormAdminEmail) campo() OpCampo {
@@ -32,7 +34,7 @@ func (f FormAdminEmail) campo() OpCampo {
 		Nome:   "email",
 		Rotulo: "Adicionar e-mail",
 		Erro:   f.Erro,
-		Foco:   f.Erro != "",
+		Foco:   f.Erro != "" || f.Foco,
 	}
 }
 
@@ -87,10 +89,29 @@ func atributosListaEmails(oob bool) templ.Attributes {
 	return templ.Attributes{"hx-swap-oob": "outerHTML"}
 }
 
+func atributosTituloListaEmails(focar bool) templ.Attributes {
+	if !focar {
+		return nil
+	}
+	return templ.Attributes{"tabindex": "-1", "autofocus": true}
+}
+
 func atributosRemoverEmail(e domain.EmailAutorizado) templ.Attributes {
 	attrs := AlvoFolha(URLRemoverEmail(e.ID))
 	attrs["aria-label"] = "Remover " + e.Email
 	return attrs
+}
+
+func atributosFormRemover(id int64, emFolha bool) templ.Attributes {
+	if !emFolha {
+		return nil
+	}
+	return templ.Attributes{
+		"hx-post":         URLRemoverEmail(id),
+		"hx-swap":         "none",
+		"hx-sync":         "this:drop",
+		"hx-disabled-elt": "find button",
+	}
 }
 
 func atributosRemoverConfirmar(emFolha bool) templ.Attributes {

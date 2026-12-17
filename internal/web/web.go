@@ -85,11 +85,10 @@ func Handler(d Deps) http.Handler {
 	mux.Handle("POST /atividades/{id}/checkin", p(h.Checkin))
 	mux.Handle("GET /atividades/{id}/registrar", p(h.Registrar))
 
-	// Administração (só admin; não admin recebe 404)
-	mux.Handle("GET /admin", admin(h.Admin))
-	mux.Handle("POST /admin", admin(h.AdicionarEmailAutorizado))
-	mux.Handle("GET /admin/emails/{id}/remover", admin(h.ConfirmarRemoverEmail))
-	mux.Handle("POST /admin/emails/{id}/remover", admin(h.RemoverEmailAutorizado))
+	// Administração (só admin; não admin recebe 404 em qualquer método, sem
+	// vazar 405/Allow sobre a existência das rotas)
+	mux.Handle("/admin", admin(metodosAdmin(h.Admin, h.AdicionarEmailAutorizado)))
+	mux.Handle("/admin/emails/{id}/remover", admin(metodosAdmin(h.ConfirmarRemoverEmail, h.RemoverEmailAutorizado)))
 
 	mux.HandleFunc("/", h.NaoEncontrado)
 
@@ -99,4 +98,18 @@ func Handler(d Deps) http.Handler {
 		mw.CabecalhosSeguranca(d.HTTPS),
 		mw.CSRF(d.Log),
 	)
+}
+
+func metodosAdmin(get, post http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet, http.MethodHead:
+			get(w, r)
+		case http.MethodPost:
+			post(w, r)
+		default:
+			w.Header().Set("Allow", "GET, HEAD, POST")
+			http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
+		}
+	}
 }
