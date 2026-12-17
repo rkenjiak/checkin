@@ -37,6 +37,19 @@ func (s *Store) AdicionarEmailAutorizado(ctx context.Context, email, adicionadoP
 	return domain.EmailAutorizado{ID: e.ID, Email: e.Email, AdicionadoPor: e.AdicionadoPor, CriadoEm: deMs(e.CriadoEm)}, nil
 }
 
+// ObterEmailAutorizado lê uma entrada da allow list pelo id (confirmação de
+// remover). Inexistente: domain.ErrNaoEncontrado.
+func (s *Store) ObterEmailAutorizado(ctx context.Context, id int64) (domain.EmailAutorizado, error) {
+	e, err := s.q.ObterEmailAutorizado(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.EmailAutorizado{}, domain.ErrNaoEncontrado
+	}
+	if err != nil {
+		return domain.EmailAutorizado{}, fmt.Errorf("obter e-mail autorizado %d: %w", id, err)
+	}
+	return domain.EmailAutorizado{ID: e.ID, Email: e.Email, AdicionadoPor: e.AdicionadoPor, CriadoEm: deMs(e.CriadoEm)}, nil
+}
+
 // ListarEmailsAutorizados devolve a allow list em ordem alfabética, com o
 // primeiro e o último login de quem já entrou (tela de administração).
 func (s *Store) ListarEmailsAutorizados(ctx context.Context) ([]domain.EmailAutorizado, error) {

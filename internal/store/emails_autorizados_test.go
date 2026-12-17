@@ -75,6 +75,13 @@ func testarEmailsAutorizados(t *testing.T, sqlDB *sql.DB) {
 	if bia.Email != "bia@gmail.com" || bia.AdicionadoPor != "dono@exemplo.com" || !bia.CriadoEm.Equal(instante) {
 		t.Errorf("adicionado = %+v", bia)
 	}
+	obtido, err := st.ObterEmailAutorizado(ctx, bia.ID)
+	if err != nil || obtido.ID != bia.ID || obtido.Email != "bia@gmail.com" || obtido.AdicionadoPor != "dono@exemplo.com" || !obtido.CriadoEm.Equal(instante) {
+		t.Errorf("ObterEmailAutorizado(%d) = %+v (%v)", bia.ID, obtido, err)
+	}
+	if _, err := st.ObterEmailAutorizado(ctx, 999999); !errors.Is(err, domain.ErrNaoEncontrado) {
+		t.Errorf("ObterEmailAutorizado inexistente: %v", err)
+	}
 	if _, err := st.AdicionarEmailAutorizado(ctx, "BIA@gmail.com", "dono@exemplo.com"); !errors.Is(err, domain.ErrEmailJaAutorizado) {
 		t.Errorf("repetido com outras maiúsculas: %v", err)
 	}

@@ -36,11 +36,21 @@ type Deps struct {
 // Handler devolve o http.Handler completo do app.
 func Handler(d Deps) http.Handler {
 	h := handlers.Novo(handlers.Deps{
-		Store: d.Store, Sessoes: d.Sessoes, SemAuth: d.UsuarioLocal != nil,
+		Store: d.Store, Sessoes: d.Sessoes, Acesso: d.Acesso, SemAuth: d.UsuarioLocal != nil,
 		Log: d.Log, Versao: d.Versao, Commit: d.Commit, Agora: d.Agora,
 	})
 	protegido := mw.RequerUsuario(d.Sessoes, d.Acesso, d.UsuarioLocal, d.Log)
 	p := func(f http.HandlerFunc) http.Handler { return protegido(f) }
+	admin := func(f http.HandlerFunc) http.Handler {
+		return protegido(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			u, ok := auth.UsuarioDe(r.Context())
+			if !ok || !u.Admin {
+				h.NaoEncontrado(w, r)
+				return
+			}
+			f(w, r)
+		}))
+	}
 
 	mux := http.NewServeMux()
 
@@ -75,6 +85,11 @@ func Handler(d Deps) http.Handler {
 	mux.Handle("POST /atividades/{id}/checkin", p(h.Checkin))
 	mux.Handle("GET /atividades/{id}/registrar", p(h.Registrar))
 
+	// Administração (só admin; não admin recebe 404 em qualquer método, sem
+	// vazar 405/Allow sobre a existência das rotas)
+	mux.Handle("/admin", admin(metodosAdmin(h.Admin, h.AdicionarEmailAutorizado)))
+	mux.Handle("/admin/emails/{id}/remover", admin(metodosAdmin(h.ConfirmarRemoverEmail, h.RemoverEmailAutorizado)))
+
 	mux.HandleFunc("/", h.NaoEncontrado)
 
 	return mw.Encadear(mux,
@@ -83,4 +98,18 @@ func Handler(d Deps) http.Handler {
 		mw.CabecalhosSeguranca(d.HTTPS),
 		mw.CSRF(d.Log),
 	)
+}
+
+func metodosAdmin(get, post http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet, http.MethodHead:
+			get(w, r)
+		case http.MethodPost:
+			post(w, r)
+		default:
+			w.Header().Set("Allow", "GET, HEAD, POST")
+			http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
+		}
+	}
 }

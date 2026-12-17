@@ -1,6 +1,7 @@
 package domain_test
 
 import (
+	"strings"
 	"testing"
 
 	"checkin/internal/domain"
@@ -62,5 +63,54 @@ func TestEhAdmin(t *testing.T) {
 func TestNormalizarEmail(t *testing.T) {
 	if got := domain.NormalizarEmail("  Bia@Gmail.com \t"); got != "bia@gmail.com" {
 		t.Errorf("NormalizarEmail = %q", got)
+	}
+}
+
+func TestValidarEmailAutorizado(t *testing.T) {
+	casos := []struct {
+		nome    string
+		entrada string
+		quero   string
+		erro    string
+	}{
+		{nome: "válido simples", entrada: "bia@gmail.com", quero: "bia@gmail.com"},
+		{nome: "normaliza maiúsculas e espaços", entrada: "  Bia.Souza+1@Sub.Exemplo.COM.br \t", quero: "bia.souza+1@sub.exemplo.com.br"},
+		{nome: "domínio com hífen e dígitos", entrada: "bia@sub-1.exemplo2.com", quero: "bia@sub-1.exemplo2.com"},
+		{nome: "rótulo de domínio no limite de 63 bytes", entrada: "bia@" + strings.Repeat("a", 63) + ".com", quero: "bia@" + strings.Repeat("a", 63) + ".com"},
+		{nome: "vazio", entrada: "", erro: domain.ErrEmailAutorizadoVazio.Mensagem},
+		{nome: "só espaços", entrada: "   \t ", erro: domain.ErrEmailAutorizadoVazio.Mensagem},
+		{nome: "sem arroba", entrada: "biagmail.com", erro: domain.ErrEmailAutorizadoInvalido.Mensagem},
+		{nome: "sem parte local", entrada: "@gmail.com", erro: domain.ErrEmailAutorizadoInvalido.Mensagem},
+		{nome: "sem domínio", entrada: "bia@", erro: domain.ErrEmailAutorizadoInvalido.Mensagem},
+		{nome: "duas arrobas", entrada: "a@b@gmail.com", erro: domain.ErrEmailAutorizadoInvalido.Mensagem},
+		{nome: "domínio sem ponto", entrada: "bia@localhost", erro: domain.ErrEmailAutorizadoInvalido.Mensagem},
+		{nome: "ponto no início do domínio", entrada: "bia@.gmail.com", erro: domain.ErrEmailAutorizadoInvalido.Mensagem},
+		{nome: "ponto no fim do domínio", entrada: "bia@gmail.com.", erro: domain.ErrEmailAutorizadoInvalido.Mensagem},
+		{nome: "pontos seguidos no domínio", entrada: "bia@gmail..com", erro: domain.ErrEmailAutorizadoInvalido.Mensagem},
+		{nome: "hífen no início de rótulo", entrada: "bia@-gmail.com", erro: domain.ErrEmailAutorizadoInvalido.Mensagem},
+		{nome: "hífen no fim de rótulo", entrada: "bia@gmail-.com", erro: domain.ErrEmailAutorizadoInvalido.Mensagem},
+		{nome: "rótulo de domínio maior que 63 bytes", entrada: "bia@" + strings.Repeat("a", 64) + ".com", erro: domain.ErrEmailAutorizadoInvalido.Mensagem},
+		{nome: "domain-literal", entrada: "a@[1.2.3.4]", erro: domain.ErrEmailAutorizadoInvalido.Mensagem},
+		{nome: "caractere inválido no domínio", entrada: "a@b!c.com", erro: domain.ErrEmailAutorizadoInvalido.Mensagem},
+		{nome: "sublinhado no domínio", entrada: "a@b_c.com", erro: domain.ErrEmailAutorizadoInvalido.Mensagem},
+		{nome: "espaço no meio", entrada: "bia silva@gmail.com", erro: domain.ErrEmailAutorizadoInvalido.Mensagem},
+		{nome: "nome de exibição", entrada: "Bia <bia@gmail.com>", erro: domain.ErrEmailAutorizadoInvalido.Mensagem},
+		{nome: "caractere de controle", entrada: "bia\x00@gmail.com", erro: domain.ErrEmailAutorizadoInvalido.Mensagem},
+		{nome: "parte local longa demais", entrada: strings.Repeat("a", 65) + "@exemplo.com", erro: domain.ErrEmailAutorizadoInvalido.Mensagem},
+		{nome: "endereço longo demais", entrada: "a@" + strings.Repeat("b.", 127) + "com", erro: domain.ErrEmailAutorizadoInvalido.Mensagem},
+	}
+	for _, c := range casos {
+		t.Run(c.nome, func(t *testing.T) {
+			got, erros := domain.ValidarEmailAutorizado(c.entrada)
+			if c.erro == "" {
+				if erros != nil || got != c.quero {
+					t.Errorf("ValidarEmailAutorizado(%q) = (%q, %v), quero (%q, nil)", c.entrada, got, erros, c.quero)
+				}
+				return
+			}
+			if got != "" || erros == nil || erros["email"] != c.erro {
+				t.Errorf("ValidarEmailAutorizado(%q) = (%q, %v), quero erro %q", c.entrada, got, erros, c.erro)
+			}
+		})
 	}
 }
