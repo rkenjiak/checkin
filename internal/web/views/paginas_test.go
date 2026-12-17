@@ -109,8 +109,8 @@ func paginas() map[string]templ.Component {
 		"nova com modelos":     PaginaFormAtividade(pf, comModelos),
 		"editar com erro":      PaginaFormAtividade(pf, edicao),
 		"formulário (htmx)":    FormularioAtividade(comErros),
-		"entrar":               PaginaEntrar(Pagina{Titulo: "Entrar"}, ""),
-		"entrar com erro":      PaginaEntrar(Pagina{Titulo: "Entrar"}, "Não foi possível entrar."),
+		"entrar":               PaginaEntrar(Pagina{Titulo: "Entrar"}, OpEntrar{}),
+		"entrar com erro":      PaginaEntrar(Pagina{Titulo: "Entrar"}, OpEntrar{Erro: "Não deu para entrar. Tente de novo."}),
 		"erro":                 PaginaErro(p, 404, "Página não encontrada."),
 		"hoje vazia":           PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, domain.MontarHoje(nil, nil, dia16), dia16),
 		"hoje":                 PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, hoje, dia16),
@@ -201,7 +201,7 @@ func temAlguma(classes, permitidas []string) bool {
 }
 
 func TestLayout_RegiaoDeAvisosUnica(t *testing.T) {
-	html := renderizar(t, PaginaEntrar(Pagina{}, ""))
+	html := renderizar(t, PaginaEntrar(Pagina{}, OpEntrar{}))
 	if n := strings.Count(html, `id="avisos"`); n != 1 {
 		t.Fatalf("id=\"avisos\" aparece %d vezes, esperado 1", n)
 	}

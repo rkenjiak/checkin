@@ -537,13 +537,13 @@ func TestAuth_SemSessaoVaiParaLogin(t *testing.T) {
 
 	res := a.req("GET", "/atividades/nova", nil, opcoes{})
 	esperarStatus(t, res, http.StatusSeeOther)
-	if loc := res.Header.Get("Location"); loc != "/entrar" {
+	if loc := res.Header.Get("Location"); loc != "/entrar?volta=%2Fatividades%2Fnova" {
 		t.Errorf("Location = %q", loc)
 	}
 
 	res = a.req("POST", "/atividades/nova", formAtividade("X", "DIARIA", ""), opcoes{htmx: true})
 	esperarStatus(t, res, http.StatusUnauthorized)
-	if h := res.Header.Get("HX-Redirect"); h != "/entrar" {
+	if h := res.Header.Get("HX-Redirect"); h != "/entrar?erro=expirou" {
 		t.Errorf("HX-Redirect = %q", h)
 	}
 }
