@@ -5,9 +5,9 @@ package domain
 // cumprido ou pendente; sequência e recorde são contagens sobre essa lista.
 // Funções puras: quem chama passa hoje (RN-01).
 //
-// A meta entra como MetaNoDia, a meta vigente em cada data. Hoje ela é a
-// meta atual para qualquer data (MetaUnica); a CI-20 passa a meta da época
-// (MetaVigente) sem mudar o motor.
+// A meta entra como MetaNoDia, a meta vigente em cada data: na Hoje, a meta
+// da época (MetaDaEpoca, das versões em metas_anteriores, RN-14); MetaUnica
+// avalia todo o passado com uma meta só.
 
 // EstadoPeriodo é o resultado de um período exigido.
 type EstadoPeriodo int
@@ -37,6 +37,20 @@ type MetaNoDia func(d Data) Meta
 // MetaUnica é a MetaNoDia que vale m em qualquer data: avalia todo o passado
 // com a meta atual.
 func MetaUnica(m Meta) MetaNoDia { return func(Data) Meta { return m } }
+
+// MetaDaEpoca é a MetaNoDia da atividade a: em cada data, a meta vigente
+// nela (RN-14), a atual desde a.MetaDesde e, antes, a versão anterior que
+// valia (anteriores na ordem de Desde, como o store devolve). Assim aumentar
+// a meta não apaga uma sequência nem pinta o passado de cinza (Q7): cada dia
+// passado continua avaliado com o alvo da época. Sem versões, é a
+// MetaUnica da meta atual.
+func MetaDaEpoca(a Atividade, anteriores []VersaoMeta) MetaNoDia {
+	atual := a.Meta()
+	if len(anteriores) == 0 {
+		return MetaUnica(atual)
+	}
+	return func(d Data) Meta { return MetaVigente(atual, a.MetaDesde, anteriores, d) }
+}
 
 // InicioAvaliacao é o primeiro dia avaliado (RN-19): sequenciaDesde, se houver
 // (troca de modo, RN-18); senão o primeiro dia com registro, inclusive
@@ -198,8 +212,8 @@ func (e EstadoSequencia) ComeceHoje() bool {
 func (e EstadoSequencia) NoRecorde() bool { return e.Atual > 1 && e.Atual == e.Recorde }
 
 // AvaliarSequencia calcula sequência, recorde e risco de uma atividade em
-// hoje, com a meta vigente dada por metaEm (nesta versão, MetaUnica da meta
-// atual) e os registros de todo o histórico dela. Sem nada a avaliar (sem
+// hoje, com a meta vigente dada por metaEm (na Hoje, MetaDaEpoca) e os
+// registros de todo o histórico dela. Sem nada a avaliar (sem
 // registro, ou o início depois de hoje), avalia só o período atual: fica
 // como uma sequência quebrada (0, período atual pendente com o que falta),
 // sem histórico.

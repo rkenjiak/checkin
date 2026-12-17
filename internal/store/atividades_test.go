@@ -470,6 +470,32 @@ func testarVersionamentoMeta(t *testing.T, st *store.Store) {
 		t.Fatalf("sem meta, só o nome: %+v, versões %+v", a, versoes(agua.ID))
 	}
 
+	// As mesmas versões chegam pela leitura da Hoje (todas as ativas numa
+	// consulta) e pela do check-in (a atividade com as versões em JSON, com
+	// NULL nas colunas que não valem no modo). Atividade sem versão: nada.
+	todas := versoes(agua.ID)
+	nova, err := st.CriarAtividade(ctx, u.ID, contagem("Sem versões", "2"), dia(24))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ativas, err := st.ListarMetasAnterioresAtivas(ctx, u.ID)
+	if err != nil || !reflect.DeepEqual(ativas, map[int64][]domain.VersaoMeta{agua.ID: todas}) {
+		t.Errorf("metas anteriores das ativas = %+v (%v), quero só as de %d", ativas, err, agua.ID)
+	}
+	if got, v, err := st.ObterAtividadeComMetas(ctx, u.ID, agua.ID); err != nil || got.ID != agua.ID || !reflect.DeepEqual(v, todas) {
+		t.Errorf("atividade com metas = %d, %+v (%v); quero %+v", got.ID, v, err, todas)
+	}
+	if _, v, err := st.ObterAtividadeComMetas(ctx, u.ID, nova.ID); err != nil || len(v) != 0 {
+		t.Errorf("atividade sem versões: %+v (%v)", v, err)
+	}
+	// Arquivada fica fora da Hoje: as versões dela também.
+	if _, err := st.ArquivarAtividade(ctx, u.ID, agua.ID); err != nil {
+		t.Fatal(err)
+	}
+	if ativas, err := st.ListarMetasAnterioresAtivas(ctx, u.ID); err != nil || len(ativas) != 0 {
+		t.Errorf("metas anteriores com a atividade arquivada: %+v (%v)", ativas, err)
+	}
+
 	// As versões são do dono: outro usuário não vê nada.
 	bia, err := st.SalvarUsuario(ctx, "bia-versoes@exemplo.com", "Bia")
 	if err != nil {
@@ -477,6 +503,12 @@ func testarVersionamentoMeta(t *testing.T, st *store.Store) {
 	}
 	if v, err := st.ListarMetasAnteriores(ctx, bia.ID, agua.ID); err != nil || len(v) != 0 {
 		t.Errorf("versões de outro usuário: %v (%v)", v, err)
+	}
+	if ativas, err := st.ListarMetasAnterioresAtivas(ctx, bia.ID); err != nil || len(ativas) != 0 {
+		t.Errorf("metas anteriores de outro usuário: %+v (%v)", ativas, err)
+	}
+	if _, _, err := st.ObterAtividadeComMetas(ctx, bia.ID, agua.ID); !errors.Is(err, domain.ErrNaoEncontrado) {
+		t.Errorf("atividade com metas de outro usuário: %v", err)
 	}
 
 	// Excluir a atividade leva as versões junto (ON DELETE CASCADE).

@@ -81,6 +81,29 @@ JOIN atividades AS a ON a.id = m.atividade_id
 WHERE m.atividade_id = @atividade_id AND a.usuario_id = @usuario_id
 ORDER BY m.desde, m.id;
 
+-- name: ListarMetasAnterioresAtivas :many
+-- Versoes anteriores da meta de TODAS as atividades ativas do usuario: UMA
+-- consulta para a Hoje inteira (RNF-04, sem N+1), na ordem que
+-- domain.MetaVigente espera.
+SELECT m.* FROM metas_anteriores AS m
+JOIN atividades AS a ON a.id = m.atividade_id
+WHERE a.usuario_id = @usuario_id AND a.arquivada_em IS NULL
+ORDER BY m.atividade_id, m.desde, m.id;
+
+-- name: ObterAtividadeComMetas :one
+-- A atividade e, numa coluna JSON, as versoes anteriores da meta dela
+-- ([[desde, ate, modo_meta, alvo_dia, vezes_semana, dias_semana], ...], em
+-- ordem de desde): o check-in com htmx avalia a sequencia com a meta da
+-- epoca sem uma consulta a mais (RNF-04).
+SELECT sqlc.embed(a),
+       CAST(coalesce((
+           SELECT json_group_array(json_array(v.desde, v.ate, v.modo_meta, v.alvo_dia, v.vezes_semana, v.dias_semana))
+           FROM (SELECT * FROM metas_anteriores AS m
+                 WHERE m.atividade_id = a.id ORDER BY m.desde, m.id) AS v
+       ), '[]') AS TEXT) AS metas_anteriores
+FROM atividades AS a
+WHERE a.id = @id AND a.usuario_id = @usuario_id;
+
 -- name: ExcluirAtividade :execrows
 DELETE FROM atividades
 WHERE id = @id AND usuario_id = @usuario_id;

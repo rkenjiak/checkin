@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -147,6 +148,63 @@ func (s *Store) ObterAtividade(ctx context.Context, usuarioID, id int64) (domain
 	return paraAtividade(a)
 }
 
+// ObterAtividadeComMetas é o ObterAtividade com as versões anteriores da
+// meta (como ListarMetasAnteriores), numa consulta só: o check-in com htmx
+// avalia a sequência da atividade com a meta da época (RN-14, RN-15) sem
+// passar do orçamento de consultas (RNF-04).
+func (s *Store) ObterAtividadeComMetas(ctx context.Context, usuarioID, id int64) (domain.Atividade, []domain.VersaoMeta, error) {
+	l, err := s.q.ObterAtividadeComMetas(ctx, db.ObterAtividadeComMetasParams{ID: id, UsuarioID: usuarioID})
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.Atividade{}, nil, domain.ErrNaoEncontrado
+	}
+	if err != nil {
+		return domain.Atividade{}, nil, fmt.Errorf("obter atividade %d: %w", id, err)
+	}
+	a, err := paraAtividade(l.Atividade)
+	if err != nil {
+		return domain.Atividade{}, nil, err
+	}
+	metas, err := lerMetasJSON(id, l.MetasAnteriores)
+	if err != nil {
+		return domain.Atividade{}, nil, err
+	}
+	return a, metas, nil
+}
+
+// lerMetasJSON lê a coluna metas_anteriores de ObterAtividadeComMetas:
+// [[desde, ate, modo_meta, alvo_dia, vezes_semana, dias_semana], ...], com
+// null nas colunas que não valem no modo.
+func lerMetasJSON(id int64, s string) ([]domain.VersaoMeta, error) {
+	var linhas [][6]json.RawMessage
+	if err := json.Unmarshal([]byte(s), &linhas); err != nil {
+		return nil, fmt.Errorf("metas anteriores da atividade %d: %w", id, err)
+	}
+	out := make([]domain.VersaoMeta, len(linhas))
+	for i, l := range linhas {
+		m := db.MetaAnterior{AtividadeID: id}
+		var alvo, vezes, dias *int64
+		if err := errors.Join(
+			json.Unmarshal(l[0], &m.Desde), json.Unmarshal(l[1], &m.Ate), json.Unmarshal(l[2], &m.ModoMeta),
+			json.Unmarshal(l[3], &alvo), json.Unmarshal(l[4], &vezes), json.Unmarshal(l[5], &dias),
+		); err != nil {
+			return nil, fmt.Errorf("metas anteriores da atividade %d: %w", id, err)
+		}
+		m.AlvoDia, m.VezesSemana, m.DiasSemana = deNulo(alvo), deNulo(vezes), deNulo(dias)
+		var err error
+		if out[i], err = paraVersaoMeta(m); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+func deNulo(v *int64) sql.NullInt64 {
+	if v == nil {
+		return sql.NullInt64{}
+	}
+	return sql.NullInt64{Int64: *v, Valid: true}
+}
+
 // CriarAtividade grava uma atividade já validada. A contagem do limite e a
 // inserção são um comando só (INSERT ... SELECT ... WHERE), atômico sem
 // transação: requisições simultâneas não furam o limite, e funciona no Turso
@@ -235,6 +293,26 @@ func (s *Store) ListarMetasAnteriores(ctx context.Context, usuarioID, atividadeI
 		if out[i], err = paraVersaoMeta(l); err != nil {
 			return nil, err
 		}
+	}
+	return out, nil
+}
+
+// ListarMetasAnterioresAtivas devolve as versões anteriores da meta de todas
+// as atividades ativas do usuário, por atividade (só as que já mudaram de
+// meta), da mais antiga à mais recente: a 3ª consulta da Hoje, sem N+1
+// (RNF-04).
+func (s *Store) ListarMetasAnterioresAtivas(ctx context.Context, usuarioID int64) (map[int64][]domain.VersaoMeta, error) {
+	linhas, err := s.q.ListarMetasAnterioresAtivas(ctx, usuarioID)
+	if err != nil {
+		return nil, fmt.Errorf("listar metas anteriores do usuário %d: %w", usuarioID, err)
+	}
+	out := make(map[int64][]domain.VersaoMeta)
+	for _, l := range linhas {
+		v, err := paraVersaoMeta(l)
+		if err != nil {
+			return nil, err
+		}
+		out[l.AtividadeID] = append(out[l.AtividadeID], v)
 	}
 	return out, nil
 }

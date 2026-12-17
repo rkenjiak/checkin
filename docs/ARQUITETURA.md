@@ -438,14 +438,20 @@ RETURNING valor;
 ```
 
 - Linhas com valor 0 ficam e contam como "sem registro".
-- **Hoje = 3 consultas** (podem ir em paralelo): atividades ativas; `checkins_dia`
-  e `metas_anteriores` dessas atividades (por `JOIN` com `usuario_id`, nunca uma
-  consulta por atividade). Progresso, seção, sequência e recorde são calculados
+- **Hoje ≤ 3 consultas**: atividades ativas; `checkins_dia` e
+  `metas_anteriores` dessas atividades (`ListarCheckinsDesde` e
+  `ListarMetasAnterioresAtivas`, por `JOIN` com `usuario_id`, nunca uma
+  consulta por atividade). Sem nenhum registro, as versões não importam (a
+  sequência só avalia hoje, com a meta atual) e a 3ª consulta é a do estado
+  vazio (arquivadas ou "já tem check-in"). Progresso, seção, sequência e recorde são calculados
   em Go puro (`internal/domain`). Os registros vêm **sem janela de datas**
   (desde `DataMinimaCheckin`): a sequência começa no primeiro registro (RN-19)
   e o recorde olha todo o histórico (RN-20). Só a Hoje completa e a resposta
   htmx do check-in (que avalia a sequência só do card devolvido) leem o
-  histórico; a folha [⋯] e o check-in sem JS leem só a janela do dia
+  histórico. O check-in com htmx lê a atividade já com as versões da meta
+  dela numa coluna JSON (`ObterAtividadeComMetas`: `json_group_array` das
+  linhas de `metas_anteriores`), para continuar em 4 comandos (atividade,
+  atividades ativas, registros e a gravação); a folha [⋯] e o check-in sem JS leem só a janela do dia
   (`InicioJanelaHoje`) e montam a Hoje sem sequência
   (`MontarHojeSemSequencia`). Referência: 100 atividades × 10 anos de
   registros diários montam a Hoje em ~40 ms (`BenchmarkMontarHoje_…`).
@@ -455,8 +461,15 @@ RETURNING valor;
   dia até `min(domingo, hoje)` com o alvo vigente nele; um dia com meta de
   outro modo, na semana da troca de modo, usa a meta da semana); `Sequencia` e
   `Recorde` contam sobre essa lista. A meta entra como `MetaNoDia` (a meta
-  vigente em cada data): `MetaUnica(meta atual)` hoje; a meta da época
-  (`MetaVigente`) entra sem mudar o motor.
+  vigente em cada data): na Hoje e no check-in, `MetaDaEpoca(atividade,
+  versões)`, que é `MetaVigente` (RN-14) sobre a meta atual e as versões de
+  `metas_anteriores`. Assim cada dia é avaliado com o alvo e os dias
+  programados da época, e cada semana com o X vigente em `min(domingo,
+  hoje)` (RN-15): aumentar a meta não apaga uma sequência nem pinta o
+  passado de cinza (Q7). A troca de modo recomeça sequência e recorde pelo
+  início da avaliação em `sequencia_desde` (RN-18). `MetaUnica(meta)` avalia
+  todo o passado com uma meta só (testes, e o mesmo resultado quando a meta
+  nunca mudou).
 - Arquivar/desarquivar = `UPDATE … SET arquivada_em = @agora | NULL`. Excluir =
   `DELETE` (cascata). Número para a confirmação:
   `SELECT count(*) FROM checkins_dia WHERE atividade_id = ? AND valor > 0`.

@@ -86,7 +86,7 @@ func TestSequenciaERecorde_Exemplos(t *testing.T) {
 func TestSemMeta_DiasNoMes(t *testing.T) {
 	a := Atividade{ID: 1, Nome: "Ler", Tipo: TipoSimNao, ModoMeta: MetaSemMeta}
 	r := registros(100, NovaData(2026, time.November, 30), dez(1), dez(13), dez(14), dez(15))
-	c, _ := MontarHoje([]Atividade{a}, map[int64]Registros{1: r}, dez(16), dez(16)).Card(1)
+	c, _ := MontarHoje([]Atividade{a}, map[int64]Registros{1: r}, nil, dez(16), dez(16)).Card(1)
 	if c.DiasNoMes != 4 || c.Sequencia.TemSequencia || c.Sequencia.Atual != 0 || c.Feito {
 		t.Errorf("E10: %+v", c)
 	}
@@ -97,7 +97,7 @@ func TestSemMeta_DiasNoMes(t *testing.T) {
 func TestMontarHoje_SequenciaEmHoje(t *testing.T) {
 	a := Atividade{ID: 1, Nome: "Meditar", Tipo: TipoSimNao, ModoMeta: MetaDiaria, AlvoDia: 100}
 	r := registros(100, dez(13), dez(14), dez(15), dez(16))
-	c, _ := MontarHoje([]Atividade{a}, map[int64]Registros{1: r}, dez(15), dez(16)).Card(1)
+	c, _ := MontarHoje([]Atividade{a}, map[int64]Registros{1: r}, nil, dez(15), dez(16)).Card(1)
 	if c.Sequencia.Atual != 4 || !c.Sequencia.NoRecorde() || c.Sequencia.ComeceHoje() {
 		t.Errorf("exibindo 15/12, a sequência é a de hoje (4, recorde): %+v", c.Sequencia)
 	}
@@ -377,6 +377,6 @@ func BenchmarkMontarHoje_100Atividades10Anos(b *testing.B) {
 	}
 	b.ResetTimer()
 	for b.Loop() {
-		MontarHoje(atividades, regs, hoje, hoje)
+		MontarHoje(atividades, regs, nil, hoje, hoje)
 	}
 }

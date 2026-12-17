@@ -19,13 +19,16 @@ import (
 // URL.
 const avisoCheckin = "checkin."
 
-// Hoje: GET / — aba Hoje (RF-07). Duas consultas (atividades ativas e todos
-// os registros delas), sem N+1 (RNF-04); seções, resumo, sequência e recorde
-// em Go puro. Uma 3ª, barata, só quando o que já foi lido não basta para o
-// estado da tela: sem atividade ativa (os registros nem são lidos), quantas
-// arquivadas (primeiro uso ou "só arquivadas"); com atividades ativas e
-// nenhum registro nelas, se há algum check-in (dica: pode haver nas
-// arquivadas).
+// Hoje: GET / — aba Hoje (RF-07). No máximo três consultas, sem N+1
+// (RNF-04): atividades ativas, todos os registros delas e uma 3ª conforme o
+// que foi lido; seções, resumo, sequência e recorde em Go puro. A 3ª é:
+//   - com registros, as versões anteriores da meta de todas as ativas: a
+//     sequência avalia cada dia com a meta da época (RN-14, RN-15, Q7);
+//   - sem atividade ativa (os registros nem são lidos), quantas arquivadas
+//     (primeiro uso ou "só arquivadas");
+//   - com atividades ativas e nenhum registro nelas, se há algum check-in
+//     (dica: pode haver nas arquivadas). Sem registro, a sequência só
+//     avalia hoje, com a meta atual: as versões não importam.
 func (h *Handlers) Hoje(w http.ResponseWriter, r *http.Request) {
 	hoje := h.hoje()
 	u := usuario(r)
@@ -34,7 +37,14 @@ func (h *Handlers) Hoje(w http.ResponseWriter, r *http.Request) {
 		h.erroInterno(w, r, err)
 		return
 	}
-	v := domain.MontarHoje(d.atividades, d.registros, hoje, hoje)
+	var anteriores map[int64][]domain.VersaoMeta
+	if len(d.registros) > 0 {
+		if anteriores, err = h.store.ListarMetasAnterioresAtivas(r.Context(), u.ID); err != nil {
+			h.erroInterno(w, r, err)
+			return
+		}
+	}
+	v := domain.MontarHoje(d.atividades, d.registros, anteriores, hoje, hoje)
 	op := views.OpHoje{Aviso: mensagemCheckin(r.URL.Query().Get("aviso"), v, hoje)}
 	switch {
 	case len(d.atividades) == 0:
@@ -155,8 +165,16 @@ func valorDoTipo(t domain.TipoRegistro, v domain.Centesimos) bool {
 // aviso quando data ≠ hoje.
 func (h *Handlers) Checkin(w http.ResponseWriter, r *http.Request) {
 	hoje := h.hoje() // uma vez por requisição (RN-01, E2)
-	a, ok := h.obterAtividade(w, r)
+	// A atividade já vem com as versões anteriores da meta (uma consulta):
+	// com htmx, a sequência do card devolvido usa a meta da época.
+	id, ok := idDoCaminho(r)
 	if !ok {
+		h.naoEncontrado(w, r)
+		return
+	}
+	a, anteriores, err := h.store.ObterAtividadeComMetas(r.Context(), usuario(r).ID, id)
+	if err != nil {
+		h.tratarErro(w, r, err)
 		return
 	}
 	_ = r.ParseForm() // erro de parse = campos vazios, que a validação recusa
@@ -286,7 +304,7 @@ func (h *Handlers) Checkin(w http.ResponseWriter, r *http.Request) {
 	vAntes := domain.MontarHojeSemSequencia(antes.atividades, antes.registros, data)
 	antes.registros[a.ID][data] = total
 	v := domain.MontarHojeSemSequencia(antes.atividades, antes.registros, data)
-	v.AvaliarSequenciaDe(a.ID, antes.registros[a.ID], hoje)
+	v.AvaliarSequenciaDe(a.ID, antes.registros[a.ID], anteriores, hoje)
 	reg := views.OpRegistro{Atividade: a, Acao: acao, Valor: valor, Dia: data, Hoje: hoje}
 	cAntes, ok1 := vAntes.Card(a.ID)
 	cDepois, ok2 := v.Card(a.ID)

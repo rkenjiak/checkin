@@ -115,16 +115,18 @@ func (h Hoje) Card(id int64) (CardHoje, bool) {
 }
 
 // MontarHoje calcula a Hoje do dia exibido em Go puro, sem consultas:
-// atividades (já em ordem alfabética) e todo o histórico de registros de
-// cada uma (a sequência olha desde o primeiro registro, RN-19), com a
-// sequência de todos os cards. hoje é a data real, para a sequência; dia é o
-// dia exibido (hoje ou um dos últimos dias). Usa a meta atual; a meta
-// vigente de cada dia passado entra na CI-20.
-func MontarHoje(atividades []Atividade, registros map[int64]Registros, dia, hoje Data) Hoje {
+// atividades (já em ordem alfabética), todo o histórico de registros de
+// cada uma (a sequência olha desde o primeiro registro, RN-19) e as versões
+// anteriores da meta de cada uma (anteriores, por ID; nil = nenhuma), com a
+// sequência de todos os cards avaliada com a meta da época (RN-14, RN-15).
+// hoje é a data real, para a sequência; dia é o dia exibido (hoje ou um dos
+// últimos dias).
+func MontarHoje(atividades []Atividade, registros map[int64]Registros, anteriores map[int64][]VersaoMeta, dia, hoje Data) Hoje {
 	h := MontarHojeSemSequencia(atividades, registros, dia)
 	for _, secao := range [][]CardHoje{h.ParaHoje, h.ForaDeHoje} {
 		for i := range secao {
-			secao[i].avaliarSequencia(registros[secao[i].Atividade.ID], hoje)
+			id := secao[i].Atividade.ID
+			secao[i].avaliarSequencia(registros[id], anteriores[id], hoje)
 		}
 	}
 	return h
@@ -153,21 +155,22 @@ func MontarHojeSemSequencia(atividades []Atividade, registros map[int64]Registro
 }
 
 // AvaliarSequenciaDe preenche a sequência em hoje só do card da atividade
-// id (a resposta htmx do check-in devolve só esse card). Os cards são os
+// id (a resposta htmx do check-in devolve só esse card), com a meta da
+// época (anteriores: as versões anteriores da meta dela). Os cards são os
 // mesmos de h (as seções compartilham o array), então h já sai com ela.
-func (h Hoje) AvaliarSequenciaDe(id int64, r Registros, hoje Data) {
+func (h Hoje) AvaliarSequenciaDe(id int64, r Registros, anteriores []VersaoMeta, hoje Data) {
 	for _, secao := range [][]CardHoje{h.ParaHoje, h.ForaDeHoje} {
 		for i := range secao {
 			if secao[i].Atividade.ID == id {
-				secao[i].avaliarSequencia(r, hoje)
+				secao[i].avaliarSequencia(r, anteriores, hoje)
 				return
 			}
 		}
 	}
 }
 
-func (c *CardHoje) avaliarSequencia(r Registros, hoje Data) {
-	c.Sequencia = AvaliarSequencia(c.Atividade, MetaUnica(c.Atividade.Meta()), r, hoje)
+func (c *CardHoje) avaliarSequencia(r Registros, anteriores []VersaoMeta, hoje Data) {
+	c.Sequencia = AvaliarSequencia(c.Atividade, MetaDaEpoca(c.Atividade, anteriores), r, hoje)
 }
 
 func novoCard(a Atividade, r Registros, dia Data) CardHoje {

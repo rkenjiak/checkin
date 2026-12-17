@@ -15,7 +15,8 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ### Adicionado
 
-- **Sequência** no card da Hoje, com a chama e o período da meta: "12 dias" (diária), "3 semanas" (X por semana) ou "5 seguidos" (dias fixos), e uma coroa quando a sequência atual é o seu recorde. O dia ou a semana em andamento nunca quebra a sequência: enquanto falta cumprir, o selo fica neutro com "faça hoje para manter" ou "faltam 2 até domingo", sem alarme; dias fora dos dias fixos não contam nem quebram. Sem sequência, o card diz só "Comece hoje"; atividades sem meta continuam sem sequência, com "N dias neste mês". A contagem começa no primeiro dia registrado (inclusive um registro feito depois, para um dia passado) e, nesta versão, avalia o passado com a meta atual.
+- **Sequência** no card da Hoje, com a chama e o período da meta: "12 dias" (diária), "3 semanas" (X por semana) ou "5 seguidos" (dias fixos), e uma coroa quando a sequência atual é o seu recorde. O dia ou a semana em andamento nunca quebra a sequência: enquanto falta cumprir, o selo fica neutro com "faça hoje para manter" ou "faltam 2 até domingo", sem alarme; dias fora dos dias fixos não contam nem quebram. Sem sequência, o card diz só "Comece hoje"; atividades sem meta continuam sem sequência, com "N dias neste mês". A contagem começa no primeiro dia registrado (inclusive um registro feito depois, para um dia passado).
+- A sequência e o recorde avaliam cada dia passado com a **meta que valia naquele dia**: aumentar a meta (de 6 para 8 copos, de 3 para 4 vezes na semana, mais dias fixos) não apaga a sequência que você já tinha nem conta como falha os dias que bateram a meta da época; a semana em andamento usa a meta atual. Trocar o modo da meta (por exemplo, de diária para X por semana) recomeça sequência e recorde no modo novo, a partir da semana ou do dia da troca.
 
 ## [0.3.0] - 2026-12-17
 

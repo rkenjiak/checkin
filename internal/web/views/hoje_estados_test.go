@@ -38,19 +38,19 @@ func TestTextoDica(t *testing.T) {
 	dia := domain.NovaData(2026, 12, 16)
 	simNao := domain.Atividade{ID: 1, Nome: "Academia", Tipo: domain.TipoSimNao, ModoMeta: domain.MetaDiaria, AlvoDia: 100}
 	agua := domain.Atividade{ID: 2, Nome: "Água", Tipo: domain.TipoQuantidade, Unidade: "ml", ModoMeta: domain.MetaDiaria, AlvoDia: 2000_00, ValoresRapidos: domain.ValoresRapidos{250_00}}
-	if got := textoDica(domain.MontarHoje([]domain.Atividade{simNao, agua}, nil, dia, dia)); !strings.Contains(got, "círculo") {
+	if got := textoDica(domain.MontarHoje([]domain.Atividade{simNao, agua}, nil, nil, dia, dia)); !strings.Contains(got, "círculo") {
 		t.Errorf("Sim/não primeiro: %q", got)
 	}
-	if got := textoDica(domain.MontarHoje([]domain.Atividade{agua}, nil, dia, dia)); !strings.Contains(got, "Toque no valor") || !strings.Contains(got, "Desfazer") {
+	if got := textoDica(domain.MontarHoje([]domain.Atividade{agua}, nil, nil, dia, dia)); !strings.Contains(got, "Toque no valor") || !strings.Contains(got, "Desfazer") {
 		t.Errorf("Quantidade com valores rápidos: %q", got)
 	}
 	agua.ValoresRapidos = nil
-	if got := textoDica(domain.MontarHoje([]domain.Atividade{agua}, nil, dia, dia)); !strings.Contains(got, "Adicionar") || strings.Contains(got, "Toque no valor") {
+	if got := textoDica(domain.MontarHoje([]domain.Atividade{agua}, nil, nil, dia, dia)); !strings.Contains(got, "Adicionar") || strings.Contains(got, "Toque no valor") {
 		t.Errorf("Quantidade sem valores rápidos: %q", got)
 	}
 	// Dia livre (16/12 é quarta; só às sextas): a dica vem de Fora de hoje.
 	corrida := domain.Atividade{ID: 3, Nome: "Corrida", Tipo: domain.TipoSimNao, ModoMeta: domain.MetaDiasFixos, DiasSemana: domain.DiasSemana(1 << 4)}
-	livre := domain.MontarHoje([]domain.Atividade{corrida}, nil, dia, dia)
+	livre := domain.MontarHoje([]domain.Atividade{corrida}, nil, nil, dia, dia)
 	if len(livre.ParaHoje) != 0 || len(livre.ForaDeHoje) != 1 {
 		t.Fatalf("dia livre: ParaHoje=%d ForaDeHoje=%d", len(livre.ParaHoje), len(livre.ForaDeHoje))
 	}
@@ -112,7 +112,7 @@ func TestSeloSequencia_NomeAcessivel(t *testing.T) {
 	for d := hoje.SomarDias(-60); d.Antes(hoje.SomarDias(-30)); d = d.SomarDias(1) {
 		r[d] = 100 // recorde de 30, antes: sem coroa no meio
 	}
-	c, _ := domain.MontarHoje([]domain.Atividade{a}, map[int64]domain.Registros{1: r}, hoje, hoje).Card(1)
+	c, _ := domain.MontarHoje([]domain.Atividade{a}, map[int64]domain.Registros{1: r}, nil, hoje, hoje).Card(1)
 	html := renderizar(t, corpoCard(cardHoje{CardHoje: c, Dia: hoje, EhHoje: true}))
 	texto := strings.Join(strings.Fields(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(html, "")), " ")
 	texto = strings.ReplaceAll(texto, " ,", ",") // o leitor de tela não lê o espaço antes da vírgula
@@ -126,13 +126,13 @@ func TestSeloSequencia_NomeAcessivel(t *testing.T) {
 func TestSeloSequencia_SemanalFeitoHojeSemComeceHoje(t *testing.T) {
 	hoje := domain.NovaData(2026, 12, 16)
 	a := domain.Atividade{ID: 1, Nome: "Correr", Tipo: domain.TipoSimNao, ModoMeta: domain.MetaSemanal, AlvoDia: 100, VezesSemana: 3}
-	h := domain.MontarHoje([]domain.Atividade{a}, map[int64]domain.Registros{1: {hoje: 100}}, hoje, hoje)
+	h := domain.MontarHoje([]domain.Atividade{a}, map[int64]domain.Registros{1: {hoje: 100}}, nil, hoje, hoje)
 	c, _ := h.Card(1)
 	html := renderizar(t, CardHoje(cardHoje{CardHoje: c, Dia: hoje, EhHoje: true}))
 	if strings.Contains(html, "Comece hoje") || !c.Feito {
 		t.Errorf("semanal feito hoje (1 de 3): %s", html)
 	}
-	vazio := domain.MontarHoje([]domain.Atividade{a}, nil, hoje, hoje)
+	vazio := domain.MontarHoje([]domain.Atividade{a}, nil, nil, hoje, hoje)
 	c, _ = vazio.Card(1)
 	if html := renderizar(t, CardHoje(cardHoje{CardHoje: c, Dia: hoje, EhHoje: true})); !strings.Contains(html, "Comece hoje") {
 		t.Errorf("semanal sem nada: quero Comece hoje em %s", html)
