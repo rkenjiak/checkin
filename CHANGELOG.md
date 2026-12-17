@@ -16,6 +16,7 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 ### Modificado
 
 - Novo visual "Caderno Vivo": fundo de papel creme, tinta carvão e laranja terracota, com textos e botões mais legíveis (contraste mínimo de 4,5:1). O app passa a ficar escuro sozinho quando o celular ou computador está no modo escuro.
+- Atividades configuráveis: tipo (Sim/não, Contagem, Quantidade), unidade, até 3 valores rápidos e meta Diária, X por semana, Dias fixos ou Sem meta, com números em pt-BR ("5,2" ou "5.2"). Nomes repetidos são recusados sem diferenciar maiúsculas nem acentos ("ÁGUA" × "água"). A migração recria a tabela de atividades: as atividades da 0.1.0 são apagadas.
 
 ### Corrigido
 

@@ -8,96 +8,120 @@ import (
 	"unicode/utf8"
 )
 
-// Frequencia é o período em que a meta de check-ins de uma atividade é contada.
-type Frequencia string
-
-const (
-	FrequenciaDiaria  Frequencia = "DIARIA"
-	FrequenciaSemanal Frequencia = "SEMANAL"
-)
-
-// Frequencias lista os valores válidos, na ordem em que aparecem na tela.
-var Frequencias = []Frequencia{FrequenciaDiaria, FrequenciaSemanal}
-
-// Rotulo devolve o nome da frequência para exibir ao usuário.
-func (f Frequencia) Rotulo() string {
-	switch f {
-	case FrequenciaDiaria:
-		return "Diária"
-	case FrequenciaSemanal:
-		return "Semanal"
-	default:
-		return string(f)
-	}
-}
-
-func (f Frequencia) periodo() string {
-	if f == FrequenciaSemanal {
-		return "semana"
-	}
-	return "dia"
-}
-
-// Valida informa se f é uma das frequências conhecidas.
-func (f Frequencia) Valida() bool {
-	return f == FrequenciaDiaria || f == FrequenciaSemanal
-}
-
 // Limites das regras de negócio de atividades.
 const (
 	TamanhoMaxNome          = 60
 	TamanhoMaxDescricao     = 280
-	MetaMin                 = 1
-	MetaMax                 = 99
+	TamanhoMaxUnidade       = 12
+	VezesSemanaMin          = 1
+	VezesSemanaMax          = 7
 	MaxAtividadesPorUsuario = 100
 )
 
-// Atividade é algo em que o usuário quer fazer check-in (academia, beber água...).
+// UnidadePadraoContagem é a unidade exibida quando uma Contagem não tem uma.
+const UnidadePadraoContagem = "vezes"
+
+// Atividade é algo que o usuário quer acompanhar. O domínio é genérico (P3):
+// tipo, unidade, valores rápidos e meta vêm da configuração do usuário.
 type Atividade struct {
-	ID           int64
-	UsuarioID    int64
-	Nome         string
-	Descricao    string
-	Frequencia   Frequencia
-	Meta         int // quantidade de check-ins esperada por período
-	CriadoEm     time.Time
-	AtualizadoEm time.Time
+	ID             int64
+	UsuarioID      int64
+	Nome           string
+	Descricao      string
+	Tipo           TipoRegistro
+	Unidade        string
+	ValoresRapidos ValoresRapidos
+	ModoMeta       ModoMeta
+	AlvoDia        Centesimos // 0 em Sem meta
+	VezesSemana    int        // só em X por semana
+	DiasSemana     DiasSemana // só em Dias fixos
+	MetaDesde      Data       // desde quando vale a meta atual
+	SequenciaDesde Data       // última troca de modo; zero = nunca trocou
+	ArquivadaEm    time.Time  // zero = ativa
+	CriadoEm       time.Time
+	AtualizadoEm   time.Time
 }
 
-// ResumoMeta descreve a meta em texto, ex.: "3 vezes por semana".
-func (a Atividade) ResumoMeta() string {
-	vezes := "vezes"
-	if a.Meta == 1 {
-		vezes = "vez"
+// Arquivada informa se a atividade está arquivada.
+func (a Atividade) Arquivada() bool { return !a.ArquivadaEm.IsZero() }
+
+// UnidadeExibida é a unidade para mostrar ao lado dos valores: em Contagem
+// sem unidade, "vezes"; em Sim/não, nenhuma.
+func (a Atividade) UnidadeExibida() string {
+	if a.Tipo == TipoContagem && a.Unidade == "" {
+		return UnidadePadraoContagem
 	}
-	return fmt.Sprintf("%d %s por %s", a.Meta, vezes, a.Frequencia.periodo())
+	return a.Unidade
+}
+
+// ResumoMeta descreve tipo e meta em texto: "Quantidade · 2.000 ml por dia",
+// "Sim/não · 3x por semana", "Contagem · 8 vezes em seg, qua, sex".
+func (a Atividade) ResumoMeta() string {
+	alvo := a.AlvoDia.ComUnidade(a.UnidadeExibida())
+	var meta string
+	switch a.ModoMeta {
+	case MetaDiaria:
+		meta = alvo + " por dia"
+		if a.Tipo == TipoSimNao {
+			meta = "todo dia"
+		}
+	case MetaSemanal:
+		meta = fmt.Sprintf("%dx por semana", a.VezesSemana)
+		if a.Tipo != TipoSimNao {
+			meta = alvo + " por dia, " + meta
+		}
+	case MetaDiasFixos:
+		meta = a.DiasSemana.Lista()
+		if a.Tipo != TipoSimNao {
+			meta = alvo + " em " + meta
+		}
+	default:
+		meta = "sem meta"
+	}
+	return a.Tipo.Rotulo() + " · " + meta
 }
 
 // EntradaAtividade são os dados crus, como vieram do formulário.
 type EntradaAtividade struct {
-	Nome       string
-	Descricao  string
-	Frequencia string
-	Meta       string
+	Nome           string
+	Descricao      string
+	Tipo           string
+	Unidade        string
+	ValoresRapidos []string // um por campo; vazios são ignorados
+	ModoMeta       string
+	AlvoDia        string
+	VezesSemana    string
+	DiasSemana     []string // "0" = segunda … "6" = domingo
 }
 
 // DadosAtividade são os dados já validados e normalizados, prontos para gravar.
+// Campos que não se aplicam ao tipo/modo ficam zerados (o store grava NULL).
 type DadosAtividade struct {
-	Nome       string
-	Descricao  string
-	Frequencia Frequencia
-	Meta       int
+	Nome           string
+	NomeChave      string
+	Descricao      string
+	Tipo           TipoRegistro
+	Unidade        string
+	ValoresRapidos ValoresRapidos
+	ModoMeta       ModoMeta
+	AlvoDia        Centesimos
+	VezesSemana    int
+	DiasSemana     DiasSemana
 }
 
-// ValidarAtividade normaliza a entrada (espaços, caixa da frequência) e aplica
-// as regras. Devolve erros por campo; se ErrosValidacao for nil, os dados são válidos.
+// ValidarAtividade normaliza a entrada e aplica as regras de RF-02/RF-03/RF-04.
+// Campos que não se aplicam ao tipo ou ao modo escolhidos são ignorados (o
+// formulário sem JS mostra todos). Devolve erros por campo; se ErrosValidacao
+// for nil, os dados são válidos.
 func ValidarAtividade(e EntradaAtividade) (DadosAtividade, ErrosValidacao) {
 	erros := ErrosValidacao{}
 	d := DadosAtividade{
-		Nome:       strings.Join(strings.Fields(e.Nome), " "),
-		Descricao:  strings.TrimSpace(e.Descricao),
-		Frequencia: Frequencia(strings.ToUpper(strings.TrimSpace(e.Frequencia))),
+		Nome:      NormalizarNome(e.Nome),
+		Descricao: strings.TrimSpace(e.Descricao),
+		Tipo:      TipoRegistro(strings.ToUpper(strings.TrimSpace(e.Tipo))),
+		ModoMeta:  ModoMeta(strings.ToUpper(strings.TrimSpace(e.ModoMeta))),
 	}
+	d.NomeChave = ChaveNome(d.Nome)
 
 	switch n := utf8.RuneCountInString(d.Nome); {
 	case n == 0:
@@ -110,18 +134,52 @@ func ValidarAtividade(e EntradaAtividade) (DadosAtividade, ErrosValidacao) {
 		erros["descricao"] = fmt.Sprintf("Use no máximo %d caracteres.", TamanhoMaxDescricao)
 	}
 
-	if !d.Frequencia.Valida() {
-		erros["frequencia"] = "Escolha uma frequência."
+	if !d.Tipo.Valido() {
+		erros["tipo"] = "Escolha um tipo."
+	} else if d.Tipo != TipoSimNao {
+		d.Unidade = NormalizarNome(e.Unidade)
+		switch n := utf8.RuneCountInString(d.Unidade); {
+		case n == 0 && d.Tipo == TipoQuantidade:
+			erros["unidade"] = "Informe a unidade."
+		case n > TamanhoMaxUnidade:
+			erros["unidade"] = fmt.Sprintf("Use no máximo %d caracteres.", TamanhoMaxUnidade)
+		}
+		var msg string
+		if d.ValoresRapidos, msg = ValidarValoresRapidos(d.Tipo, e.ValoresRapidos); msg != "" {
+			erros["valores_rapidos"] = msg
+		}
 	}
 
-	meta, err := strconv.Atoi(strings.TrimSpace(e.Meta))
-	switch {
-	case err != nil:
-		erros["meta"] = "Informe um número inteiro."
-	case meta < MetaMin || meta > MetaMax:
-		erros["meta"] = fmt.Sprintf("A meta deve ficar entre %d e %d.", MetaMin, MetaMax)
-	default:
-		d.Meta = meta
+	if !d.ModoMeta.Valido() {
+		erros["modo_meta"] = "Escolha uma meta."
+	}
+
+	// Alvo do dia: em toda meta, menos Sem meta; em Sim/não é sempre "feito".
+	if d.ModoMeta.Valido() && d.ModoMeta != MetaSemMeta && d.Tipo.Valido() {
+		var msg string
+		if d.AlvoDia, msg = ValorDoTipo(d.Tipo, e.AlvoDia); msg != "" {
+			erros["alvo_dia"] = msg
+		}
+	}
+
+	switch d.ModoMeta {
+	case MetaSemanal:
+		x, err := strconv.Atoi(strings.TrimSpace(e.VezesSemana))
+		if err != nil || x < VezesSemanaMin || x > VezesSemanaMax {
+			erros["vezes_semana"] = fmt.Sprintf("Escolha de %d a %d vezes por semana.", VezesSemanaMin, VezesSemanaMax)
+		} else {
+			d.VezesSemana = x
+		}
+	case MetaDiasFixos:
+		dias, ok := lerDiasSemana(e.DiasSemana)
+		switch {
+		case !ok:
+			erros["dias_semana"] = "Dia da semana inválido."
+		case dias == 0:
+			erros["dias_semana"] = "Escolha pelo menos um dia."
+		default:
+			d.DiasSemana = dias
+		}
 	}
 
 	if erros.Vazio() {
@@ -130,8 +188,22 @@ func ValidarAtividade(e EntradaAtividade) (DadosAtividade, ErrosValidacao) {
 	return d, erros
 }
 
-// ErrNomeDuplicado: cada usuário só pode ter uma atividade com o mesmo nome
-// (sem diferenciar maiúsculas/minúsculas).
+// lerDiasSemana converte os índices do formulário ("0" = segunda …
+// "6" = domingo) no conjunto de bits.
+func lerDiasSemana(entradas []string) (DiasSemana, bool) {
+	var dias DiasSemana
+	for _, e := range entradas {
+		i, err := strconv.Atoi(strings.TrimSpace(e))
+		if err != nil || i < 0 || i > 6 {
+			return 0, false
+		}
+		dias |= 1 << i
+	}
+	return dias, true
+}
+
+// ErrNomeDuplicado: cada usuário só pode ter uma atividade com o mesmo nome,
+// sem diferenciar maiúsculas nem acentos (RN-09).
 var ErrNomeDuplicado = &ErroRegra{Campo: "nome", Mensagem: "Você já tem uma atividade com esse nome."}
 
 // ErrLimiteAtividades: proteção contra abuso, já que qualquer conta Google pode entrar

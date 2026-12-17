@@ -14,18 +14,18 @@ import (
 const statusInvalido = http.StatusUnprocessableEntity
 
 func entradaDoForm(r *http.Request) domain.EntradaAtividade {
+	_ = r.ParseForm() // erro de parse = campos vazios, que a validação recusa
+	f := r.PostForm
 	return domain.EntradaAtividade{
-		Nome:       r.PostFormValue("nome"),
-		Descricao:  r.PostFormValue("descricao"),
-		Frequencia: r.PostFormValue("frequencia"),
-		Meta:       r.PostFormValue("meta"),
-	}
-}
-
-func formComErros(id int64, e domain.EntradaAtividade, erros domain.ErrosValidacao) views.FormAtividade {
-	return views.FormAtividade{
-		ID: id, Nome: e.Nome, Descricao: e.Descricao,
-		Frequencia: e.Frequencia, Meta: e.Meta, Erros: erros,
+		Nome:           f.Get("nome"),
+		Descricao:      f.Get("descricao"),
+		Tipo:           f.Get("tipo"),
+		Unidade:        f.Get("unidade"),
+		ValoresRapidos: f["valor_rapido"],
+		ModoMeta:       f.Get("modo_meta"),
+		AlvoDia:        f.Get("alvo_dia"),
+		VezesSemana:    f.Get("vezes_semana"),
+		DiasSemana:     f["dias"],
 	}
 }
 
@@ -47,7 +47,7 @@ func (h *Handlers) CriarAtividade(w http.ResponseWriter, r *http.Request) {
 
 	dados, erros := domain.ValidarAtividade(entrada)
 	if erros == nil {
-		_, err := h.store.CriarAtividade(r.Context(), u.ID, dados)
+		_, err := h.store.CriarAtividade(r.Context(), u.ID, dados, h.hoje())
 		if ev, ok := domain.ComoErrosValidacao(err); ok {
 			erros = ev
 		} else if err != nil {
@@ -57,7 +57,7 @@ func (h *Handlers) CriarAtividade(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if erros != nil {
-		form := formComErros(0, entrada, erros)
+		form := views.FormDeEntrada(0, entrada, erros)
 		if ehHTMX(r) {
 			h.render(w, r, statusInvalido, views.FormNovaAtividade(form))
 			return
@@ -150,7 +150,7 @@ func (h *Handlers) AtualizarAtividade(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if erros != nil {
-		form := formComErros(id, entrada, erros)
+		form := views.FormDeEntrada(id, entrada, erros)
 		if ehHTMX(r) {
 			h.render(w, r, statusInvalido, views.LinhaEdicao(form))
 			return

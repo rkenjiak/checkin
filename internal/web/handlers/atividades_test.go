@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"checkin/internal/auth"
 	"checkin/internal/domain"
@@ -48,6 +49,7 @@ func novoApp(t *testing.T, semAuth bool) (*app, domain.Usuario) {
 		Sessoes: auth.NovasSessoes("segredo-de-teste", false),
 		Log:     slog.New(slog.DiscardHandler),
 		Versao:  "teste",
+		Agora:   func() time.Time { return time.Date(2026, 12, 16, 1, 0, 0, 0, time.UTC) },
 	}
 	if semAuth {
 		deps.UsuarioLocal = &u
@@ -127,15 +129,25 @@ func naoContem(t *testing.T, corpo string, trechos ...string) {
 	}
 }
 
-func formAtividade(nome, freq, meta string) url.Values {
-	return url.Values{"nome": {nome}, "frequencia": {freq}, "meta": {meta}, "descricao": {""}}
+// formAtividade monta um POST de Sim/não com o modo dado; x é o "vezes por
+// semana" (ignorado nos outros modos).
+func formAtividade(nome, modo, x string) url.Values {
+	return url.Values{
+		"nome": {nome}, "descricao": {""}, "tipo": {"SIM_NAO"}, "unidade": {""},
+		"valor_rapido": {"", "", ""}, "modo_meta": {modo}, "alvo_dia": {""},
+		"vezes_semana": {x},
+	}
 }
 
 func (a *app) criar(u domain.Usuario, nome string) domain.Atividade {
 	a.t.Helper()
-	at, err := a.store.CriarAtividade(context.Background(), u.ID, domain.DadosAtividade{
-		Nome: nome, Frequencia: domain.FrequenciaSemanal, Meta: 3,
+	d, erros := domain.ValidarAtividade(domain.EntradaAtividade{
+		Nome: nome, Tipo: "SIM_NAO", ModoMeta: "SEMANAL", VezesSemana: "3",
 	})
+	if erros != nil {
+		a.t.Fatal(erros)
+	}
+	at, err := a.store.CriarAtividade(context.Background(), u.ID, d, domain.NovaData(2026, 12, 16))
 	if err != nil {
 		a.t.Fatal(err)
 	}
@@ -158,13 +170,13 @@ func TestCriar_SemHTMX_RedirecionaEListaMostra(t *testing.T) {
 	}
 
 	corpo := esperarStatus(t, a.req("GET", "/atividades", nil, opcoes{}), http.StatusOK)
-	contem(t, corpo, "Academia", "4 vezes por semana")
+	contem(t, corpo, "Academia", "Sim/não · 4x por semana")
 }
 
 func TestCriar_HTMX_DevolveFragmentoComListaOOB(t *testing.T) {
 	a, _ := novoApp(t, true)
 
-	res := a.req("POST", "/atividades", formAtividade("  Beber   água ", "diaria", "8"), opcoes{htmx: true})
+	res := a.req("POST", "/atividades", formAtividade("  Beber   água ", "diaria", ""), opcoes{htmx: true})
 	corpo := esperarStatus(t, res, http.StatusOK)
 
 	naoContem(t, corpo, "<html", "<!doctype")
@@ -172,7 +184,7 @@ func TestCriar_HTMX_DevolveFragmentoComListaOOB(t *testing.T) {
 		`id="form-nova-atividade"`, // formulário limpo
 		`id="lista-atividades" hx-swap-oob="true"`,
 		"Beber água", // nome normalizado pelo domínio
-		"8 vezes por dia",
+		"Sim/não · todo dia",
 	)
 	if v := res.Header.Get("Vary"); !strings.Contains(v, "HX-Request") {
 		t.Errorf("Vary = %q, deveria incluir HX-Request", v)
@@ -182,11 +194,12 @@ func TestCriar_HTMX_DevolveFragmentoComListaOOB(t *testing.T) {
 func TestCriar_Invalido(t *testing.T) {
 	a, u := novoApp(t, true)
 	invalido := formAtividade("", "MENSAL", "0")
+	invalido.Set("tipo", "NUMERO")
 
 	t.Run("htmx devolve só o formulário com erros", func(t *testing.T) {
 		corpo := esperarStatus(t, a.req("POST", "/atividades", invalido, opcoes{htmx: true}), http.StatusUnprocessableEntity)
 		naoContem(t, corpo, "<html", "lista-atividades")
-		contem(t, corpo, "Informe o nome da atividade.", "Escolha uma frequência.", "entre 1 e 99", `aria-invalid="true"`)
+		contem(t, corpo, "Informe o nome da atividade.", "Escolha um tipo.", "Escolha uma meta.", `aria-invalid="true"`)
 	})
 	t.Run("sem htmx devolve a página inteira", func(t *testing.T) {
 		corpo := esperarStatus(t, a.req("POST", "/atividades", invalido, opcoes{}), http.StatusUnprocessableEntity)
@@ -204,7 +217,7 @@ func TestCriar_NomeDuplicadoIgnoraCaixa(t *testing.T) {
 	a.criar(u, "Corrida")
 
 	corpo := esperarStatus(t,
-		a.req("POST", "/atividades", formAtividade("CORRIDA", "DIARIA", "1"), opcoes{htmx: true}),
+		a.req("POST", "/atividades", formAtividade("CORRIDA", "DIARIA", ""), opcoes{htmx: true}),
 		http.StatusUnprocessableEntity)
 	contem(t, corpo, "Você já tem uma atividade com esse nome.", `value="CORRIDA"`)
 }
@@ -219,16 +232,16 @@ func TestEditarEAtualizar_HTMX(t *testing.T) {
 	naoContem(t, corpo, "<html")
 
 	corpo = esperarStatus(t,
-		a.req("POST", base, formAtividade("Estudar para o concurso", "DIARIA", "2"), opcoes{htmx: true}),
+		a.req("POST", base, formAtividade("Estudar para o concurso", "DIARIA", ""), opcoes{htmx: true}),
 		http.StatusOK)
-	contem(t, corpo, "Estudar para o concurso", "2 vezes por dia", "Editar")
+	contem(t, corpo, "Estudar para o concurso", "Sim/não · todo dia", "Editar")
 	naoContem(t, corpo, "Salvar")
 
 	salva, err := a.store.ObterAtividade(context.Background(), u.ID, at.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if salva.Nome != "Estudar para o concurso" || salva.Meta != 2 || salva.Frequencia != domain.FrequenciaDiaria {
+	if salva.Nome != "Estudar para o concurso" || salva.ModoMeta != domain.MetaDiaria || salva.VezesSemana != 0 {
 		t.Errorf("não gravou a atualização: %+v", salva)
 	}
 }
@@ -246,7 +259,7 @@ func TestAtualizar_Invalido(t *testing.T) {
 	corpo := esperarStatus(t,
 		a.req("POST", "/atividades/"+itoa(at.ID), formAtividade("Yoga", "SEMANAL", "abc"), opcoes{htmx: true}),
 		http.StatusUnprocessableEntity)
-	contem(t, corpo, "Informe um número inteiro.", `value="abc"`)
+	contem(t, corpo, "Escolha de 1 a 7 vezes por semana.", `value="abc"`)
 }
 
 func TestExcluir(t *testing.T) {
@@ -277,13 +290,13 @@ func TestExcluir_SemHTMX_Redireciona(t *testing.T) {
 
 func TestCSRF_BloqueiaPostDeOutraOrigem(t *testing.T) {
 	a, _ := novoApp(t, true)
-	res := a.req("POST", "/atividades", formAtividade("Ataque", "DIARIA", "1"), opcoes{
+	res := a.req("POST", "/atividades", formAtividade("Ataque", "DIARIA", ""), opcoes{
 		cabec: map[string]string{"Sec-Fetch-Site": "cross-site", "Origin": "https://malicioso.exemplo"},
 	})
 	esperarStatus(t, res, http.StatusForbidden)
 
 	// Mesma origem passa.
-	res = a.req("POST", "/atividades", formAtividade("Legítima", "DIARIA", "1"), opcoes{
+	res = a.req("POST", "/atividades", formAtividade("Legítima", "DIARIA", ""), opcoes{
 		cabec: map[string]string{"Sec-Fetch-Site": "same-origin"},
 	})
 	esperarStatus(t, res, http.StatusSeeOther)
@@ -298,7 +311,7 @@ func TestAuth_SemSessaoVaiParaLogin(t *testing.T) {
 		t.Errorf("Location = %q", loc)
 	}
 
-	res = a.req("POST", "/atividades", formAtividade("X", "DIARIA", "1"), opcoes{htmx: true})
+	res = a.req("POST", "/atividades", formAtividade("X", "DIARIA", ""), opcoes{htmx: true})
 	esperarStatus(t, res, http.StatusUnauthorized)
 	if h := res.Header.Get("HX-Redirect"); h != "/entrar" {
 		t.Errorf("HX-Redirect = %q", h)
@@ -355,6 +368,98 @@ func TestStatic_ServeComCacheLongo(t *testing.T) {
 	if cc := res.Header.Get("Cache-Control"); !strings.Contains(cc, "immutable") {
 		t.Errorf("Cache-Control = %q", cc)
 	}
+}
+
+// RF-02/RN-09: "ÁGUA" colide com "água" (sem diferenciar caixa nem acento).
+func TestCriar_NomeDuplicadoIgnoraAcento(t *testing.T) {
+	a, u := novoApp(t, true)
+	a.criar(u, "água")
+
+	for _, htmx := range []bool{true, false} {
+		corpo := esperarStatus(t,
+			a.req("POST", "/atividades", formAtividade("ÁGUA", "DIARIA", ""), opcoes{htmx: htmx}),
+			http.StatusUnprocessableEntity)
+		contem(t, corpo, "Você já tem uma atividade com esse nome.", `value="ÁGUA"`)
+	}
+}
+
+func TestCriar_QuantidadeComValoresRapidos(t *testing.T) {
+	a, u := novoApp(t, false)
+	form := url.Values{
+		"nome": {"Beber água"}, "tipo": {"QUANTIDADE"}, "unidade": {"ml"},
+		"valor_rapido": {"250", "500", "1.000"}, "modo_meta": {"DIARIA"}, "alvo_dia": {"2.000"},
+		"vezes_semana": {""},
+	}
+	res := a.req("POST", "/atividades", form, opcoes{usuario: &u})
+	esperarStatus(t, res, http.StatusSeeOther)
+
+	lista, err := a.store.ListarAtividades(context.Background(), u.ID)
+	if err != nil || len(lista) != 1 {
+		t.Fatalf("lista = %v, %v", lista, err)
+	}
+	at := lista[0]
+	if at.Tipo != domain.TipoQuantidade || at.AlvoDia != 200000 || at.ValoresRapidos.Serializar() != "25000,50000,100000" {
+		t.Errorf("gravou %+v", at)
+	}
+	// A meta passa a valer no dia da criação, em São Paulo (relógio injetado).
+	if at.MetaDesde != domain.NovaData(2026, 12, 15) {
+		t.Errorf("MetaDesde = %v, quero 2026-12-15 (22h de 15/12 em SP)", at.MetaDesde)
+	}
+
+	corpo := esperarStatus(t, a.req("GET", "/atividades", nil, opcoes{usuario: &u}), http.StatusOK)
+	contem(t, corpo, "Quantidade · 2.000 ml por dia")
+
+	// O formulário de edição mostra os números em pt-BR, e salvar de novo não muda nada.
+	corpo = esperarStatus(t, a.req("GET", "/atividades/"+itoa(at.ID)+"/editar", nil, opcoes{usuario: &u}), http.StatusOK)
+	contem(t, corpo, `value="2.000"`, `value="250"`, `value="1.000"`, `value="QUANTIDADE" selected`)
+	esperarStatus(t, a.req("POST", "/atividades/"+itoa(at.ID), form, opcoes{usuario: &u}), http.StatusSeeOther)
+	salva, err := a.store.ObterAtividade(context.Background(), u.ID, at.ID)
+	if err != nil || salva.AlvoDia != 200000 || salva.ValoresRapidos.Serializar() != "25000,50000,100000" {
+		t.Errorf("depois de salvar de novo: %+v, %v", salva, err)
+	}
+}
+
+func TestCriar_ValoresInvalidos422(t *testing.T) {
+	a, u := novoApp(t, true)
+	casos := []struct {
+		nome   string
+		mudar  func(url.Values)
+		contem string
+	}{
+		{"quantidade com 3 casas", func(f url.Values) { f.Set("alvo_dia", "5,255") }, "Use no máximo 2 casas decimais."},
+		{"quantidade zero", func(f url.Values) { f.Set("alvo_dia", "0") }, "0,01 a 99.999,99"},
+		{"quantidade sem unidade", func(f url.Values) { f.Set("unidade", "") }, "Informe a unidade."},
+		{"valores repetidos", func(f url.Values) { f["valor_rapido"] = []string{"5", "5", ""} }, "Valores repetidos."},
+		{"4 valores forjados", func(f url.Values) { f["valor_rapido"] = []string{"1", "2", "3", "4"} }, "no máximo 3"},
+		{"contagem decimal", func(f url.Values) { f.Set("tipo", "CONTAGEM"); f["valor_rapido"] = []string{"2,5"} }, "Use um número inteiro."},
+		{"dias fixos sem dia", func(f url.Values) { f.Set("modo_meta", "DIAS_FIXOS") }, "Escolha pelo menos um dia."},
+	}
+	for _, c := range casos {
+		t.Run(c.nome, func(t *testing.T) {
+			form := url.Values{
+				"nome": {"Corrida"}, "tipo": {"QUANTIDADE"}, "unidade": {"km"},
+				"valor_rapido": {"", "", ""}, "modo_meta": {"DIARIA"}, "alvo_dia": {"5"},
+			}
+			c.mudar(form)
+			corpo := esperarStatus(t, a.req("POST", "/atividades", form, opcoes{htmx: true}), http.StatusUnprocessableEntity)
+			contem(t, corpo, c.contem, `aria-invalid="true"`)
+		})
+	}
+	if lista, _ := a.store.ListarAtividades(context.Background(), u.ID); len(lista) != 0 {
+		t.Errorf("nada deveria ter sido gravado, veio %d", len(lista))
+	}
+}
+
+func TestCriar_DiasFixos(t *testing.T) {
+	a, u := novoApp(t, true)
+	form := url.Values{"nome": {"Academia"}, "tipo": {"SIM_NAO"}, "modo_meta": {"DIAS_FIXOS"}, "dias": {"0", "2", "4"}}
+	corpo := esperarStatus(t, a.req("POST", "/atividades", form, opcoes{htmx: true}), http.StatusOK)
+	contem(t, corpo, "Sim/não · seg, qua, sex")
+
+	lista, _ := a.store.ListarAtividades(context.Background(), u.ID)
+	corpo = esperarStatus(t, a.req("GET", "/atividades/"+itoa(lista[0].ID)+"/editar", nil, opcoes{}), http.StatusOK)
+	contem(t, corpo, `value="0" checked`, `value="2" checked`, `value="4" checked`)
+	naoContem(t, corpo, `value="1" checked`)
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }

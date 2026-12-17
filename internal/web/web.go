@@ -5,6 +5,7 @@ package web
 import (
 	"log/slog"
 	"net/http"
+	"time"
 
 	"checkin/internal/auth"
 	"checkin/internal/domain"
@@ -26,13 +27,14 @@ type Deps struct {
 	Log          *slog.Logger
 	Versao       string
 	Commit       string
+	Agora        func() time.Time // relógio; nil = time.Now
 }
 
 // Handler devolve o http.Handler completo do app.
 func Handler(d Deps) http.Handler {
 	h := handlers.Novo(handlers.Deps{
 		Store: d.Store, Sessoes: d.Sessoes, SemAuth: d.UsuarioLocal != nil,
-		Log: d.Log, Versao: d.Versao, Commit: d.Commit,
+		Log: d.Log, Versao: d.Versao, Commit: d.Commit, Agora: d.Agora,
 	})
 	protegido := mw.RequerUsuario(d.Sessoes, d.UsuarioLocal)
 	p := func(f http.HandlerFunc) http.Handler { return protegido(f) }

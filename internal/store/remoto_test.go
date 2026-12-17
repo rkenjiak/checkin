@@ -2,11 +2,9 @@ package store_test
 
 import (
 	"context"
-	"errors"
 	"os"
 	"testing"
 
-	"checkin/internal/domain"
 	"checkin/internal/store"
 )
 
@@ -56,29 +54,8 @@ func TestBancoRemoto(t *testing.T) {
 		t.Fatalf("upsert do usuário: %v (id %d ≠ %d)", err, deNovo.ID, u.ID)
 	}
 
-	dados := domain.DadosAtividade{Nome: "Ler", Frequencia: domain.FrequenciaDiaria, Meta: 1}
-	a, err := st.CriarAtividade(ctx, u.ID, dados)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := st.CriarAtividade(ctx, u.ID, domain.DadosAtividade{Nome: "LER", Frequencia: domain.FrequenciaSemanal, Meta: 2}); !errors.Is(err, domain.ErrNomeDuplicado) {
-		t.Fatalf("esperava ErrNomeDuplicado, veio %v", err)
-	}
-
-	dados.Meta = 3
-	if a, err = st.AtualizarAtividade(ctx, u.ID, a.ID, dados); err != nil || a.Meta != 3 {
-		t.Fatalf("atualizar: %v (meta %d)", err, a.Meta)
-	}
-	lista, err := st.ListarAtividades(ctx, u.ID)
-	if err != nil || len(lista) != 1 {
-		t.Fatalf("listar: %v (%d itens)", err, len(lista))
-	}
-	if err := st.ExcluirAtividade(ctx, u.ID, a.ID); err != nil {
-		t.Fatal(err)
-	}
-	if err := st.ExcluirAtividade(ctx, u.ID, a.ID); !errors.Is(err, domain.ErrNaoEncontrado) {
-		t.Fatalf("excluir de novo: esperava ErrNaoEncontrado, veio %v", err)
-	}
+	// Mesmo roteiro do driver local: CHECKs, nome_chave (ÁGUA × água), NULLs.
+	testarAtividades(t, st)
 
 	// Transação em lote: um comando que falha desfaz os anteriores.
 	tx, err := sqlDB.BeginTx(ctx, nil)
@@ -88,7 +65,15 @@ func TestBancoRemoto(t *testing.T) {
 	if _, err := tx.ExecContext(ctx, "INSERT INTO usuarios (email, nome, criado_em, atualizado_em) VALUES (?, ?, 0, 0)", "lote@exemplo.com", "Lote"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.QueryContext(ctx, "SELECT 1"); err == nil {
+	lerNoLote := func() error {
+		linhas, err := tx.QueryContext(ctx, "SELECT 1")
+		if err != nil {
+			return err
+		}
+		defer func() { _ = linhas.Close() }()
+		return nil
+	}
+	if lerNoLote() == nil {
 		t.Error("leitura dentro da transação em lote deveria falhar")
 	}
 	if _, err := tx.ExecContext(ctx, "INSERT INTO tabela_que_nao_existe VALUES (1)"); err != nil {

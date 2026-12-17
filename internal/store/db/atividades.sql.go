@@ -7,35 +7,54 @@ package db
 
 import (
 	"context"
+	"database/sql"
 )
 
 const atualizarAtividade = `-- name: AtualizarAtividade :one
 UPDATE atividades
 SET nome = ?1,
-    descricao = ?2,
-    frequencia = ?3,
-    meta = ?4,
-    atualizado_em = ?5
-WHERE id = ?6 AND usuario_id = ?7
-RETURNING id, usuario_id, nome, descricao, frequencia, meta, criado_em, atualizado_em
+    nome_chave = ?2,
+    descricao = ?3,
+    tipo = ?4,
+    unidade = ?5,
+    valores_rapidos = ?6,
+    modo_meta = ?7,
+    alvo_dia = ?8,
+    vezes_semana = ?9,
+    dias_semana = ?10,
+    atualizado_em = ?11
+WHERE id = ?12 AND usuario_id = ?13
+RETURNING id, usuario_id, nome, nome_chave, descricao, tipo, unidade, valores_rapidos, modo_meta, alvo_dia, vezes_semana, dias_semana, meta_desde, sequencia_desde, arquivada_em, criado_em, atualizado_em
 `
 
 type AtualizarAtividadeParams struct {
-	Nome       string
-	Descricao  string
-	Frequencia string
-	Meta       int64
-	Agora      int64
-	ID         int64
-	UsuarioID  int64
+	Nome           string
+	NomeChave      string
+	Descricao      string
+	Tipo           string
+	Unidade        string
+	ValoresRapidos string
+	ModoMeta       string
+	AlvoDia        sql.NullInt64
+	VezesSemana    sql.NullInt64
+	DiasSemana     sql.NullInt64
+	Agora          int64
+	ID             int64
+	UsuarioID      int64
 }
 
 func (q *Queries) AtualizarAtividade(ctx context.Context, arg AtualizarAtividadeParams) (Atividade, error) {
 	row := q.db.QueryRowContext(ctx, atualizarAtividade,
 		arg.Nome,
+		arg.NomeChave,
 		arg.Descricao,
-		arg.Frequencia,
-		arg.Meta,
+		arg.Tipo,
+		arg.Unidade,
+		arg.ValoresRapidos,
+		arg.ModoMeta,
+		arg.AlvoDia,
+		arg.VezesSemana,
+		arg.DiasSemana,
 		arg.Agora,
 		arg.ID,
 		arg.UsuarioID,
@@ -45,9 +64,18 @@ func (q *Queries) AtualizarAtividade(ctx context.Context, arg AtualizarAtividade
 		&i.ID,
 		&i.UsuarioID,
 		&i.Nome,
+		&i.NomeChave,
 		&i.Descricao,
-		&i.Frequencia,
-		&i.Meta,
+		&i.Tipo,
+		&i.Unidade,
+		&i.ValoresRapidos,
+		&i.ModoMeta,
+		&i.AlvoDia,
+		&i.VezesSemana,
+		&i.DiasSemana,
+		&i.MetaDesde,
+		&i.SequenciaDesde,
+		&i.ArquivadaEm,
 		&i.CriadoEm,
 		&i.AtualizadoEm,
 	)
@@ -55,29 +83,48 @@ func (q *Queries) AtualizarAtividade(ctx context.Context, arg AtualizarAtividade
 }
 
 const criarAtividade = `-- name: CriarAtividade :one
-INSERT INTO atividades (usuario_id, nome, descricao, frequencia, meta, criado_em, atualizado_em)
-SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?6
-WHERE (SELECT count(*) FROM atividades AS a WHERE a.usuario_id = ?1) < ?7
-RETURNING id, usuario_id, nome, descricao, frequencia, meta, criado_em, atualizado_em
+INSERT INTO atividades (
+    usuario_id, nome, nome_chave, descricao, tipo, unidade, valores_rapidos,
+    modo_meta, alvo_dia, vezes_semana, dias_semana, meta_desde, criado_em, atualizado_em
+)
+SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7,
+       ?8, ?9, ?10, ?11,
+       ?12, ?13, ?13
+WHERE (SELECT count(*) FROM atividades AS a WHERE a.usuario_id = ?1) < ?14
+RETURNING id, usuario_id, nome, nome_chave, descricao, tipo, unidade, valores_rapidos, modo_meta, alvo_dia, vezes_semana, dias_semana, meta_desde, sequencia_desde, arquivada_em, criado_em, atualizado_em
 `
 
 type CriarAtividadeParams struct {
-	UsuarioID  int64
-	Nome       string
-	Descricao  string
-	Frequencia string
-	Meta       int64
-	Agora      int64
-	Limite     int64
+	UsuarioID      int64
+	Nome           string
+	NomeChave      string
+	Descricao      string
+	Tipo           string
+	Unidade        string
+	ValoresRapidos string
+	ModoMeta       string
+	AlvoDia        sql.NullInt64
+	VezesSemana    sql.NullInt64
+	DiasSemana     sql.NullInt64
+	MetaDesde      string
+	Agora          int64
+	Limite         int64
 }
 
 func (q *Queries) CriarAtividade(ctx context.Context, arg CriarAtividadeParams) (Atividade, error) {
 	row := q.db.QueryRowContext(ctx, criarAtividade,
 		arg.UsuarioID,
 		arg.Nome,
+		arg.NomeChave,
 		arg.Descricao,
-		arg.Frequencia,
-		arg.Meta,
+		arg.Tipo,
+		arg.Unidade,
+		arg.ValoresRapidos,
+		arg.ModoMeta,
+		arg.AlvoDia,
+		arg.VezesSemana,
+		arg.DiasSemana,
+		arg.MetaDesde,
 		arg.Agora,
 		arg.Limite,
 	)
@@ -86,9 +133,18 @@ func (q *Queries) CriarAtividade(ctx context.Context, arg CriarAtividadeParams) 
 		&i.ID,
 		&i.UsuarioID,
 		&i.Nome,
+		&i.NomeChave,
 		&i.Descricao,
-		&i.Frequencia,
-		&i.Meta,
+		&i.Tipo,
+		&i.Unidade,
+		&i.ValoresRapidos,
+		&i.ModoMeta,
+		&i.AlvoDia,
+		&i.VezesSemana,
+		&i.DiasSemana,
+		&i.MetaDesde,
+		&i.SequenciaDesde,
+		&i.ArquivadaEm,
 		&i.CriadoEm,
 		&i.AtualizadoEm,
 	)
@@ -114,9 +170,9 @@ func (q *Queries) ExcluirAtividade(ctx context.Context, arg ExcluirAtividadePara
 }
 
 const listarAtividades = `-- name: ListarAtividades :many
-SELECT id, usuario_id, nome, descricao, frequencia, meta, criado_em, atualizado_em FROM atividades
+SELECT id, usuario_id, nome, nome_chave, descricao, tipo, unidade, valores_rapidos, modo_meta, alvo_dia, vezes_semana, dias_semana, meta_desde, sequencia_desde, arquivada_em, criado_em, atualizado_em FROM atividades
 WHERE usuario_id = ?1
-ORDER BY nome COLLATE NOCASE
+ORDER BY nome_chave, id
 `
 
 func (q *Queries) ListarAtividades(ctx context.Context, usuarioID int64) ([]Atividade, error) {
@@ -132,9 +188,18 @@ func (q *Queries) ListarAtividades(ctx context.Context, usuarioID int64) ([]Ativ
 			&i.ID,
 			&i.UsuarioID,
 			&i.Nome,
+			&i.NomeChave,
 			&i.Descricao,
-			&i.Frequencia,
-			&i.Meta,
+			&i.Tipo,
+			&i.Unidade,
+			&i.ValoresRapidos,
+			&i.ModoMeta,
+			&i.AlvoDia,
+			&i.VezesSemana,
+			&i.DiasSemana,
+			&i.MetaDesde,
+			&i.SequenciaDesde,
+			&i.ArquivadaEm,
 			&i.CriadoEm,
 			&i.AtualizadoEm,
 		); err != nil {
@@ -152,7 +217,7 @@ func (q *Queries) ListarAtividades(ctx context.Context, usuarioID int64) ([]Ativ
 }
 
 const obterAtividade = `-- name: ObterAtividade :one
-SELECT id, usuario_id, nome, descricao, frequencia, meta, criado_em, atualizado_em FROM atividades
+SELECT id, usuario_id, nome, nome_chave, descricao, tipo, unidade, valores_rapidos, modo_meta, alvo_dia, vezes_semana, dias_semana, meta_desde, sequencia_desde, arquivada_em, criado_em, atualizado_em FROM atividades
 WHERE id = ?1 AND usuario_id = ?2
 `
 
@@ -168,9 +233,18 @@ func (q *Queries) ObterAtividade(ctx context.Context, arg ObterAtividadeParams) 
 		&i.ID,
 		&i.UsuarioID,
 		&i.Nome,
+		&i.NomeChave,
 		&i.Descricao,
-		&i.Frequencia,
-		&i.Meta,
+		&i.Tipo,
+		&i.Unidade,
+		&i.ValoresRapidos,
+		&i.ModoMeta,
+		&i.AlvoDia,
+		&i.VezesSemana,
+		&i.DiasSemana,
+		&i.MetaDesde,
+		&i.SequenciaDesde,
+		&i.ArquivadaEm,
 		&i.CriadoEm,
 		&i.AtualizadoEm,
 	)
