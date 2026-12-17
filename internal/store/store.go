@@ -10,9 +10,13 @@ package store
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
+	"log/slog"
+	"math/big"
 	"os"
 	"path/filepath"
 	"strings"
@@ -92,17 +96,118 @@ func abrirArquivo(ctx context.Context, caminho string) (*sql.DB, error) {
 	return sqlDB, nil
 }
 
-// Migrar aplica as migrações pendentes embutidas no binário.
+const (
+	migrarTentativas = 3
+	migrarEsperaBase = 150 * time.Millisecond
+	migrarJitterMax  = 200 * time.Millisecond
+)
+
+type opcoesMigrar struct {
+	tentativas int
+	esperar    func(ctx context.Context, tentativa int) error
+	log        *slog.Logger
+}
+
+// Migrar aplica as migrações pendentes embutidas no binário. Se duas
+// instâncias sobem ao mesmo tempo contra o mesmo banco (ex.: partidas a frio na
+// Vercel contra o Turso), a que perder a corrida espera um pouco, verifica se
+// ainda há algo pendente e tenta de novo antes de falhar.
 func Migrar(ctx context.Context, sqlDB *sql.DB) ([]*goose.MigrationResult, error) {
-	provider, err := goose.NewProvider(goose.DialectSQLite3, sqlDB, migrations.FS)
-	if err != nil {
-		return nil, fmt.Errorf("preparar migrações: %w", err)
+	return migrarFS(ctx, sqlDB, migrations.FS, opcoesMigrar{
+		tentativas: migrarTentativas,
+		esperar:    esperarComJitter,
+		log:        slog.Default(),
+	})
+}
+
+func migrarFS(ctx context.Context, sqlDB *sql.DB, fsys fs.FS, opts opcoesMigrar) ([]*goose.MigrationResult, error) {
+	if opts.tentativas < 1 {
+		opts.tentativas = 1
 	}
-	resultados, err := provider.Up(ctx)
-	if err != nil {
-		return resultados, fmt.Errorf("aplicar migrações: %w", err)
+	if opts.log == nil {
+		opts.log = slog.Default()
 	}
-	return resultados, nil
+
+	var aplicadas []*goose.MigrationResult
+	for tentativa := 1; ; tentativa++ {
+		provider, err := goose.NewProvider(goose.DialectSQLite3, sqlDB, fsys)
+		if err != nil {
+			return aplicadas, fmt.Errorf("preparar migrações: %w", err)
+		}
+
+		res, err := provider.Up(ctx)
+		if err == nil {
+			aplicadas = append(aplicadas, res...)
+			if tentativa > 1 {
+				opts.log.WarnContext(ctx, "migração concluída após nova tentativa",
+					"tentativa", tentativa,
+					"aplicadas", len(aplicadas),
+				)
+			}
+			return aplicadas, nil
+		}
+
+		if pe, ok := errors.AsType[*goose.PartialError](err); ok {
+			aplicadas = append(aplicadas, pe.Applied...)
+		}
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return aplicadas, erroMigrar(err, ctxErr)
+		}
+
+		if opts.esperar != nil {
+			if errEspera := opts.esperar(ctx, tentativa); errEspera != nil {
+				return aplicadas, erroMigrar(err, errEspera)
+			}
+		}
+
+		pendente, errPendente := provider.HasPending(ctx)
+		if errPendente == nil && !pendente {
+			opts.log.WarnContext(ctx, "migração já aplicada por outra instância",
+				"tentativa", tentativa,
+				"erro", err,
+			)
+			return aplicadas, nil
+		}
+
+		if tentativa >= opts.tentativas {
+			return aplicadas, fmt.Errorf("aplicar migrações: %w", err)
+		}
+
+		opts.log.WarnContext(ctx, "migração falhou com pendências; tentando novamente",
+			"tentativa", tentativa,
+			"erro", err,
+		)
+	}
+}
+
+func erroMigrar(err, extra error) error {
+	if extra != nil && !errors.Is(err, extra) {
+		return fmt.Errorf("aplicar migrações: %w", errors.Join(err, extra))
+	}
+	return fmt.Errorf("aplicar migrações: %w", err)
+}
+
+func esperarComJitter(ctx context.Context, tentativa int) error {
+	espera := time.Duration(tentativa)*migrarEsperaBase + jitterAleatorio(migrarJitterMax)
+	timer := time.NewTimer(espera)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
+func jitterAleatorio(maximo time.Duration) time.Duration {
+	if maximo <= 0 {
+		return 0
+	}
+	n, err := rand.Int(rand.Reader, big.NewInt(int64(maximo)))
+	if err != nil {
+		return maximo / 2
+	}
+	return time.Duration(n.Int64())
 }
 
 // Store reúne os repositórios do app.
