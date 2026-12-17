@@ -82,6 +82,9 @@ func paginas() map[string]templ.Component {
 	edicao := FormDeAtividade(atividades[1])
 	edicao.Erros = domain.ErrosValidacao{"nome": "Já existe."}
 	pf := Pagina{Titulo: "Nova atividade", Usuario: usuario, PodeSair: true}
+	comModelos := FormVazio()
+	comModelos.Atalhos = []AtalhoModelo{{Slug: "a", Nome: "Água", Meta: "2.000 ml por dia"}, {Slug: "b", Nome: "Ler", Meta: "todo dia"}}
+	comModelos.Modelo = "a"
 
 	return map[string]templ.Component{
 		"atividades vazia":     PaginaAtividades(p, nil),
@@ -89,6 +92,7 @@ func paginas() map[string]templ.Component {
 		"atividade":            PaginaAtividade(p, atividades[1]),
 		"nova":                 PaginaFormAtividade(pf, FormVazio()),
 		"nova com erros":       PaginaFormAtividade(pf, comErros),
+		"nova com modelos":     PaginaFormAtividade(pf, comModelos),
 		"editar com erro":      PaginaFormAtividade(pf, edicao),
 		"formulário (htmx)":    FormularioAtividade(comErros),
 		"entrar":               PaginaEntrar(Pagina{Titulo: "Entrar"}, ""),

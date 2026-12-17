@@ -4,6 +4,7 @@ package views
 
 import (
 	"fmt"
+	"net/url"
 	"slices"
 	"strconv"
 	"time"
@@ -54,7 +55,23 @@ type FormAtividade struct {
 	// aviso de que a sequência recomeça (RN-18), por CSS :has().
 	ModoSalvo string
 	Erros     domain.ErrosValidacao
+	// Atalhos são os modelos prontos mostrados acima do formulário de nova
+	// atividade (só na página inteira); Modelo é o slug do que o preencheu.
+	Atalhos []AtalhoModelo
+	Modelo  string
 }
+
+// AtalhoModelo é um cartão de modelo pronto (RF-05): um link para
+// /atividades/nova?modelo=<slug> que só pré-preenche o formulário. A lista
+// vem da camada de handlers; views e domínio não conhecem nenhum modelo.
+type AtalhoModelo struct {
+	Slug string
+	Nome string
+	Meta string // "2.000 ml por dia"
+}
+
+// URL é o endereço do atalho.
+func (m AtalhoModelo) URL() string { return "/atividades/nova?modelo=" + url.QueryEscape(m.Slug) }
 
 // UnidadeOutra é o valor do chip "outra" (name="unidade_opcao"): a unidade
 // vem do campo livre (name="unidade").
@@ -154,6 +171,14 @@ func atributosDia(attrs templ.Attributes, d time.Weekday) templ.Attributes {
 }
 
 func (f FormAtividade) novo() bool { return f.ID == 0 }
+
+// atributosAtalho marcam o cartão do modelo que preencheu o formulário.
+func (f FormAtividade) atributosAtalho(m AtalhoModelo) templ.Attributes {
+	if m.Slug == f.Modelo {
+		return templ.Attributes{"aria-current": "true"}
+	}
+	return templ.Attributes{}
+}
 
 func (f FormAtividade) prefixoID() string {
 	if f.novo() {
