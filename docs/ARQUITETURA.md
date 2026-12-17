@@ -178,12 +178,22 @@ Só `GET` e `POST`, para que tudo funcione também sem JavaScript.
   outro). A validade (30 dias) fica dentro do conteúdo assinado. Sem estado no servidor.
   Para derrubar todas as sessões, troque `AUTH_SECRET`. A partir da 0.3.0 a
   sessão é **deslizante**: quando faltam < 15 dias, a resposta leva um cookie novo de 30 dias.
-- **Sessão expirada**: sem htmx, 303 para `/entrar`. Com `HX-Request: true`, a
-  resposta é **401 com `HX-Redirect: /entrar?volta=<caminho>`**: o htmx 2 trata
-  o `HX-Redirect` antes de decidir a troca (o status não importa) e faz uma
-  navegação completa, então a página de login nunca é injetada num card. O
-  `volta` (0.3.0) só aceita caminho local (começa com `/` e não com `//`); depois
-  do login, o callback redireciona para ele.
+- **Sessão expirada**: sem htmx, 303 para `/entrar?volta=<caminho>`. Com
+  `HX-Request: true`, a resposta é **401 sem corpo com `HX-Redirect:
+  /entrar?volta=<caminho>`**: o htmx 2 trata o `HX-Redirect` antes de decidir a
+  troca (o status não importa) e faz uma navegação completa, então a página de
+  login nunca é injetada num card. O `volta` (0.3.0) só aceita caminho local
+  (`auth.VoltaSegura`: começa com `/`, não com `//` nem `/\`, sem esquema, host
+  ou caracteres de controle, e não aponta para `/entrar`, `/auth/*` ou `/sair`);
+  é omitido quando é `/`. Num GET sem htmx, `volta` é a própria URL; num
+  pedido htmx ou num POST, é a página onde a pessoa estava (`HX-Current-URL`
+  ou `Referer` da mesma origem; sem isso, `/`). O `volta` passa de `/entrar`
+  para `/auth/google?volta=` e viaja no cookie assinado do estado OAuth; o
+  callback redireciona para ele (e o mantém nas falhas, para a nova tentativa).
+  O middleware acrescenta `erro=expirou` ("Sua sessão expirou. Entre de novo.")
+  quando havia sessão: cookie vencido/inválido ou pedido htmx (que só sai de
+  uma página do app já aberta, já que o navegador apaga o cookie vencido
+  sozinho). Uma primeira visita sem cookie não vê a mensagem.
 - **Cookies**: `HttpOnly`, `SameSite=Lax`, `Secure` quando `BASE_URL` é `https://`.
 - **CSRF**: `http.CrossOriginProtection` recusa com 403 qualquer método não seguro
   cujo `Sec-Fetch-Site`/`Origin` indique outra origem. Todos os navegadores
@@ -193,6 +203,28 @@ Só `GET` e `POST`, para que tudo funcione também sem JavaScript.
   num cookie assinado de 10 minutos, ID token verificado pelo `go-oidc`. Exige
   `email_verified`. Até a 0.3.0, `ALLOWED_EMAILS` restringe quem entra (vazio =
   qualquer conta, com aviso no log; por isso existe o limite de 100 atividades por usuário).
+- **Login dentro do PWA instalado (0.3.0)**: o fluxo é o mesmo do navegador,
+  sem popup nem JS: `/auth/google` → Google → `/auth/google/callback` são
+  navegações completas de nível superior, então os cookies `SameSite=Lax`
+  (estado OAuth e sessão) são enviados na volta do Google. No iOS em modo
+  standalone, a página do Google (fora do `scope`) abre numa folha do
+  Safari dentro do app; o redirect para o callback (dentro do `scope`) volta
+  ao app. O armazenamento de cookies do PWA no iOS é separado do Safari: entrar
+  no Safari não loga o app instalado, e vice-versa. O roteiro manual abaixo
+  precisa ser executado e registrado no PR da CI-13 a cada mudança no login;
+  o que precisar de ajuste fica anotado aqui.
+
+  | # | Passo (iOS Safari standalone e Android Chrome instalado) | Esperado |
+  |---|---|---|
+  | 1 | Instalar pelo "Adicionar à Tela de Início" / "Instalar app", abrir pelo ícone sem sessão | `/entrar` em tela cheia, com "Usamos só seu nome e e-mail." |
+  | 2 | [Entrar com Google] e escolher uma conta autorizada | Volta ao app instalado (não ao Safari/Chrome) já na Hoje, sem barra de endereço |
+  | 3 | Fechar o app (tirar da multitarefa) e reabrir pelo ícone | Continua logado |
+  | 4 | Em `/entrar`, [Entrar com Google] e cancelar/fechar a folha do Google | `/entrar` com "Não deu para entrar. Tente de novo." (ou a própria `/entrar`, se a folha fechar sem redirect) |
+  | 5 | Entrar com conta não autorizada | "Esta conta não tem acesso ao CheckIn." + [Usar outra conta], que reabre o seletor de contas |
+  | 6 | Logado numa página interna, trocar `AUTH_SECRET` no servidor (ou apagar o cookie) e tocar numa ação htmx | Navegação completa para `/entrar` com "Sua sessão expirou."; depois de entrar, volta à página interna |
+  | 7 | Abrir um link do app vindo de fora (ex.: mensagem) com o app instalado | Registrar se abre no app ou no navegador (comportamento do sistema, sem ajuste no app) |
+
+  Resultado da execução: _pendente (registrar no PR da CI-13)_.
 - **Administração e e-mails autorizados (0.3.0)**: `ADMIN_EMAILS` (vírgulas)
   define os admins; eles cadastram a allow list na tabela `emails_autorizados`
   pela tela `/admin`. Entra quem é admin, está na tabela ou em `ALLOWED_EMAILS`
