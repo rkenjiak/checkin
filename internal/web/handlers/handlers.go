@@ -83,9 +83,13 @@ func usuario(r *http.Request) domain.Usuario {
 // (docs/UX.md §5.1): só chaves conhecidas, nunca texto vindo da URL.
 var avisos = map[string]views.OpAviso{
 	avisoMetaNova: {Tipo: views.AvisoSucesso, Mensagem: "A nova meta vale a partir de hoje."},
+	avisoExcluida: {Tipo: views.AvisoSucesso, Mensagem: "Atividade excluída."},
 }
 
-const avisoMetaNova = "meta-nova"
+const (
+	avisoMetaNova = "meta-nova"
+	avisoExcluida = "excluida"
+)
 
 // comAviso acrescenta aviso=<chave> à query do destino de um redirect.
 func comAviso(destino, chave string) string {

@@ -288,3 +288,14 @@ func (s *Store) ExcluirAtividade(ctx context.Context, usuarioID, id int64) error
 	}
 	return nil
 }
+
+// ContarDiasComRegistro é quantos dias com registro (valor > 0) a atividade
+// tem: o que a confirmação de excluir diz que se perde (RF-06). Linhas com
+// valor 0 não contam. Atividade de outro usuário (ou inexistente) conta 0.
+func (s *Store) ContarDiasComRegistro(ctx context.Context, usuarioID, id int64) (int, error) {
+	n, err := s.q.ContarDiasComRegistro(ctx, db.ContarDiasComRegistroParams{AtividadeID: id, UsuarioID: usuarioID})
+	if err != nil {
+		return 0, fmt.Errorf("contar dias com registro da atividade %d: %w", id, err)
+	}
+	return int(n), nil
+}

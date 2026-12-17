@@ -1,0 +1,23 @@
+package views
+
+// folha é o <dialog> único da página (ver o contrato em folha.go). Vazio até
+// alguém abrir; o título e a descrição vêm de ConteudoFolha.
+templ folha() {
+	<dialog id={ IDFolha } class="folha" aria-labelledby={ IDFolhaTitulo } aria-describedby={ IDFolhaDescricao }>
+		<div id={ IDFolhaErro } class="folha-erro" role="alert"></div>
+		<div id={ IDFolhaConteudo }></div>
+	</dialog>
+}
+
+// ConteudoFolha é o invólucro de todo fragmento da folha: cabeçalho com o
+// <h2 id="folha-titulo"> (o aria-labelledby do <dialog>) e o ✕. Um elemento
+// com id={ IDFolhaDescricao } no corpo vira a descrição do diálogo.
+templ ConteudoFolha(titulo string) {
+	<div class="folha-cabecalho">
+		<h2 id={ IDFolhaTitulo } class="text-base font-semibold">{ titulo }</h2>
+		<button type="button" class="folha-fechar" data-fechar-folha aria-label="Fechar">
+			@IconeX("size-5")
+		</button>
+	</div>
+	{ children... }
+}

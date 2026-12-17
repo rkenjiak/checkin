@@ -505,7 +505,6 @@ func TestRotasAntigasRemovidas(t *testing.T) {
 	for _, c := range []struct{ metodo, caminho string }{
 		{"POST", "/atividades"},
 		{"POST", "/atividades/" + id},
-		{"POST", "/atividades/" + id + "/excluir"},
 	} {
 		res := a.req(c.metodo, c.caminho, formAtividade("X", "DIARIA", ""), opcoes{htmx: true})
 		ler(t, res)

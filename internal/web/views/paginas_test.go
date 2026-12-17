@@ -117,6 +117,9 @@ func paginas() map[string]templ.Component {
 		"check-in (htmx)":      RespostaCheckin(hoje, dia16, 1, OpAviso{Tipo: AvisoSucesso, Mensagem: "Registrado em 15/12 (ontem)"}),
 		"conta":                PaginaConta(Pagina{Titulo: "Conta", Usuario: usuario, PodeSair: true, Aba: AbaConta}, OpConta{Versao: "0.3.0", Commit: "abc1234"}),
 		"novidades":            PaginaNovidades(Pagina{Titulo: "Novidades", Usuario: usuario, Aba: AbaConta}, LerChangelog(changelogTeste)),
+		"excluir":              PaginaExclusao(pf, ConfirmarExclusao{Atividade: atividades[1], Dias: 37}),
+		"excluir arquivada":    PaginaExclusao(pf, ConfirmarExclusao{Atividade: arquivada, Voltar: VoltarArquivadas}),
+		"excluir (htmx)":       FolhaExclusao(ConfirmarExclusao{Atividade: atividades[1], Dias: 1}),
 		"vitrine":              vitrine(),
 	}
 }
@@ -155,7 +158,7 @@ func TestPaginas_CompativeisComCSP(t *testing.T) {
 // classesAlvo garantem alvo ≥ 44 × 44 px no tailwind.css (min-h-11/size-11+).
 // Checkbox/radio do Marcador e da Opcao não contam: o alvo é o <label> em
 // volta (TestPaginas_InterativosComAlvoMinimo os pula por isso).
-var classesAlvo = []string{"botao", "chip-rapido", "botao-checkin", "aviso-fechar", "campo", "alvo", "pular-conteudo", "aba-topo", "aba-inferior", "card-hoje-corpo"}
+var classesAlvo = []string{"botao", "chip-rapido", "botao-checkin", "aviso-fechar", "campo", "alvo", "pular-conteudo", "aba-topo", "aba-inferior", "card-hoje-corpo", "folha-fechar"}
 
 func TestPaginas_InterativosComAlvoMinimo(t *testing.T) {
 	for nome, c := range paginas() {

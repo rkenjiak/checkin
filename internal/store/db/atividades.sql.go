@@ -148,6 +148,27 @@ func (q *Queries) ContarArquivadas(ctx context.Context, usuarioID int64) (int64,
 	return count, err
 }
 
+const contarDiasComRegistro = `-- name: ContarDiasComRegistro :one
+SELECT count(*) FROM checkins_dia AS c
+JOIN atividades AS a ON a.id = c.atividade_id
+WHERE c.atividade_id = ?1 AND a.usuario_id = ?2 AND c.valor > 0
+`
+
+type ContarDiasComRegistroParams struct {
+	AtividadeID int64
+	UsuarioID   int64
+}
+
+// Quantos dias com registro (valor > 0) a atividade tem: o numero da
+// confirmacao de excluir ("apaga 37 dias de registro"). Com o dono no JOIN,
+// atividade de outro usuario conta 0.
+func (q *Queries) ContarDiasComRegistro(ctx context.Context, arg ContarDiasComRegistroParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, contarDiasComRegistro, arg.AtividadeID, arg.UsuarioID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const criarAtividade = `-- name: CriarAtividade :one
 INSERT INTO atividades (
     usuario_id, nome, nome_chave, descricao, tipo, unidade, valores_rapidos,

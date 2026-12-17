@@ -84,3 +84,11 @@ ORDER BY m.desde, m.id;
 -- name: ExcluirAtividade :execrows
 DELETE FROM atividades
 WHERE id = @id AND usuario_id = @usuario_id;
+
+-- name: ContarDiasComRegistro :one
+-- Quantos dias com registro (valor > 0) a atividade tem: o numero da
+-- confirmacao de excluir ("apaga 37 dias de registro"). Com o dono no JOIN,
+-- atividade de outro usuario conta 0.
+SELECT count(*) FROM checkins_dia AS c
+JOIN atividades AS a ON a.id = c.atividade_id
+WHERE c.atividade_id = @atividade_id AND a.usuario_id = @usuario_id AND c.valor > 0;

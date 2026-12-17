@@ -3,18 +3,30 @@
 
 // Respostas de erro do servidor (4xx/5xx não tratadas) não são trocadas na
 // página pelo htmx; mostramos um aviso para o usuário não ficar sem retorno.
+// Com a folha aberta, o aviso vai para dentro dela (#folha-erro): o resto da
+// página fica inerte e atrás do top layer do <dialog>.
 document.addEventListener("htmx:responseError", (evento) => {
   const status = evento.detail.xhr.status;
   const mensagem =
     status === 404
       ? "Não encontrado. Talvez já tenha sido excluído — recarregue a página."
       : "Algo deu errado. Tente de novo em instantes.";
-  mostrarAviso(mensagem, "erro");
+  mostrarErro(mensagem);
 });
 
 document.addEventListener("htmx:sendError", () => {
-  mostrarAviso("Sem conexão com o servidor.", "erro");
+  mostrarErro("Sem conexão com o servidor.");
 });
+
+function mostrarErro(mensagem) {
+  const folha = document.getElementById("folha");
+  const erroFolha = document.getElementById("folha-erro");
+  if (folha && folha.open && erroFolha) {
+    erroFolha.textContent = mensagem;
+    return;
+  }
+  mostrarAviso(mensagem, "erro");
+}
 
 // Avisos (docs/UX.md §5.2): região única #avisos (role="status"); erros no
 // filho #avisos-erro (role="alert"). Um aviso por vez; info/sucesso somem em
@@ -162,3 +174,159 @@ function sugerirValores(form, sugestoes) {
       campos[i].value = valor;
     });
 }
+
+// Folha / modal (docs/UX.md §5.4). Contrato (ver internal/web/views/folha.go):
+// - Abrir: elemento FORA da folha com hx-get e hx-target="#folha-conteudo"
+//   (views.AlvoFolha). Se a resposta troca de fato #folha-conteudo (swap ≠
+//   none), showModal(); se já estava aberta, o foco vai para o [autofocus].
+// - Fechar: [data-fechar-folha], Esc, toque no fundo (começado e terminado
+//   fora da caixa), evento "fechar-folha" (HX-Trigger do servidor) ou um
+//   pedido não-GET iniciado DENTRO dela que volta 2xx, sem HX-Redirect/
+//   HX-Location/HX-Refresh, e não troca nada dentro dela (hx-swap="none" +
+//   OOB, HX-Reswap: none, 204 ou alvo fora). Um 422 que re-renderiza o
+//   conteúdo da folha a mantém aberta.
+// - Um pedido iniciado dentro da folha nunca a (re)abre.
+// - Erro com a folha aberta: em #folha-erro (role="alert"), ver mostrarErro;
+//   limpo a cada pedido iniciado dentro dela e a cada troca do conteúdo.
+// - Ao fechar: limpa conteúdo e erro; o foco volta ao gatilho, ou ao elemento
+//   com o mesmo id se o gatilho foi trocado (ex.: OOB de um card).
+// O estado de cada pedido fica por xhr (o detail.elt do afterSwap é o alvo,
+// não quem pediu). Sem JS, o href do gatilho abre a mesma tela como página.
+let gatilhoFolha = null;
+let idGatilhoFolha = "";
+const pedidosFolha = new WeakMap(); // xhr → { elt, dentro, abrir, trocou, fechar }
+let fecharPendente = false; // "fechar-folha" chegou na resposta em curso
+
+function folhaAberta() {
+  const folha = document.getElementById("folha");
+  return folha && folha.open ? folha : null;
+}
+
+function fecharFolha() {
+  const folha = folhaAberta();
+  if (folha) folha.close();
+}
+
+function limparErroFolha() {
+  const erro = document.getElementById("folha-erro");
+  if (erro) erro.replaceChildren();
+}
+
+function dentroDaFolha(elemento) {
+  return Boolean(elemento && elemento.closest && elemento.closest("#folha"));
+}
+
+// Estilo de swap que o htmx vai usar: HX-Reswap, senão o hx-swap herdado,
+// senão o padrão (a primeira palavra sem ":" é o estilo).
+function estiloDeSwap(elt, sobrescrito) {
+  let valor = sobrescrito;
+  if (!valor && elt && elt.closest) {
+    const comSwap = elt.closest("[hx-swap],[data-hx-swap]");
+    if (comSwap) valor = comSwap.getAttribute("hx-swap") || comSwap.getAttribute("data-hx-swap");
+  }
+  const estilo = (valor || "").split(/\s+/).find((parte) => parte && !parte.includes(":"));
+  return estilo || htmx.config.defaultSwapStyle;
+}
+
+document.addEventListener("htmx:beforeRequest", (evento) => {
+  const { elt, target, xhr } = evento.detail;
+  const dentro = dentroDaFolha(elt);
+  const abrir = !dentro && Boolean(target && target.id === "folha-conteudo");
+  if (xhr) pedidosFolha.set(xhr, { elt, dentro, abrir, trocou: false, fechar: false });
+  if (dentro) limparErroFolha();
+  if (!abrir) return;
+  gatilhoFolha = elt;
+  idGatilhoFolha = elt.id || "";
+});
+
+// HX-Trigger: fechar-folha chega entre o htmx:beforeOnLoad e o beforeSwap da
+// mesma resposta: fecha já e marca o pedido para o afterSwap não reabrir.
+document.addEventListener("fechar-folha", () => {
+  fecharPendente = true;
+  fecharFolha();
+});
+
+document.addEventListener("htmx:beforeOnLoad", () => {
+  fecharPendente = false;
+});
+
+document.addEventListener("htmx:beforeSwap", (evento) => {
+  // detail.elt aqui é o alvo; o estilo vem de quem pediu (info.elt).
+  const { xhr, shouldSwap, target, swapOverride } = evento.detail;
+  const info = xhr && pedidosFolha.get(xhr);
+  if (!info) return;
+  if (fecharPendente) info.fechar = true;
+  info.trocou = Boolean(shouldSwap && dentroDaFolha(target) && estiloDeSwap(info.elt, swapOverride) !== "none");
+});
+
+document.addEventListener("htmx:afterSwap", (evento) => {
+  const info = evento.detail.xhr && pedidosFolha.get(evento.detail.xhr);
+  const conteudo = document.getElementById("folha-conteudo");
+  if (!info || !info.trocou || info.fechar || evento.target !== conteudo) return;
+  const folha = document.getElementById("folha");
+  if (!folha) return;
+  limparErroFolha();
+  if (!folha.open) {
+    if (info.abrir) folha.showModal(); // já foca o [autofocus]
+    return;
+  }
+  const foco = conteudo.querySelector("[autofocus]");
+  if (foco) foco.focus();
+});
+
+document.addEventListener("htmx:afterRequest", (evento) => {
+  const { xhr, requestConfig } = evento.detail;
+  const info = xhr && pedidosFolha.get(xhr);
+  if (!info || !info.dentro || info.trocou) return;
+  if (xhr.status < 200 || xhr.status >= 300) return;
+  if (!requestConfig || requestConfig.verb === "get") return;
+  if (["HX-Redirect", "HX-Location", "HX-Refresh"].some((h) => xhr.getResponseHeader(h))) return;
+  fecharFolha();
+});
+
+// Toque no fundo: o alvo é o próprio <dialog> (o ::backdrop), fora da caixa.
+// Só fecha se o toque também COMEÇOU fora: arrastar uma seleção de dentro
+// para fora não fecha a folha.
+let toqueComecouFora = false;
+
+function foraDaCaixa(folha, evento) {
+  if (evento.target !== folha) return false;
+  const caixa = folha.getBoundingClientRect();
+  return (
+    evento.clientX < caixa.left || evento.clientX > caixa.right ||
+    evento.clientY < caixa.top || evento.clientY > caixa.bottom
+  );
+}
+
+document.addEventListener("pointerdown", (evento) => {
+  const folha = folhaAberta();
+  toqueComecouFora = Boolean(folha && foraDaCaixa(folha, evento));
+});
+
+document.addEventListener("click", (evento) => {
+  const folha = folhaAberta();
+  if (!folha) return;
+  if (evento.target === folha) {
+    if (toqueComecouFora && foraDaCaixa(folha, evento)) folha.close();
+    toqueComecouFora = false;
+    return;
+  }
+  if (evento.target.closest("[data-fechar-folha]")) folha.close();
+});
+
+document.addEventListener(
+  "close",
+  (evento) => {
+    const folha = evento.target;
+    if (!(folha instanceof HTMLDialogElement) || folha.id !== "folha") return;
+    const conteudo = document.getElementById("folha-conteudo");
+    if (conteudo) conteudo.replaceChildren();
+    limparErroFolha();
+    let foco = gatilhoFolha;
+    if (!foco || !foco.isConnected) foco = idGatilhoFolha ? document.getElementById(idGatilhoFolha) : null;
+    if (foco) foco.focus();
+    gatilhoFolha = null;
+    idGatilhoFolha = "";
+  },
+  true, // "close" não borbulha: captura no document
+);

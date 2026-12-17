@@ -39,6 +39,9 @@ templ Base(p Pagina) {
 			if p.comBarraInferior() {
 				@barraInferior(p)
 			}
+			if p.comNavegacao() {
+				@folha()
+			}
 			@regiaoAvisos(p.Aviso)
 		</body>
 	</html>
