@@ -29,9 +29,9 @@ templ PaginaHoje(p Pagina, hoje domain.Data, atividades []domain.Atividade) {
 	}
 }
 
-// PaginaConta é a aba Conta (/conta): quem está logado e [Sair], que saiu do
-// cabeçalho. PROVISÓRIA: versão, Sobre e "Instale o CheckIn" entram na CI-11.
-templ PaginaConta(p Pagina) {
+// PaginaConta é a aba Conta (/conta): o que não é uso diário (docs/UX.md
+// §3.9). Informativa: fuso fixo e tema escuro automático, nada a configurar.
+templ PaginaConta(p Pagina, o OpConta) {
 	@Base(p) {
 		<div class="space-y-6">
 			<h1 class="text-2xl font-semibold">Conta</h1>
@@ -42,6 +42,21 @@ templ PaginaConta(p Pagina) {
 						<p class="text-sm break-words text-texto-secundario">{ p.Usuario.Email }</p>
 					</div>
 				}
+				// Some quando o app já está instalado (aberto como PWA).
+				<section id="instalar" aria-labelledby="instalar-titulo" class="rounded-xl bg-superficie-sutil p-4 text-sm [@media(display-mode:standalone)]:hidden">
+					<h2 id="instalar-titulo" class="font-semibold">Instale o CheckIn</h2>
+					<p class="mt-1 text-texto-secundario">Android: menu ⋮ → Instalar app.</p>
+					<p class="text-texto-secundario">iPhone: Compartilhar → Adicionar à Tela de Início.</p>
+				</section>
+				<ul class="space-y-1 text-sm text-texto-secundario">
+					<li>Semana de segunda a domingo</li>
+					<li>Horário de Brasília</li>
+					<li>
+						{ o.textoVersao() } ·
+						<a href={ templ.SafeURL(URLNovidades) } class="alvo font-semibold text-marca-texto underline">Novidades</a>
+					</li>
+				</ul>
+				<p class="text-sm text-texto-secundario">Para apagar sua conta e seus dados, fale com o administrador.</p>
 				if p.PodeSair {
 					<form method="post" action="/sair">
 						@Botao(OpBotao{Variante: BotaoSecundario}) {

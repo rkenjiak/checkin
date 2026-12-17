@@ -1,0 +1,27 @@
+package views
+
+// PaginaNovidades é /novidades: o CHANGELOG, link "Novidades" da Conta.
+templ PaginaNovidades(p Pagina, versoes []VersaoNovidades) {
+	@Base(p) {
+		<div class="space-y-6">
+			@Botao(OpBotao{Variante: BotaoFantasma, Href: URLConta, Classe: "-ml-2 px-2"}) {
+				@IconeChevronLeft("size-5")
+				Conta
+			}
+			<h1 class="text-2xl font-semibold">Novidades</h1>
+			for _, v := range versoes {
+				<section class="space-y-3">
+					<h2 class="text-lg font-semibold">{ v.Titulo }</h2>
+					for _, s := range v.Secoes {
+						<h3 class="text-sm font-semibold text-texto-secundario">{ s.Titulo }</h3>
+						<ul class="list-disc space-y-2 pl-5">
+							for _, item := range s.Itens {
+								<li class="break-words">{ item }</li>
+							}
+						</ul>
+					}
+				</section>
+			}
+		</div>
+	}
+}

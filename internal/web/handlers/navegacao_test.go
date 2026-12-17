@@ -21,6 +21,7 @@ func TestNavegacao_AbaAtivaPorRota(t *testing.T) {
 		"/atividades/nova":              "/atividades",
 		"/atividades/" + id + "/editar": "/atividades",
 		"/conta":                        "/conta",
+		"/novidades":                    "/conta",
 	}
 	for caminho, quero := range casos {
 		corpo := esperarStatus(t, a.req("GET", caminho, nil, opcoes{}), http.StatusOK)
@@ -48,11 +49,17 @@ func TestHoje_ListaAtividades(t *testing.T) {
 	contem(t, corpo, "Caminhar", `href="/atividades/`+itoa(at.ID)+`"`)
 }
 
-// Conta: nome, e-mail e [Sair]; sem autenticação não há o que encerrar.
+// Conta: nome, e-mail, versão (a mesma do /health), Novidades, textos
+// informativos, como instalar e [Sair]; sem autenticação não há o que encerrar.
 func TestConta(t *testing.T) {
 	a, u := novoApp(t, false)
 	corpo := esperarStatus(t, a.req("GET", "/conta", nil, opcoes{usuario: &u}), http.StatusOK)
-	contem(t, corpo, "Ana Souza", "ana@exemplo.com", `action="/sair"`)
+	contem(t, corpo, "Ana Souza", "ana@exemplo.com", `action="/sair"`,
+		"Versão teste", `href="/novidades"`, "Novidades",
+		"Semana de segunda a domingo", "Horário de Brasília",
+		"Para apagar sua conta e seus dados, fale com o administrador.",
+		"Instale o CheckIn", "Android:", "iPhone:", "[@media(display-mode:standalone)]:hidden")
+	naoContem(t, corpo, "<select")
 
 	semAuth, _ := novoApp(t, true)
 	corpo = esperarStatus(t, semAuth.req("GET", "/conta", nil, opcoes{}), http.StatusOK)
@@ -63,6 +70,14 @@ func TestConta(t *testing.T) {
 	if res.StatusCode != http.StatusSeeOther {
 		t.Errorf("/conta sem sessão = %d, quero 303 para o login", res.StatusCode)
 	}
+}
+
+// Novidades mostra o CHANGELOG embutido, com o caminho de volta para a Conta.
+func TestNovidades(t *testing.T) {
+	a, _ := novoApp(t, true)
+	corpo := esperarStatus(t, a.req("GET", "/novidades", nil, opcoes{}), http.StatusOK)
+	contem(t, corpo, "<h1", "Novidades", "0.2.0 · 16/12/2026", "Adicionado", `href="/conta"`)
+	naoContem(t, corpo, "Keep a Changelog")
 }
 
 // Página de erro não pertence a nenhuma aba, mesmo numa rota de aba.

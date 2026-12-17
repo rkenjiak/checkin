@@ -32,7 +32,7 @@ func TestNavegacao_AbasEAbaAtiva(t *testing.T) {
 		{AbaNenhuma, ""},
 	}
 	for _, c := range casos {
-		html := renderizar(t, PaginaConta(Pagina{Usuario: usuarioTeste(), PodeSair: true, Aba: c.aba}))
+		html := renderizar(t, PaginaConta(Pagina{Usuario: usuarioTeste(), PodeSair: true, Aba: c.aba}, OpConta{Versao: "teste"}))
 		for nome, re := range map[string]*regexp.Regexp{"barra inferior": reBarraInferior, "topo": reNavTopo} {
 			m := re.FindStringSubmatch(html)
 			if m == nil {
@@ -66,7 +66,7 @@ func TestNavegacao_AbasEAbaAtiva(t *testing.T) {
 
 // PC: [+ Nova atividade] no topo; "Sair" saiu do cabeçalho (vai para a Conta).
 func TestNavegacao_Cabecalho(t *testing.T) {
-	html := renderizar(t, PaginaConta(Pagina{Usuario: usuarioTeste(), PodeSair: true, Aba: AbaConta}))
+	html := renderizar(t, PaginaConta(Pagina{Usuario: usuarioTeste(), PodeSair: true, Aba: AbaConta}, OpConta{Versao: "teste"}))
 	cab := reCabecalho.FindStringSubmatch(html)
 	if cab == nil {
 		t.Fatal("sem <header class=\"cabecalho\">")

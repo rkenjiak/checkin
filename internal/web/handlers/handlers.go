@@ -18,6 +18,7 @@ import (
 
 	"github.com/a-h/templ"
 
+	"checkin"
 	"checkin/internal/auth"
 	"checkin/internal/domain"
 	"checkin/internal/store"
@@ -119,7 +120,7 @@ func abaDoCaminho(caminho string) views.Aba {
 		return views.AbaHoje
 	case caminho == views.URLAtividades || strings.HasPrefix(caminho, views.URLAtividades+"/"):
 		return views.AbaAtividades
-	case caminho == views.URLConta:
+	case caminho == views.URLConta || caminho == views.URLNovidades:
 		return views.AbaConta
 	}
 	return views.AbaNenhuma
@@ -196,10 +197,20 @@ func (h *Handlers) Hoje(w http.ResponseWriter, r *http.Request) {
 	h.render(w, r, http.StatusOK, views.PaginaHoje(h.paginaComAviso(r, "Hoje"), h.hoje(), atividades))
 }
 
-// Conta: GET /conta — aba Conta (quem está logado e [Sair]). A CI-11
-// completa com versão, Sobre e como instalar.
+// Conta: GET /conta — aba Conta: quem está logado, versão (a mesma do
+// /health), Novidades, como instalar e [Sair].
 func (h *Handlers) Conta(w http.ResponseWriter, r *http.Request) {
-	h.render(w, r, http.StatusOK, views.PaginaConta(h.pagina(r, "Conta")))
+	o := views.OpConta{Versao: h.versao, Commit: h.commit}
+	h.render(w, r, http.StatusOK, views.PaginaConta(h.pagina(r, "Conta"), o))
+}
+
+// novidades é o CHANGELOG já interpretado: o arquivo vem embutido, não muda
+// durante a execução.
+var novidades = views.LerChangelog(checkin.Changelog)
+
+// Novidades: GET /novidades — o CHANGELOG (link "Novidades" da Conta).
+func (h *Handlers) Novidades(w http.ResponseWriter, r *http.Request) {
+	h.render(w, r, http.StatusOK, views.PaginaNovidades(h.pagina(r, "Novidades"), novidades))
 }
 
 // Health responde JSON com o estado do app e do banco (para Docker/Fly/monitoramento).
