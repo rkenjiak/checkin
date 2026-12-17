@@ -48,6 +48,7 @@ func vitrine() templ.Component {
 			Opcao(OpOpcao{Variante: OpcaoCartao, Nome: "o", Valor: "1", Rotulo: "Um", Descricao: "Primeiro", Marcado: true}),
 			Opcao(OpOpcao{Variante: OpcaoSegmento, Nome: "o", Valor: "2", Rotulo: "Dois", Desativado: true}),
 			Opcao(OpOpcao{Nome: "o", Valor: "3", Rotulo: "Três"}),
+			Opcao(OpOpcao{Variante: OpcaoDia, Tipo: "checkbox", Nome: "d", Valor: "1", Rotulo: "S", Marcado: true, Atributos: templ.Attributes{"aria-label": "segunda-feira"}}),
 			ErroFormulario("Erro geral"),
 			Cartao(""),
 			Selo(SeloSucesso), Selo(SeloParcial), Selo(SeloPendente), Selo(SeloMarca),

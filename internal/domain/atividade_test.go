@@ -224,16 +224,16 @@ func TestDiasSemana_Resumo(t *testing.T) {
 			if resumo != e[0] || prep != e[1] {
 				t.Errorf("%07b: Resumo = %q, %q; quero %q, %q", v, resumo, prep, e[0], e[1])
 			}
-			continue
-		}
-		var quero []string
-		for bit, nome := range curtos {
-			if v&(1<<bit) != 0 {
-				quero = append(quero, nome)
+		} else {
+			var quero []string
+			for bit, nome := range curtos {
+				if v&(1<<bit) != 0 {
+					quero = append(quero, nome)
+				}
 			}
-		}
-		if want := strings.Join(quero, ", "); resumo != want || prep != "em "+want {
-			t.Errorf("%07b: Resumo = %q, %q; quero %q", v, resumo, prep, want)
+			if want := strings.Join(quero, ", "); resumo != want || prep != "em "+want {
+				t.Errorf("%07b: Resumo = %q, %q; quero %q", v, resumo, prep, want)
+			}
 		}
 		for i, d := range domain.DiasDaSemana {
 			if s.Tem(d) != (v&(1<<i) != 0) {
@@ -243,6 +243,9 @@ func TestDiasSemana_Resumo(t *testing.T) {
 	}
 	if got := domain.DiasSemana(0).Resumo(); got != "" {
 		t.Errorf("Resumo(0) = %q, quero vazio", got)
+	}
+	if got := domain.DiasSemana(0).ResumoComPreposicao(); got != "" {
+		t.Errorf("ResumoComPreposicao(0) = %q, quero vazio", got)
 	}
 }
 
