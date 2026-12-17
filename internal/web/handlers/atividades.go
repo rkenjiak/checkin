@@ -12,8 +12,7 @@ import (
 // está configurado (views.htmxConfig) para trocar o conteúdo nesse status.
 const statusInvalido = http.StatusUnprocessableEntity
 
-// destinoAposCriar é para onde a criação leva: a Hoje (RF-02), que na 0.2.0
-// ainda redireciona para /atividades.
+// destinoAposCriar é para onde a criação leva: a Hoje (RF-02).
 const destinoAposCriar = "/"
 
 // entradaDoForm lê o formulário de atividade. A unidade vem do chip escolhido

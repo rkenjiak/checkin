@@ -105,11 +105,24 @@ func (h *Handlers) paginaComAviso(r *http.Request, titulo string) views.Pagina {
 }
 
 func (h *Handlers) pagina(r *http.Request, titulo string) views.Pagina {
-	p := views.Pagina{Titulo: titulo, PodeSair: !h.semAuth}
+	p := views.Pagina{Titulo: titulo, PodeSair: !h.semAuth, Aba: abaDoCaminho(r.URL.Path)}
 	if u, ok := auth.UsuarioDe(r.Context()); ok {
 		p.Usuario = &u
 	}
 	return p
+}
+
+// abaDoCaminho é a aba da navegação a que o caminho pertence (aria-current).
+func abaDoCaminho(caminho string) views.Aba {
+	switch {
+	case caminho == views.URLHoje:
+		return views.AbaHoje
+	case caminho == views.URLAtividades || strings.HasPrefix(caminho, views.URLAtividades+"/"):
+		return views.AbaAtividades
+	case caminho == views.URLConta:
+		return views.AbaConta
+	}
+	return views.AbaNenhuma
 }
 
 // render renderiza num buffer antes de escrever, para que um erro no meio do
@@ -141,8 +154,10 @@ func (h *Handlers) paginaErro(w http.ResponseWriter, r *http.Request, status int
 		http.Error(w, msg, status)
 		return
 	}
+	p := h.pagina(r, "Erro")
+	p.Aba = views.AbaNenhuma // erro não é nenhuma das abas
 	var buf bytes.Buffer
-	if err := views.PaginaErro(h.pagina(r, "Erro"), status, msg).Render(r.Context(), &buf); err != nil {
+	if err := views.PaginaErro(p, status, msg).Render(r.Context(), &buf); err != nil {
 		http.Error(w, msg, status)
 		return
 	}
@@ -170,9 +185,21 @@ func (h *Handlers) NaoEncontrado(w http.ResponseWriter, r *http.Request) {
 	h.naoEncontrado(w, r)
 }
 
-// Inicio leva para a lista de atividades.
-func (h *Handlers) Inicio(w http.ResponseWriter, r *http.Request) {
-	http.Redirect(w, r, "/atividades", http.StatusSeeOther)
+// Hoje: GET / — aba Hoje. Provisória até a CI-14: lista as atividades
+// ativas, sem check-in.
+func (h *Handlers) Hoje(w http.ResponseWriter, r *http.Request) {
+	atividades, err := h.store.ListarAtividades(r.Context(), usuario(r).ID)
+	if err != nil {
+		h.erroInterno(w, r, err)
+		return
+	}
+	h.render(w, r, http.StatusOK, views.PaginaHoje(h.paginaComAviso(r, "Hoje"), h.hoje(), atividades))
+}
+
+// Conta: GET /conta — aba Conta (quem está logado e [Sair]). A CI-11
+// completa com versão, Sobre e como instalar.
+func (h *Handlers) Conta(w http.ResponseWriter, r *http.Request) {
+	h.render(w, r, http.StatusOK, views.PaginaConta(h.pagina(r, "Conta")))
 }
 
 // Health responde JSON com o estado do app e do banco (para Docker/Fly/monitoramento).
