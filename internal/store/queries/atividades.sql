@@ -81,6 +81,22 @@ JOIN atividades AS a ON a.id = m.atividade_id
 WHERE m.atividade_id = @atividade_id AND a.usuario_id = @usuario_id
 ORDER BY m.desde, m.id;
 
+-- name: ListarAtividadesComMetas :many
+-- As atividades ativas (como ListarAtividades) e, numa coluna JSON, as
+-- versoes anteriores da meta de cada uma
+-- ([[id, desde, ate, modo_meta, alvo_dia, vezes_semana, dias_semana], ...];
+-- a ordem e feita em Go): a Hoje e o check-in com htmx avaliam cada dia com
+-- a meta da epoca sem uma consulta a mais nem N+1 (RNF-04).
+SELECT sqlc.embed(a),
+       CAST(coalesce((
+           SELECT json_group_array(json_array(m.id, m.desde, m.ate, m.modo_meta, m.alvo_dia, m.vezes_semana, m.dias_semana))
+           FROM metas_anteriores AS m
+           WHERE m.atividade_id = a.id
+       ), '[]') AS TEXT) AS metas_anteriores
+FROM atividades AS a
+WHERE a.usuario_id = @usuario_id AND a.arquivada_em IS NULL
+ORDER BY a.nome_chave, a.id;
+
 -- name: ExcluirAtividade :execrows
 DELETE FROM atividades
 WHERE id = @id AND usuario_id = @usuario_id;

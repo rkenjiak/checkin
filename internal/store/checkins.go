@@ -119,8 +119,8 @@ func (s *Store) ListarCheckinsDesde(ctx context.Context, usuarioID int64, desde 
 
 // TemCheckin diz se o usuário já registrou algo (valor > 0) em qualquer
 // atividade dele, ativa ou arquivada: a dica inline da Hoje só aparece
-// enquanto não (RF-07). A Hoje só pergunta quando a janela que ela já leu não
-// tem registro nenhum (RNF-04: no máximo 3 consultas).
+// enquanto não (RF-07). A Hoje só pergunta quando os registros que ela já leu
+// (das ativas) estão vazios (RNF-04: no máximo 3 consultas).
 func (s *Store) TemCheckin(ctx context.Context, usuarioID int64) (bool, error) {
 	tem, err := s.q.TemCheckin(ctx, usuarioID)
 	if err != nil {

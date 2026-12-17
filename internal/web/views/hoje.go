@@ -270,13 +270,13 @@ func (c cardHoje) feitoNoDia() string { return "Feito " + c.quando() }
 
 // progresso é o texto principal do card (RF-09).
 func (c cardHoje) progresso() string {
-	a := c.Atividade
-	switch a.ModoMeta {
+	m := c.Meta
+	switch m.Modo {
 	case domain.MetaSemanal:
 		if c.BatidaAntes {
 			return "Meta da semana batida"
 		}
-		return fmt.Sprintf("%d de %d nesta semana", c.NaSemana, a.VezesSemana)
+		return fmt.Sprintf("%d de %d nesta semana", c.NaSemana, m.VezesSemana)
 	case domain.MetaDiasFixos:
 		if c.Feito && c.simNao() {
 			return c.feitoNoDia()
@@ -296,7 +296,7 @@ func (c cardHoje) progresso() string {
 		if c.Feito {
 			return c.feitoNoDia()
 		}
-		if a.ModoMeta == domain.MetaSemMeta {
+		if m.Modo == domain.MetaSemMeta {
 			return "Nada " + c.quando()
 		}
 		return "Pendente"
@@ -308,16 +308,15 @@ func (c cardHoje) progresso() string {
 // ml", com " ✓" acima do alvo ("2.300 de 2.000 ml ✓"); em Sem meta, "Hoje: 3
 // copos" / "Nada hoje" (RF-09). Números em pt-BR e a unidade cadastrada.
 func (c cardHoje) progressoDia() string {
-	a := c.Atividade
-	unidade := a.UnidadeExibida()
-	if a.ModoMeta == domain.MetaSemMeta {
+	unidade := c.Atividade.UnidadeExibida()
+	if c.Meta.Modo == domain.MetaSemMeta {
 		if c.Valor == 0 {
 			return "Nada " + c.quando()
 		}
 		return c.rotuloDia() + ": " + c.Valor.ComUnidade(unidade)
 	}
-	s := c.Valor.String() + " de " + a.AlvoDia.ComUnidade(unidade)
-	if c.Valor > a.AlvoDia {
+	s := c.Valor.String() + " de " + c.Meta.AlvoDia.ComUnidade(unidade)
+	if c.Valor > c.Meta.AlvoDia {
 		s += " ✓"
 	}
 	return s
@@ -326,7 +325,7 @@ func (c cardHoje) progressoDia() string {
 // detalhe é a linha secundária: o estado do dia no X por semana e os dias no
 // mês em Sem meta (RF-09).
 func (c cardHoje) detalhe() string {
-	switch c.Atividade.ModoMeta {
+	switch c.Meta.Modo {
 	case domain.MetaSemanal:
 		if c.simNao() {
 			if c.Feito {
@@ -344,22 +343,66 @@ func (c cardHoje) detalhe() string {
 	return ""
 }
 
+// selo é o texto do selo de sequência (RF-10): "12 dias", "3 semanas", "5
+// seguidos" (Dias fixos); vazio quando não há sequência (0 ou Sem meta).
+func (c cardHoje) selo() string {
+	e := c.Sequencia
+	if !e.TemSequencia || e.Atual == 0 {
+		return ""
+	}
+	um, varios := "dia", "dias"
+	switch e.Modo {
+	case domain.MetaSemanal:
+		um, varios = "semana", "semanas"
+	case domain.MetaDiasFixos:
+		um, varios = "seguido", "seguidos"
+	}
+	if e.Atual == 1 {
+		return "1 " + um
+	}
+	return fmt.Sprintf("%d %s", e.Atual, varios)
+}
+
+// varianteSelo: neutra quando em risco (nada de alarme, RF-10); senão a
+// da marca.
+func (c cardHoje) varianteSelo() VarianteSelo {
+	if c.Sequencia.EmRisco {
+		return SeloPendente
+	}
+	return SeloMarca
+}
+
+// risco é a dica neutra ao lado do selo em risco: "faça hoje para manter" /
+// "faltam 2 até domingo" (X por semana).
+func (c cardHoje) risco() string {
+	e := c.Sequencia
+	switch {
+	case !e.EmRisco:
+		return ""
+	case e.Modo == domain.MetaSemanal && e.Faltam == 1:
+		return "falta 1 até domingo"
+	case e.Modo == domain.MetaSemanal:
+		return fmt.Sprintf("faltam %d até domingo", e.Faltam)
+	}
+	return "faça hoje para manter"
+}
+
 // barra: só onde há progresso a acompanhar (X por semana: os dias da
 // semana; Contagem e Quantidade: o total do dia). Sim/não diário, Sem meta e
 // Dias fixos fora do dia sem registro não têm barra (UX §3.1).
 func (c cardHoje) barra() (valor, maximo float64, ok bool) {
-	a := c.Atividade
+	m := c.Meta
 	switch {
-	case a.ModoMeta == domain.MetaSemMeta:
+	case m.Modo == domain.MetaSemMeta:
 		return 0, 0, false
-	case a.ModoMeta == domain.MetaSemanal:
-		return float64(c.NaSemana), float64(a.VezesSemana), true
+	case m.Modo == domain.MetaSemanal:
+		return float64(c.NaSemana), float64(m.VezesSemana), true
 	case c.simNao():
 		return 0, 0, false
-	case a.ModoMeta == domain.MetaDiasFixos && !c.Programado && c.Valor == 0:
+	case m.Modo == domain.MetaDiasFixos && !c.Programado && c.Valor == 0:
 		return 0, 0, false
 	}
-	return float64(c.Valor), float64(a.AlvoDia), true
+	return float64(c.Valor), float64(m.AlvoDia), true
 }
 
 func (c cardHoje) contagem() bool { return c.Atividade.Tipo == domain.TipoContagem }
@@ -412,7 +455,7 @@ func (c cardHoje) temMais() bool { return len(c.Atividade.ValoresRapidos) > 0 }
 // chipFaltam: "faltam 750 ml" na folha, quando faltar menos que o maior
 // valor rápido (RF-08).
 func (c cardHoje) chipFaltam() (domain.Centesimos, bool) {
-	return c.Atividade.ChipFaltam(c.Valor)
+	return c.Atividade.ChipFaltam(c.Meta, c.Valor)
 }
 
 func (c cardHoje) rotuloFaltam(f domain.Centesimos) string {

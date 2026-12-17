@@ -4,7 +4,9 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io/fs"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -76,33 +78,115 @@ func TestChaveNome(t *testing.T) {
 }
 
 // RN-01: nenhuma função de internal/domain lê o relógio (time.Now, time.Since,
-// time.Until). Quem chama passa o instante ou a data.
+// time.Until), nem usando alias ou dot-import de "time". Quem chama passa o
+// instante ou a data.
 func TestDominioNaoLeORelogio(t *testing.T) {
-	arquivos, err := filepath.Glob("*.go")
+	fset := token.NewFileSet()
+	analisados := 0
+	err := filepath.WalkDir(".", func(caminho string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() || !strings.HasSuffix(caminho, ".go") || strings.HasSuffix(caminho, "_test.go") {
+			return nil
+		}
+		f, err := parser.ParseFile(fset, caminho, nil, 0)
+		if err != nil {
+			return err
+		}
+		analisados++
+		for _, v := range violacoesRelogio(fset, f) {
+			t.Errorf("%s: domínio não pode ler o relógio (%s)", v.pos, v.chamada)
+		}
+		return nil
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	fset := token.NewFileSet()
-	for _, arq := range arquivos {
-		if strings.HasSuffix(arq, "_test.go") {
+	if analisados == 0 {
+		t.Fatal("nenhum arquivo de produção encontrado em internal/domain")
+	}
+}
+
+type violacaoRelogio struct {
+	pos     token.Position
+	chamada string
+}
+
+// violacoesRelogio inspeciona a AST de um arquivo Go e lista qualquer uso de
+// time.Now, time.Since ou time.Until (com nome padrão ou alias), além de
+// proibir dot-import de "time" (que esconderia chamadas sem qualificador).
+func violacoesRelogio(fset *token.FileSet, f *ast.File) []violacaoRelogio {
+	aliases := map[string]bool{}
+	var violacoes []violacaoRelogio
+	for _, imp := range f.Imports {
+		caminho, err := strconv.Unquote(imp.Path.Value)
+		if err != nil || caminho != "time" {
 			continue
 		}
-		f, err := parser.ParseFile(fset, arq, nil, 0)
-		if err != nil {
-			t.Fatal(err)
+		switch {
+		case imp.Name == nil:
+			aliases["time"] = true
+		case imp.Name.Name == "_":
+			// blank import (ex.: só inicialização) não expõe identificadores
+		case imp.Name.Name == ".":
+			violacoes = append(violacoes, violacaoRelogio{
+				pos:     fset.Position(imp.Pos()),
+				chamada: `import . "time"`,
+			})
+		default:
+			aliases[imp.Name.Name] = true
 		}
-		ast.Inspect(f, func(n ast.Node) bool {
-			sel, ok := n.(*ast.SelectorExpr)
-			if !ok {
-				return true
-			}
-			if pkg, ok := sel.X.(*ast.Ident); ok && pkg.Name == "time" {
-				switch sel.Sel.Name {
-				case "Now", "Since", "Until":
-					t.Errorf("%s: domínio não pode chamar time.%s", fset.Position(sel.Pos()), sel.Sel.Name)
-				}
-			}
+	}
+	if len(aliases) == 0 {
+		return violacoes
+	}
+
+	proibido := func(nome string) bool {
+		return nome == "Now" || nome == "Since" || nome == "Until"
+	}
+
+	ast.Inspect(f, func(n ast.Node) bool {
+		sel, ok := n.(*ast.SelectorExpr)
+		if !ok {
 			return true
+		}
+		if pkg, ok := sel.X.(*ast.Ident); ok && aliases[pkg.Name] && proibido(sel.Sel.Name) {
+			violacoes = append(violacoes, violacaoRelogio{
+				pos:     fset.Position(sel.Pos()),
+				chamada: pkg.Name + "." + sel.Sel.Name,
+			})
+		}
+		return true
+	})
+	return violacoes
+}
+
+func TestViolacoesRelogio_DetectaUsos(t *testing.T) {
+	casos := []struct {
+		nome  string
+		fonte string
+		quero int
+	}{
+		{"limpo com time.Date", `package p; import "time"; var _ = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)`, 0},
+		{"time.Now direto", `package p; import "time"; var _ = time.Now()`, 1},
+		{"time.Now encadeado", `package p; import "time"; var _ = time.Now().In(time.UTC).Format("2006-01-02")`, 1},
+		{"time.Now como valor de função", `package p; import "time"; var _ = time.Now`, 1},
+		{"time.Since e time.Until", `package p; import "time"; func f(t time.Time) { _ = time.Since(t); _ = time.Until(t) }`, 2},
+		{"import com alias", `package p; import rel "time"; var _ = rel.Now().Unix()`, 1},
+		{"dot-import proibido", `package p; import . "time"; var _ = Now()`, 1},
+		{"outro pacote com método Now", `package p; import "fmt"; var _ = fmt.Sprint; type s struct{}; func (s) Now() {}`, 0},
+	}
+	for _, c := range casos {
+		t.Run(c.nome, func(t *testing.T) {
+			fset := token.NewFileSet()
+			f, err := parser.ParseFile(fset, "teste.go", c.fonte, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := len(violacoesRelogio(fset, f)); got != c.quero {
+				t.Errorf("violações = %d, quero %d", got, c.quero)
+			}
 		})
 	}
 }
