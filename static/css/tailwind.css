@@ -190,7 +190,7 @@
   .chip-rapido-primario { @apply border-destaque bg-destaque text-sobre-marca hover:bg-marca-hover hover:text-sobre-marca; }
 
   .campo {
-    @apply block w-full rounded-xl border border-borda-forte bg-superficie px-3.5 py-2.5 text-base text-texto
+    @apply block min-h-11 w-full rounded-xl border border-borda-forte bg-superficie px-3.5 py-2.5 text-base text-texto
       placeholder:text-texto-suave focus-visible:border-marca aria-invalid:border-perigo;
   }
 

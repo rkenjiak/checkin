@@ -130,13 +130,19 @@ var classesAlvo = []string{"botao", "chip-rapido", "botao-checkin", "aviso-fecha
 func TestPaginas_InterativosComAlvoMinimo(t *testing.T) {
 	for nome, c := range paginas() {
 		html := renderizar(t, c)
-		for _, m := range reInterativo.FindAllStringSubmatch(html, -1) {
+		for _, idx := range reInterativo.FindAllStringSubmatchIndex(html, -1) {
+			m := make([]string, len(idx)/2)
+			for k := range m {
+				if idx[2*k] >= 0 {
+					m[k] = html[idx[2*k]:idx[2*k+1]]
+				}
+			}
 			if tipo := reTipo.FindStringSubmatch(m[2]); m[1] == "input" && tipo != nil {
 				switch tipo[1] {
 				case "hidden":
 					continue
 				case "checkbox", "radio":
-					if !reDentroDeMarcador.MatchString(html[:strings.Index(html, m[0])]) {
+					if !reDentroDeMarcador.MatchString(html[:idx[0]]) {
 						t.Errorf("%s: %s fora de <label class=\"marcador\">: %s", nome, tipo[1], m[0])
 					}
 					continue
@@ -214,12 +220,12 @@ func TestHtmxConfig(t *testing.T) {
 // Fontes dos templates: nada que dependa de eval, nenhum texto < 12 px.
 func TestTemplates_SemEvalNemTextoPequeno(t *testing.T) {
 	proibidos := map[*regexp.Regexp]string{
-		regexp.MustCompile(`hx-on`):                    "hx-on depende de eval",
-		regexp.MustCompile(`hx-trigger="[^"]*\[`):      "filtro em hx-trigger depende de eval",
-		regexp.MustCompile(`hx-vals=['"]\s*js:`):       "js: em hx-vals depende de eval",
-		regexp.MustCompile(`\bstyle=`):                 "style= é bloqueado pela CSP",
-		regexp.MustCompile(`text-\[(?:\d|1[01])px\]`):  "texto < 12 px",
-		regexp.MustCompile(`text-\[0?\.[0-6]\d*rem\]`): "texto < 12 px",
+		regexp.MustCompile(`hx-on`):                                    "hx-on depende de eval",
+		regexp.MustCompile(`hx-trigger="[^"]*\[`):                      "filtro em hx-trigger depende de eval",
+		regexp.MustCompile(`hx-vals=['"]\s*(?:js|javascript):`):        "js: em hx-vals depende de eval",
+		regexp.MustCompile(`\bstyle=`):                                 "style= é bloqueado pela CSP",
+		regexp.MustCompile(`text-\[(?:\d|1[01])(?:\.\d+)?px\]`):        "texto < 12 px",
+		regexp.MustCompile(`text-\[0?\.(?:[0-6]\d*|7[0-4]\d*|7)rem\]`): "texto < 12 px",
 	}
 	err := filepath.WalkDir(".", func(caminho string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(caminho, ".templ") {

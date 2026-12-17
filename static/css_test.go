@@ -58,7 +58,7 @@ func TestCSS_ReducedMotionAnulaAnimacoesEEscalas(t *testing.T) {
 	if i < 0 {
 		t.Fatal("sem @media (prefers-reduced-motion: reduce)")
 	}
-	bloco := css[i:]
+	bloco := blocoBalanceado(css[i:])
 	for _, s := range []string{
 		"animation-duration:.01ms!important",
 		"animation-iteration-count:1!important",
@@ -69,4 +69,22 @@ func TestCSS_ReducedMotionAnulaAnimacoesEEscalas(t *testing.T) {
 			t.Errorf("prefers-reduced-motion sem %q", s)
 		}
 	}
+}
+
+// blocoBalanceado devolve s do início até fechar a primeira chave aberta,
+// para olhar só o conteúdo do @media e não o resto do arquivo.
+func blocoBalanceado(s string) string {
+	nivel := 0
+	for i, r := range s {
+		switch r {
+		case '{':
+			nivel++
+		case '}':
+			nivel--
+			if nivel == 0 {
+				return s[:i+1]
+			}
+		}
+	}
+	return s
 }

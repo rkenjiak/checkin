@@ -53,5 +53,6 @@ function fecharAviso(aviso) {
 
 document.addEventListener("click", (evento) => {
   const botao = evento.target.closest("[data-fechar-aviso]");
-  if (botao) fecharAviso(botao.closest("[data-aviso]"));
+  const aviso = botao && botao.closest("[data-aviso]");
+  if (aviso) fecharAviso(aviso);
 });

@@ -130,7 +130,7 @@ templ camposAtividade(form FormAtividade) {
 		}
 		{{ dias := form.campo("dias_semana", "Dias", "Dias fixos", "sm:col-span-4") }}
 		@Grupo(dias) {
-			<div class="flex flex-wrap gap-1">
+			<div class="flex flex-wrap gap-2">
 				for i, d := range domain.DiasDaSemana {
 					@Marcador(OpMarcador{
 						Nome:            "dias",
@@ -193,7 +193,7 @@ templ LinhaAtividade(a domain.Atividade) {
 			}
 			<p class="mt-1 text-xs text-texto-suave">Criada em { domain.FormatarDataBR(a.CriadoEm) }</p>
 		</div>
-		<div class="flex items-center gap-1">
+		<div class="flex items-center gap-2">
 			@Botao(OpBotao{
 				Variante: BotaoSecundario,
 				Href:     templ.SafeURL(urlAtividade(a.ID) + "/editar"),
