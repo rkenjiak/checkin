@@ -20,16 +20,39 @@ import (
 const avisoCheckin = "checkin."
 
 // Hoje: GET / — aba Hoje (RF-07). Duas consultas (atividades ativas e os
-// registros da janela), sem N+1 (RNF-04); seções e resumo em Go puro.
+// registros da janela), sem N+1 (RNF-04); seções e resumo em Go puro. Uma
+// 3ª, barata, só quando o que já foi lido não basta para o estado da tela:
+// sem atividade ativa, quantas arquivadas (primeiro uso ou "só arquivadas");
+// com atividades e nenhum registro na janela, se há algum check-in (dica).
 func (h *Handlers) Hoje(w http.ResponseWriter, r *http.Request) {
 	hoje := h.hoje()
-	v, err := h.montarHoje(r.Context(), usuario(r).ID, hoje)
+	u := usuario(r)
+	d, err := h.lerHoje(r.Context(), u.ID, hoje)
 	if err != nil {
 		h.erroInterno(w, r, err)
 		return
 	}
+	v := domain.MontarHoje(d.atividades, d.registros, hoje)
+	op := views.OpHoje{Aviso: mensagemCheckin(r.URL.Query().Get("aviso"), v, hoje)}
+	switch {
+	case len(d.atividades) == 0:
+		if op.Arquivadas, err = h.store.ContarArquivadas(r.Context(), u.ID); err != nil {
+			h.erroInterno(w, r, err)
+			return
+		}
+		if op.Arquivadas == 0 {
+			op.Modelos = atalhosModelos
+		}
+	case len(d.registros) == 0:
+		tem, err := h.store.TemCheckin(r.Context(), u.ID)
+		if err != nil {
+			h.erroInterno(w, r, err)
+			return
+		}
+		op.Dica = !tem
+	}
 	p := h.paginaComAviso(r, "Hoje")
-	h.render(w, r, http.StatusOK, views.PaginaHoje(p, v, hoje, mensagemCheckin(r.URL.Query().Get("aviso"), v, hoje)))
+	h.render(w, r, http.StatusOK, views.PaginaHoje(p, v, hoje, op))
 }
 
 // dadosHoje são as duas leituras da Hoje: atividades ativas e os registros
@@ -222,6 +245,12 @@ func (h *Handlers) Checkin(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, destino, http.StatusSeeOther) //nolint:gosec // destinoVoltar só aceita caminho local
 		return
 	}
+	// A dica inline (RF-07) só está na Hoje enquanto o usuário não tem
+	// check-in nenhum, e então a janela lida antes também estava vazia: um
+	// registro aqui pode ser o 1º, e a resposta tira a dica por OOB, sem
+	// consulta a mais. Se a dica não estava lá (check-ins antigos, fora da
+	// janela), o htmx só ignora o OOB sem alvo.
+	tirarDica := len(antes.registros) == 0 && total > 0
 	// O card é recalculado no dia exibido: fica na mesma seção e no mesmo
 	// lugar. O antes do card é o total logo antes DESTE comando (o devolvido
 	// menos o que ele mudou), não o lido: com outro registro no meio, só o
@@ -243,7 +272,7 @@ func (h *Handlers) Checkin(w http.ResponseWriter, r *http.Request) {
 	if ok1 && ok2 {
 		reg.Fechou = domain.Fechou(cAntes, cDepois)
 	}
-	h.render(w, r, http.StatusOK, views.RespostaCheckin(v, hoje, a.ID, reg, resumoAntes != v.Resumo))
+	h.render(w, r, http.StatusOK, views.RespostaCheckin(v, hoje, a.ID, reg, resumoAntes != v.Resumo, tirarDica))
 }
 
 // gravou trata o erro de um comando de check-in; false = já respondeu.

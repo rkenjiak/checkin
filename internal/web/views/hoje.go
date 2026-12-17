@@ -509,3 +509,59 @@ func atributosChipFolha(v domain.Centesimos, foco bool) templ.Attributes {
 	}
 	return attrs
 }
+
+// OpHoje é o que a Hoje mostra além das seções (RF-07).
+type OpHoje struct {
+	// Aviso é a confirmação de um check-in sem JS (303 com ?aviso=): fixa no
+	// topo, sem Desfazer e sem celebração.
+	Aviso string
+	// Arquivadas é quantas atividades arquivadas o usuário tem; só é lida
+	// com a Hoje vazia (> 0: "Nenhuma atividade ativa", senão o primeiro uso).
+	Arquivadas int
+	// Dica: o usuário ainda não tem nenhum check-in (dica inline).
+	Dica bool
+	// Modelos são os modelos prontos do primeiro uso (vêm dos handlers).
+	Modelos []AtalhoModelo
+}
+
+// IDDicaHoje é o id da dica inline, removida por OOB no 1º check-in.
+const IDDicaHoje = "dica-hoje"
+
+// comDataHoje marca a página com a data de hoje (<body data-hoje>).
+func comDataHoje(p Pagina, hoje domain.Data) Pagina {
+	p.DataHoje = hoje.String()
+	return p
+}
+
+// saudacao: "Olá, Ana!" com o primeiro nome; sem nome, "Olá!".
+func saudacao(u *domain.Usuario) string {
+	if u == nil {
+		return "Olá!"
+	}
+	nome, _, _ := strings.Cut(strings.TrimSpace(u.Nome), " ")
+	if nome == "" {
+		return "Olá!"
+	}
+	return "Olá, " + nome + "!"
+}
+
+// textoSoArquivadas explica o estado "só arquivadas".
+func textoSoArquivadas(n int) string {
+	if n == 1 {
+		return "Sua única atividade está arquivada. Desarquive para voltar a registrar, ou crie outra."
+	}
+	return fmt.Sprintf("Suas %d atividades estão arquivadas. Desarquive uma para voltar a registrar, ou crie outra.", n)
+}
+
+// textoDica é a dica inline (RF-07). Fala do círculo quando a primeira
+// atividade visível é Sim/não; nas outras, do botão de valor e do Desfazer.
+func textoDica(h domain.Hoje) string {
+	cards := h.ParaHoje
+	if len(cards) == 0 {
+		cards = h.ForaDeHoje
+	}
+	if len(cards) > 0 && cards[0].Atividade.Tipo != domain.TipoSimNao {
+		return "Toque no valor do card para registrar. Registrou errado? Toque em Desfazer no aviso."
+	}
+	return "Toque no círculo para marcar. Tocou sem querer? Toque de novo."
+}

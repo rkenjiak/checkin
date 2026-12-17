@@ -219,6 +219,20 @@ templ PaginaFormAtividade(p Pagina, form FormAtividade) {
 	}
 }
 
+// CartaoModelo é o cartão de um modelo pronto (UX §6): nome + meta, um <a>
+// para /atividades/nova?modelo=<slug>. Usado na nova atividade e no
+// primeiro uso da Hoje.
+templ CartaoModelo(m AtalhoModelo, atributos templ.Attributes) {
+	<a
+		href={ templ.SafeURL(m.URL()) }
+		class="alvo h-full w-full flex-col items-start justify-center rounded-2xl border-2 border-borda bg-superficie px-4 py-3 shadow-cartao hover:bg-superficie-sutil aria-[current=true]:border-destaque"
+		{ atributos... }
+	>
+		<span class="font-medium break-words">{ m.Nome }</span>
+		<span class="text-sm text-texto-secundario tabular-nums">{ m.Meta }</span>
+	</a>
+}
+
 // atalhosModelos são os cartões de modelo pronto (RF-05, UX §3.6): links
 // comuns (funcionam sem JS) que só pré-preenchem o formulário abaixo.
 templ atalhosModelos(form FormAtividade) {
@@ -227,14 +241,7 @@ templ atalhosModelos(form FormAtividade) {
 		<ul class="grid grid-cols-2 gap-2 lg:grid-cols-3">
 			for _, m := range form.Atalhos {
 				<li>
-					<a
-						href={ templ.SafeURL(m.URL()) }
-						class="alvo h-full w-full flex-col items-start justify-center rounded-2xl border-2 border-borda bg-superficie px-4 py-3 shadow-cartao hover:bg-superficie-sutil aria-[current=true]:border-destaque"
-						{ form.atributosAtalho(m)... }
-					>
-						<span class="font-medium break-words">{ m.Nome }</span>
-						<span class="text-sm text-texto-secundario tabular-nums">{ m.Meta }</span>
-					</a>
+					@CartaoModelo(m, form.atributosAtalho(m))
 				</li>
 			}
 		</ul>

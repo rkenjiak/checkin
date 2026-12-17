@@ -49,8 +49,21 @@ func testarCheckins(t *testing.T, db *sql.DB, st *store.Store) {
 		}
 	}
 
+	temCheckin := func(id int64, quero bool, quando string) {
+		t.Helper()
+		if tem, err := st.TemCheckin(ctx, id); err != nil || tem != quero {
+			t.Errorf("TemCheckin %s = %v (%v), quero %v", quando, tem, err, quero)
+		}
+	}
+	// Dica da Hoje (RF-07): uma linha com valor 0 não é check-in.
+	temCheckin(u.ID, false, "sem nenhum registro")
+	definir(ler.ID, dia(16), domain.ValorNaoFeito)
+	temCheckin(u.ID, false, "só com valor 0")
+
 	// Idempotente: marcar duas vezes deixa 100; desmarcar deixa 0 (a linha fica).
 	definir(academia.ID, dia(16), domain.ValorFeito)
+	temCheckin(u.ID, true, "depois do 1º check-in")
+	temCheckin(bia.ID, false, "de outro usuário")
 	definir(academia.ID, dia(16), domain.ValorFeito)
 	definir(academia.ID, dia(14), domain.ValorFeito)
 	definir(academia.ID, dia(10), domain.ValorFeito)
@@ -108,6 +121,7 @@ func testarCheckins(t *testing.T, db *sql.DB, st *store.Store) {
 	if regs, err := st.ListarCheckinsDesde(ctx, u.ID, dia(1)); err != nil || len(regs) != 0 {
 		t.Errorf("registros de arquivada na Hoje: %v (%v)", regs, err)
 	}
+	temCheckin(u.ID, true, "com os registros só em arquivada")
 	if _, err := st.DesarquivarAtividade(ctx, u.ID, academia.ID); err != nil {
 		t.Fatal(err)
 	}

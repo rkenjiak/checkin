@@ -168,3 +168,22 @@ func (q *Queries) SubtrairCheckin(ctx context.Context, arg SubtrairCheckinParams
 	err := row.Scan(&valor)
 	return valor, err
 }
+
+const temCheckin = `-- name: TemCheckin :one
+SELECT EXISTS (
+    SELECT 1
+    FROM checkins_dia AS c
+    JOIN atividades AS a ON a.id = c.atividade_id
+    WHERE a.usuario_id = ?1 AND c.valor > 0
+) AS tem
+`
+
+// Diz se o usuario ja registrou algo (valor > 0) em qualquer atividade dele,
+// ativa ou arquivada: a dica inline da Hoje so aparece enquanto nao (RF-07).
+// EXISTS para no primeiro registro achado.
+func (q *Queries) TemCheckin(ctx context.Context, usuarioID int64) (bool, error) {
+	row := q.db.QueryRowContext(ctx, temCheckin, usuarioID)
+	var tem bool
+	err := row.Scan(&tem)
+	return tem, err
+}

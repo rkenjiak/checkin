@@ -29,6 +29,10 @@ type Pagina struct {
 	// SemBarra esconde a barra inferior do celular: formulários e
 	// confirmações, que têm "✕ Cancelar" / "← Voltar" no topo (docs/UX.md §2.2).
 	SemBarra bool
+	// DataHoje (AAAA-MM-DD, São Paulo) vira <body data-hoje>: só na Hoje. Em
+	// visibilitychange, se a data mudou ou a página tem mais de 30 min, o
+	// app.js navega para / (docs/UX.md §5.5).
+	DataHoje string
 }
 
 // Aba é uma das 3 abas da navegação principal (docs/UX.md §2).

@@ -465,3 +465,43 @@ document.addEventListener(
   },
   true, // "close" não borbulha: captura no document
 );
+
+// Virada do dia (docs/UX.md §5.5). A Hoje leva <body data-hoje="AAAA-MM-DD">
+// (a data de São Paulo no servidor). Ao voltar a ficar visível — o PWA vindo
+// do segundo plano, a aba de volta, ou a página restaurada do bfcache —, se
+// a data em America/Sao_Paulo já é outra ou a página tem mais de 30 min, vai
+// para / (hoje), mesmo que estivesse em /?data=…: um app aberto ontem não
+// registra no dia errado e não mostra números velhos. Sem JS, os formulários
+// levam a data exibida e gravam nela.
+const PAGINA_VELHA_MS = 30 * 60 * 1000;
+const carregadaEm = Date.now();
+const formatoDataSaoPaulo = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/Sao_Paulo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+// "AAAA-MM-DD" do instante em São Paulo (formatToParts: não depende da
+// ordem que o idioma usa).
+function dataEmSaoPaulo(instante) {
+  const partes = {};
+  formatoDataSaoPaulo.formatToParts(instante).forEach((p) => {
+    partes[p.type] = p.value;
+  });
+  return `${partes.year}-${partes.month}-${partes.day}`;
+}
+
+function conferirViradaDoDia() {
+  const hoje = document.body && document.body.dataset.hoje;
+  if (!hoje || document.visibilityState !== "visible") return;
+  const agora = Date.now();
+  if (dataEmSaoPaulo(new Date(agora)) !== hoje || agora - carregadaEm > PAGINA_VELHA_MS) {
+    window.location.replace("/");
+  }
+}
+
+document.addEventListener("visibilitychange", conferirViradaDoDia);
+window.addEventListener("pageshow", (evento) => {
+  if (evento.persisted) conferirViradaDoDia();
+});

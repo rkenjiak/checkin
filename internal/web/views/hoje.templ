@@ -5,11 +5,13 @@ import "checkin/internal/domain"
 // PaginaHoje é a aba Hoje (/, RF-07): data por extenso, o resumo "X de Y
 // feitas" (RN-22), "Para hoje" em ordem alfabética e "Fora de hoje" num
 // <details> recolhido (RN-16). hoje é a data de São Paulo calculada pelo
-// handler; h.Dia é o dia exibido. aviso é a confirmação de um check-in sem
-// JS (303 com ?aviso=): fixa no topo, sem Desfazer e sem celebração.
-// Estados vazios (primeiro uso, dia livre) e a virada do dia: CI-17.
-templ PaginaHoje(p Pagina, h domain.Hoje, hoje domain.Data, aviso string) {
-	@Base(p) {
+// handler; h.Dia é o dia exibido. Estados (docs/UX.md §3.1–3.2): primeiro
+// uso (nenhuma atividade: a Hoje vazia é o onboarding), só arquivadas, dia
+// livre ("Fora de hoje" aberto) e a dica inline enquanto não há check-in.
+// O <body data-hoje> é a data de São Paulo: o app.js recarrega a Hoje quando
+// o dia vira (§5.5).
+templ PaginaHoje(p Pagina, h domain.Hoje, hoje domain.Data, op OpHoje) {
+	@Base(comDataHoje(p, hoje)) {
 		<div class="space-y-6">
 			<div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
 				<div class="min-w-0">
@@ -20,39 +22,104 @@ templ PaginaHoje(p Pagina, h domain.Hoje, hoje domain.Data, aviso string) {
 					<span id={ idResumoHoje }>{ textoResumo(h, hoje) }</span>
 				</p>
 			</div>
-			if aviso != "" {
-				<p role="status" class="faixa-registro">{ aviso }</p>
+			if op.Aviso != "" {
+				<p role="status" class="faixa-registro">{ op.Aviso }</p>
 			}
-			if h.Vazia() {
-				@EstadoVazio(OpEstadoVazio{Icone: IconeCircleCheck("size-6"), Titulo: "Você ainda não acompanha nada."}) {
-					@Botao(OpBotao{Variante: BotaoPrimario, Href: URLNova, Classe: "mt-4"}) {
+			switch {
+				case h.Vazia() && op.Arquivadas > 0:
+					@EstadoVazio(OpEstadoVazio{
+						Icone:  IconeArchive("size-6"),
+						Titulo: "Nenhuma atividade ativa.",
+						Texto:  textoSoArquivadas(op.Arquivadas),
+					}) {
+						<div class="mt-4 flex flex-wrap justify-center gap-2">
+							@Botao(OpBotao{Variante: BotaoSecundario, Href: URLArquivadas}) {
+								@IconeArchive("size-5")
+								Ver arquivadas
+							}
+							@Botao(OpBotao{Variante: BotaoPrimario, Href: URLNova}) {
+								@IconePlus("size-5")
+								Nova atividade
+							}
+						</div>
+					}
+				case h.Vazia():
+					@primeiroUso(p, op.Modelos)
+				default:
+					if len(h.ParaHoje) > 0 {
+						<section aria-labelledby="para-hoje" class="space-y-3">
+							<h2 id="para-hoje" class="titulo-secao">Para hoje</h2>
+							@listaCards(cardsDe(h, hoje, h.ParaHoje))
+							if op.Dica {
+								@dicaHoje(h)
+							}
+						</section>
+					} else {
+						<p class="estado-dia-livre">
+							<span class="font-semibold text-texto">Dia livre por aqui.</span>
+							<span class="text-texto-secundario">Nada programado para hoje, mas dá para registrar o que está abaixo.</span>
+						</p>
+					}
+					if len(h.ForaDeHoje) > 0 {
+						// Dia livre: "Fora de hoje" já vem aberto (RF-07).
+						<details class="group space-y-3" open?={ len(h.ParaHoje) == 0 }>
+							<summary class="alvo titulo-secao cursor-pointer gap-2 rounded-lg tabular-nums">
+								@IconeChevronRight("size-4 transition-transform group-open:rotate-90")
+								Fora de hoje ({ len(h.ForaDeHoje) })
+							</summary>
+							@listaCards(cardsDe(h, hoje, h.ForaDeHoje))
+							if op.Dica && len(h.ParaHoje) == 0 {
+								@dicaHoje(h)
+							}
+						</details>
+					}
+					@Botao(OpBotao{Variante: BotaoFantasma, Href: URLNova, Classe: "w-full md:hidden"}) {
 						@IconePlus("size-5")
 						Nova atividade
 					}
-				}
-			} else {
-				if len(h.ParaHoje) > 0 {
-					<section aria-labelledby="para-hoje" class="space-y-3">
-						<h2 id="para-hoje" class="titulo-secao">Para hoje</h2>
-						@listaCards(cardsDe(h, hoje, h.ParaHoje))
-					</section>
-				}
-				if len(h.ForaDeHoje) > 0 {
-					<details class="group space-y-3">
-						<summary class="alvo titulo-secao cursor-pointer gap-2 rounded-lg tabular-nums">
-							@IconeChevronRight("size-4 transition-transform group-open:rotate-90")
-							Fora de hoje ({ len(h.ForaDeHoje) })
-						</summary>
-						@listaCards(cardsDe(h, hoje, h.ForaDeHoje))
-					</details>
-				}
-				@Botao(OpBotao{Variante: BotaoFantasma, Href: URLNova, Classe: "w-full md:hidden"}) {
-					@IconePlus("size-5")
-					Nova atividade
-				}
 			}
 		</div>
 	}
+}
+
+// primeiroUso é a Hoje sem nenhuma atividade (docs/UX.md §3.2): saudação, os
+// modelos prontos (links para /atividades/nova?modelo=…, que só pré-preenchem
+// o formulário) e "Criar do zero". Sem tour: modelo → [Criar atividade] são
+// os 2 toques até a primeira atividade.
+templ primeiroUso(p Pagina, modelos []AtalhoModelo) {
+	<section aria-labelledby="primeiro-uso" class="space-y-4">
+		<div>
+			<h2 id="primeiro-uso" class="text-xl font-semibold">{ saudacao(p.Usuario) }</h2>
+			<p class="mt-1 text-lg">O que você quer acompanhar?</p>
+			<p class="mt-1 text-texto-secundario">Comece com 2 ou 3. Dá para ajustar a meta quando quiser.</p>
+		</div>
+		if len(modelos) > 0 {
+			<ul class="grid grid-cols-2 gap-2 md:grid-cols-3">
+				for _, m := range modelos {
+					<li>
+						@CartaoModelo(m, nil)
+					</li>
+				}
+			</ul>
+		}
+		@Botao(OpBotao{Variante: BotaoSecundario, Href: URLNova, Classe: "w-full"}) {
+			@IconePencil("size-5")
+			Criar do zero
+		}
+	</section>
+}
+
+// dicaHoje é a dica inline enquanto o usuário não tem nenhum check-in
+// (RF-07). Some sozinha: a Hoje só a mostra com 0 check-ins, e a resposta do
+// 1º check-in com htmx a remove por OOB (DicaHojeRemoverOOB). Fica depois
+// dos cards: sair dali não empurra o card que acabou de ser tocado.
+templ dicaHoje(h domain.Hoje) {
+	<p id={ IDDicaHoje } class="dica-hoje">{ textoDica(h) }</p>
+}
+
+// DicaHojeRemoverOOB tira a dica da Hoje na resposta do 1º check-in.
+templ DicaHojeRemoverOOB() {
+	<p id={ IDDicaHoje } hx-swap-oob="delete"></p>
 }
 
 templ listaCards(cards []cardHoje) {
@@ -233,8 +300,9 @@ templ CampoValorCard(c cardHoje, op OpValor, oob bool) {
 // aviso com Desfazer (docs/UX.md §5.1–5.3). O resumo só vai quando o texto
 // mudou (resumoMudou): o aria-live dele não repete o que já foi dito. Só o
 // fragmento do registro que fechou o dia ou a semana leva data-celebrar;
-// nada é inserido acima dos cards (o aviso é fixo, fora do fluxo).
-templ RespostaCheckin(h domain.Hoje, hoje domain.Data, id int64, reg OpRegistro, resumoMudou bool) {
+// nada é inserido acima dos cards (o aviso é fixo, fora do fluxo). tirarDica:
+// este foi o 1º check-in do usuário, e a dica inline sai (RF-07).
+templ RespostaCheckin(h domain.Hoje, hoje domain.Data, id int64, reg OpRegistro, resumoMudou, tirarDica bool) {
 	if c, ok := h.Card(id); ok {
 		{{ card := cardHoje{CardHoje: c, Dia: h.Dia, EhHoje: h.Dia == hoje, Celebrar: reg.Fechou != domain.FechouNada} }}
 		if card.simNao() {
@@ -251,6 +319,9 @@ templ RespostaCheckin(h domain.Hoje, hoje domain.Data, id int64, reg OpRegistro,
 	}
 	if resumoMudou {
 		<span id={ idResumoHoje } hx-swap-oob="innerHTML">{ textoResumo(h, hoje) }</span>
+	}
+	if tirarDica {
+		@DicaHojeRemoverOOB()
 	}
 	@AvisoRegistroOOB(reg)
 }
