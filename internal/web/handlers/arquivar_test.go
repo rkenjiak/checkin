@@ -67,7 +67,8 @@ func TestArquivar_SaiDaListaEVaiParaArquivadas(t *testing.T) {
 
 			// Em Arquivadas, com a data de arquivamento e [Desarquivar].
 			corpo = esperarStatus(t, a.req("GET", "/atividades/arquivadas", nil, opcoes{}), http.StatusOK)
-			contem(t, corpo, "<!doctype html>", "Arquivadas", "Corrida", "arquivada em "+domain.FormatarDataBR(a.obter(u, corrida.ID).ArquivadaEm),
+			// 16/12 01:00 UTC (relógio do teste) ainda é 15/12 em São Paulo.
+			contem(t, corpo, "<!doctype html>", "Arquivadas", "Corrida", "arquivada em 15/12/2026",
 				`action="`+base+`/desarquivar"`, `name="voltar" value="arquivadas"`)
 			naoContem(t, corpo, "Leitura", "Nada arquivado.")
 
@@ -162,9 +163,15 @@ func TestEditar_ArquivadaSomenteLeitura(t *testing.T) {
 	if loc := res.Header.Get("Location"); loc != base {
 		t.Errorf("Location = %q, quero %q", loc, base)
 	}
-	for _, htmx := range []bool{false, true} {
-		corpo := esperarStatus(t, a.req("POST", base+"/editar", formAtividade("Outro nome", "DIARIA", ""), opcoes{htmx: htmx}), http.StatusConflict)
-		contem(t, corpo, "Esta atividade está arquivada.")
+	// Sem JS: página de erro 409.
+	corpo := esperarStatus(t, a.req("POST", base+"/editar", formAtividade("Outro nome", "DIARIA", ""), opcoes{}), http.StatusConflict)
+	contem(t, corpo, "<!doctype html>", "Esta atividade está arquivada.")
+	// Com htmx: 409 + HX-Redirect para a página com a faixa (o htmx não
+	// troca o conteúdo em 4xx, mas segue o HX-Redirect).
+	res = a.req("POST", base+"/editar", formAtividade("Outro nome", "DIARIA", ""), opcoes{htmx: true})
+	esperarStatus(t, res, http.StatusConflict)
+	if h := res.Header.Get("HX-Redirect"); h != base {
+		t.Errorf("HX-Redirect = %q, quero %q", h, base)
 	}
 	if salva := a.obter(u, at.ID); salva.Nome != "Corrida" || !salva.Arquivada() {
 		t.Errorf("arquivada mudou: %+v", salva)

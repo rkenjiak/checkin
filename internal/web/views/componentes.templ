@@ -62,7 +62,8 @@ templ mensagensCampo(o OpCampo) {
 	}
 	if o.Erro != "" && o.AcaoErro != nil {
 		<p id={ o.idErro() } class="erro-campo">
-			{ o.Erro }
+			// Espaço explícito: o Templ colaria o texto ao link.
+			{ o.Erro + " " }
 			@o.AcaoErro
 		</p>
 	} else if o.Erro != "" {

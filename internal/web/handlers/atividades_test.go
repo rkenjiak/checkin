@@ -41,7 +41,8 @@ func novoApp(t *testing.T, semAuth bool) (*app, domain.Usuario) {
 	if _, err := store.Migrar(ctx, sqlDB); err != nil {
 		t.Fatal(err)
 	}
-	st := store.Novo(sqlDB)
+	agora := func() time.Time { return time.Date(2026, 12, 16, 1, 0, 0, 0, time.UTC) }
+	st := store.Novo(sqlDB).ComRelogio(agora)
 	u, err := st.SalvarUsuario(ctx, "ana@exemplo.com", "Ana Souza")
 	if err != nil {
 		t.Fatal(err)
@@ -52,7 +53,7 @@ func novoApp(t *testing.T, semAuth bool) (*app, domain.Usuario) {
 		Sessoes: auth.NovasSessoes("segredo-de-teste", false),
 		Log:     slog.New(slog.DiscardHandler),
 		Versao:  "teste",
-		Agora:   func() time.Time { return time.Date(2026, 12, 16, 1, 0, 0, 0, time.UTC) },
+		Agora:   agora,
 	}
 	if semAuth {
 		deps.UsuarioLocal = &u

@@ -250,6 +250,11 @@ func TestFormulario_NomeDeArquivadaLevaParaArquivadas(t *testing.T) {
 	form.Erros = domain.ErrosValidacao{"nome": domain.ErrNomeArquivado.Mensagem}
 	html := renderizar(t, FormularioAtividade(form))
 	contemTodos(t, html, "ela está arquivada", `href="/atividades/arquivadas"`, "Ver arquivadas")
+	// Texto e link separados (na tela e no que o aria-describedby lê): nada
+	// de "arquivada.Ver arquivadas".
+	if !strings.Contains(html, "ela está arquivada. <a ") {
+		t.Errorf("mensagem colada no link: %s", html[strings.Index(html, "ela está arquivada"):][:80])
+	}
 
 	form.Erros = domain.ErrosValidacao{"nome": domain.ErrNomeDuplicado.Mensagem}
 	naoContemNenhum(t, renderizar(t, FormularioAtividade(form)), `href="/atividades/arquivadas"`)

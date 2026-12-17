@@ -218,6 +218,9 @@ func testarArquivar(t *testing.T, st *store.Store, u domain.Usuario, corrida dom
 	if n := contar(); n != 0 {
 		t.Fatalf("arquivadas antes = %d", n)
 	}
+	// Relógio controlado: 02/12 01:30 UTC ainda é 01/12 em São Paulo.
+	instante := time.Date(2026, 12, 2, 1, 30, 0, 0, time.UTC)
+	st.ComRelogio(func() time.Time { return instante })
 
 	// Outro usuário não arquiva nem desarquiva.
 	if _, err := st.ArquivarAtividade(ctx, bia.ID, corrida.ID); !errors.Is(err, domain.ErrNaoEncontrado) {
@@ -234,11 +237,11 @@ func testarArquivar(t *testing.T, st *store.Store, u domain.Usuario, corrida dom
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !arquivada.Arquivada() || time.Since(arquivada.ArquivadaEm) > time.Minute {
+	if !arquivada.ArquivadaEm.Equal(instante) || domain.FormatarDataBR(arquivada.ArquivadaEm) != "01/12/2026" {
 		t.Errorf("arquivada_em = %v", arquivada.ArquivadaEm)
 	}
-	// Idempotente: arquivar de novo mantém a data.
-	time.Sleep(5 * time.Millisecond)
+	// Idempotente: arquivar de novo (dias depois) mantém a data.
+	instante = instante.AddDate(0, 0, 3)
 	if _, err := st.ArquivarAtividade(ctx, u.ID, corrida.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -263,6 +266,35 @@ func testarArquivar(t *testing.T, st *store.Store, u domain.Usuario, corrida dom
 	}
 	if deBia, err := st.ListarArquivadas(ctx, bia.ID); err != nil || len(deBia) != 0 {
 		t.Errorf("arquivadas da Bia = %+v (%v)", deBia, err)
+	}
+
+	// Arquivadas em ordem alfabética sem diferenciar acento nem caixa
+	// (nome_chave): pela ordem dos bytes, "Ásana" viria por último.
+	var extras []domain.Atividade
+	for _, nome := range []string{"bicicleta", "Ásana"} {
+		x, err := st.CriarAtividade(ctx, u.ID, simNao(t, nome), hoje)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.ArquivarAtividade(ctx, u.ID, x.ID); err != nil {
+			t.Fatal(err)
+		}
+		extras = append(extras, x)
+	}
+	if arquivadas, err = st.ListarArquivadas(ctx, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	var nomes []string
+	for _, a := range arquivadas {
+		nomes = append(nomes, a.Nome)
+	}
+	if want := []string{"Ásana", "bicicleta", "Corrida"}; !slices.Equal(nomes, want) || contar() != 3 {
+		t.Errorf("arquivadas = %v (contagem %d), quero %v", nomes, contar(), want)
+	}
+	for _, x := range extras {
+		if err := st.ExcluirAtividade(ctx, u.ID, x.ID); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	// Somente leitura: atualizar uma arquivada é recusado.

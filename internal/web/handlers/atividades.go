@@ -138,8 +138,15 @@ func (h *Handlers) DesarquivarAtividade(w http.ResponseWriter, r *http.Request) 
 }
 
 // atividadeArquivada responde 409 a quem tenta alterar uma arquivada, que é
-// somente leitura (RF-06).
-func (h *Handlers) atividadeArquivada(w http.ResponseWriter, r *http.Request) {
+// somente leitura (RF-06). Sem JS, página de erro; com htmx (que não troca o
+// conteúdo em 4xx), HX-Redirect para a página da atividade, onde a faixa
+// "Atividade arquivada · Desarquivar" explica o porquê.
+func (h *Handlers) atividadeArquivada(w http.ResponseWriter, r *http.Request, a domain.Atividade) {
+	if ehHTMX(r) {
+		w.Header().Set("HX-Redirect", views.URLAtividade(a.ID))
+		w.WriteHeader(http.StatusConflict)
+		return
+	}
 	h.paginaErro(w, r, http.StatusConflict, "Esta atividade está arquivada. Desarquive para editar.")
 }
 
@@ -206,7 +213,7 @@ func (h *Handlers) AtualizarAtividade(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if a.Arquivada() {
-		h.atividadeArquivada(w, r)
+		h.atividadeArquivada(w, r, a)
 		return
 	}
 	entrada, outra := entradaDoForm(r)
@@ -217,7 +224,7 @@ func (h *Handlers) AtualizarAtividade(w http.ResponseWriter, r *http.Request) {
 		if ev, ok := domain.ComoErrosValidacao(err); ok {
 			erros = ev
 		} else if errors.Is(err, domain.ErrAtividadeArquivada) {
-			h.atividadeArquivada(w, r) // arquivada entre a leitura e o UPDATE
+			h.atividadeArquivada(w, r, a) // arquivada entre a leitura e o UPDATE
 			return
 		} else if err != nil {
 			h.tratarErro(w, r, err)

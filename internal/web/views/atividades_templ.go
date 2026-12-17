@@ -497,7 +497,7 @@ func formDesarquivar(a domain.Atividade, voltar string) templ.Component {
 }
 
 // zonaPerigo fica abaixo do formulário de edição (docs/UX.md §3.6): [Arquivar].
-// O "Excluir…" entra com a CI-14.
+// O "Excluir…" entra com a CI-18.
 func zonaPerigo(form FormAtividade) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
