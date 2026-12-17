@@ -17,6 +17,7 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 - Navegação por abas **Hoje · Atividades · Conta**: no celular, numa barra inferior ao alcance do polegar (some nos formulários, que mostram "✕ Cancelar"); no computador, no topo, junto com [+ Nova atividade]. A tela inicial passa a ser a Hoje, que por enquanto lista suas atividades (o check-in do dia chega em seguida), e o [Sair] mudou do cabeçalho para a aba Conta.
 - Aba **Conta** completa: além de nome, e-mail e [Sair], mostra a versão do app (com o commit), o link **Novidades** (esta lista de mudanças, dentro do próprio app), que a semana vai de segunda a domingo e o horário é o de Brasília, como pedir para apagar a conta e, enquanto o app não estiver instalado, como instalar o CheckIn no Android e no iPhone.
+- Dá para instalar o CheckIn na tela inicial do celular (Android e iPhone) e do computador: o app abre em tela cheia, com o ícone novo (o "C" com o ✓ sobre terracota), e um toque longo no ícone oferece o atalho "Nova atividade". A aba do navegador mostra só o ✓, legível mesmo pequeno.
 
 ### Corrigido
 

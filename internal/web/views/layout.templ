@@ -18,7 +18,14 @@ templ Base(p Pagina) {
 					CheckIn
 				}
 			</title>
-			<link rel="icon" href={ static.URL("img/icon.svg") } type="image/svg+xml"/>
+			<meta name="apple-mobile-web-app-capable" content="yes"/>
+			<meta name="mobile-web-app-capable" content="yes"/>
+			<meta name="apple-mobile-web-app-title" content="CheckIn"/>
+			<meta name="apple-mobile-web-app-status-bar-style" content="default"/>
+			<link rel="icon" href={ static.URL("img/favicon.svg") } sizes="any" type="image/svg+xml"/>
+			<link rel="icon" href={ static.URL("img/favicon-32.png") } sizes="32x32" type="image/png"/>
+			<link rel="apple-touch-icon" href={ static.URL("img/apple-touch-icon.png") }/>
+			<link rel="manifest" href={ static.CaminhoManifest }/>
 			<link rel="stylesheet" href={ static.URL("css/app.css") }/>
 			<script src={ static.URL("js/htmx.min.js") } defer></script>
 			<script src={ static.URL("js/app.js") } defer></script>

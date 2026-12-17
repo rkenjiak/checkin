@@ -154,6 +154,10 @@
 /* 3. Base */
 @layer base {
   html { -webkit-tap-highlight-color: transparent; }
+  /* App instalado: sem "puxar para atualizar" nem rebote do fundo (UX §8). */
+  @media (display-mode: standalone) {
+    html, body { overscroll-behavior-y: contain; }
+  }
   body { @apply bg-fundo font-sans text-base text-texto antialiased; }
   :focus-visible { outline: 2px solid var(--cor-marca); outline-offset: 2px; }
   .htmx-swapping { opacity: 0; transition: opacity 150ms ease-out; }
