@@ -23,34 +23,72 @@ templ Base(p Pagina) {
 			<script src={ static.URL("js/htmx.min.js") } defer></script>
 			<script src={ static.URL("js/app.js") } defer></script>
 		</head>
-		<body class="min-h-full bg-fundo text-texto antialiased">
+		<body class="min-h-full bg-fundo text-texto antialiased" data-barra-inferior?={ p.comBarraInferior() }>
 			<a href="#conteudo" class="pular-conteudo">Pular para o conteúdo</a>
-			<header class="border-b border-borda bg-fundo">
-				<div class="mx-auto flex max-w-3xl items-center justify-between gap-4 px-4 py-2">
-					<a href="/" class="alvo flex items-center gap-2 rounded-lg font-semibold tracking-tight">
-						<img src={ static.URL("img/icon.svg") } alt="" class="size-7"/>
-						CheckIn
-					</a>
-					if p.Usuario != nil {
-						<div class="flex items-center gap-3 text-sm text-texto-secundario">
-							<span title={ p.Usuario.Email }>Olá, { p.Usuario.PrimeiroNome() }</span>
-							if p.PodeSair {
-								<form method="post" action="/sair">
-									@Botao(OpBotao{Variante: BotaoSecundario, Classe: "px-3"}) {
-										Sair
-									}
-								</form>
-							}
-						</div>
-					}
-				</div>
-			</header>
-			<main id="conteudo" class="mx-auto max-w-3xl px-4 py-8">
+			@cabecalho(p)
+			<main id="conteudo" class="conteudo">
 				{ children... }
 			</main>
+			if p.comBarraInferior() {
+				@barraInferior(p)
+			}
 			@regiaoAvisos(p.Aviso)
 		</body>
 	</html>
+}
+
+// cabecalho fica em bg-fundo, a mesma cor do theme-color, com a safe area do
+// topo (docs/UX.md §8). Celular: só a marca (as abas ficam na barra
+// inferior). PC (≥ 768 px): marca, as 3 abas e [+ Nova atividade]. "Sair"
+// fica na Conta, não aqui.
+templ cabecalho(p Pagina) {
+	<header class="cabecalho">
+		<div class="mx-auto flex max-w-3xl items-center justify-between gap-4 px-4 py-2">
+			<div class="flex min-w-0 items-center gap-6">
+				<a href={ templ.SafeURL(URLHoje) } class="alvo flex items-center gap-2 rounded-lg font-semibold tracking-tight">
+					<img src={ static.URL("img/icon.svg") } alt="" class="size-7"/>
+					CheckIn
+				</a>
+				if p.comNavegacao() {
+					<nav class="hidden md:block" aria-label="Navegação principal">
+						<ul class="flex gap-1">
+							for _, a := range itensAba {
+								<li>
+									<a href={ a.Href } class="aba-topo" { p.atributosAba(a.Aba)... }>
+										@a.Icone("size-5")
+										{ a.Rotulo }
+									</a>
+								</li>
+							}
+						</ul>
+					</nav>
+				}
+			</div>
+			if p.comNavegacao() {
+				@Botao(OpBotao{Variante: BotaoPrimario, Href: URLNova, Classe: "hidden md:inline-flex"}) {
+					@IconePlus("size-5")
+					Nova atividade
+				}
+			}
+		</div>
+	</header>
+}
+
+// barraInferior é a navegação do celular (< 768 px): 3 abas de 1/3 da
+// largura, ícone + rótulo, 56 px + safe area (docs/UX.md §2.2). Some no PC.
+templ barraInferior(p Pagina) {
+	<nav class="barra-inferior" aria-label="Navegação principal">
+		<ul class="grid h-14 grid-cols-3">
+			for _, a := range itensAba {
+				<li class="flex">
+					<a href={ a.Href } class="aba-inferior" { p.atributosAba(a.Aba)... }>
+						@a.Icone("size-6")
+						{ a.Rotulo }
+					</a>
+				</li>
+			}
+		</ul>
+	</nav>
 }
 
 templ PaginaErro(p Pagina, status int, mensagem string) {

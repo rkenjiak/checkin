@@ -1,0 +1,55 @@
+package views
+
+import "checkin/internal/domain"
+
+// PaginaHoje é a aba Hoje (/). PROVISÓRIA até a CI-14: lista as atividades
+// ativas (link para cada uma) e "+ Nova atividade" no fim, sem check-in.
+templ PaginaHoje(p Pagina, hoje domain.Data, atividades []domain.Atividade) {
+	@Base(p) {
+		<div class="space-y-6">
+			<div>
+				<h1 class="text-2xl font-semibold">Hoje</h1>
+				<p class="mt-1 text-texto-secundario">{ dataPorExtenso(hoje) }</p>
+			</div>
+			if len(atividades) == 0 {
+				@EstadoVazio(OpEstadoVazio{Icone: IconeCircleCheck("size-6"), Titulo: "Você ainda não acompanha nada."}) {
+					@Botao(OpBotao{Variante: BotaoPrimario, Href: URLNova, Classe: "mt-4"}) {
+						@IconePlus("size-5")
+						Nova atividade
+					}
+				}
+			} else {
+				@listaAtividades(atividades)
+				@Botao(OpBotao{Variante: BotaoFantasma, Href: URLNova, Classe: "w-full"}) {
+					@IconePlus("size-5")
+					Nova atividade
+				}
+			}
+		</div>
+	}
+}
+
+// PaginaConta é a aba Conta (/conta): quem está logado e [Sair], que saiu do
+// cabeçalho. PROVISÓRIA: versão, Sobre e "Instale o CheckIn" entram na CI-11.
+templ PaginaConta(p Pagina) {
+	@Base(p) {
+		<div class="space-y-6">
+			<h1 class="text-2xl font-semibold">Conta</h1>
+			@Cartao("space-y-4") {
+				if p.Usuario != nil {
+					<div class="min-w-0">
+						<p class="font-semibold break-words">{ p.Usuario.Nome }</p>
+						<p class="text-sm break-words text-texto-secundario">{ p.Usuario.Email }</p>
+					</div>
+				}
+				if p.PodeSair {
+					<form method="post" action="/sair">
+						@Botao(OpBotao{Variante: BotaoSecundario}) {
+							Sair
+						}
+					</form>
+				}
+			}
+		</div>
+	}
+}

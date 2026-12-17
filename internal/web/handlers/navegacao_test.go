@@ -1,0 +1,66 @@
+package handlers_test
+
+import (
+	"net/http"
+	"regexp"
+	"testing"
+)
+
+var reAbaAtual = regexp.MustCompile(`<a href="([^"]*)" class="aba-(?:topo|inferior)" aria-current="page"`)
+
+// Cada página marca a aba a que pertence, nas duas barras (topo e inferior).
+func TestNavegacao_AbaAtivaPorRota(t *testing.T) {
+	a, u := novoApp(t, true)
+	at := a.criar(u, "Ler")
+	id := itoa(at.ID)
+	casos := map[string]string{
+		"/":                             "/",
+		"/atividades":                   "/atividades",
+		"/atividades/arquivadas":        "/atividades",
+		"/atividades/" + id:             "/atividades",
+		"/atividades/nova":              "/atividades",
+		"/atividades/" + id + "/editar": "/atividades",
+		"/conta":                        "/conta",
+	}
+	for caminho, quero := range casos {
+		corpo := esperarStatus(t, a.req("GET", caminho, nil, opcoes{}), http.StatusOK)
+		atuais := reAbaAtual.FindAllStringSubmatch(corpo, -1)
+		if len(atuais) == 0 {
+			t.Errorf("%s: nenhuma aba ativa", caminho)
+		}
+		for _, m := range atuais {
+			if m[1] != quero {
+				t.Errorf("%s: aba ativa %q, quero %q", caminho, m[1], quero)
+			}
+		}
+	}
+}
+
+// Hoje (provisória até a CI-14) lista as atividades ativas e é o destino
+// depois de criar uma.
+func TestHoje_ListaAtividades(t *testing.T) {
+	a, u := novoApp(t, true)
+	vazia := esperarStatus(t, a.req("GET", "/", nil, opcoes{}), http.StatusOK)
+	contem(t, vazia, "Hoje", "terça-feira, 15/12/2026", "Você ainda não acompanha nada.")
+
+	at := a.criar(u, "Caminhar")
+	corpo := esperarStatus(t, a.req("GET", "/", nil, opcoes{}), http.StatusOK)
+	contem(t, corpo, "Caminhar", `href="/atividades/`+itoa(at.ID)+`"`)
+}
+
+// Conta: nome, e-mail e [Sair]; sem autenticação não há o que encerrar.
+func TestConta(t *testing.T) {
+	a, u := novoApp(t, false)
+	corpo := esperarStatus(t, a.req("GET", "/conta", nil, opcoes{usuario: &u}), http.StatusOK)
+	contem(t, corpo, "Ana Souza", "ana@exemplo.com", `action="/sair"`)
+
+	semAuth, _ := novoApp(t, true)
+	corpo = esperarStatus(t, semAuth.req("GET", "/conta", nil, opcoes{}), http.StatusOK)
+	naoContem(t, corpo, `action="/sair"`)
+
+	res := a.req("GET", "/conta", nil, opcoes{})
+	ler(t, res)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Errorf("/conta sem sessão = %d, quero 303 para o login", res.StatusCode)
+	}
+}

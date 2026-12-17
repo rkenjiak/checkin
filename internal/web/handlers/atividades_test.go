@@ -544,7 +544,7 @@ func TestAuth_UsuarioNaoVeAtividadeDeOutro(t *testing.T) {
 
 	corpo := esperarStatus(t, a.req("GET", "/atividades", nil, opcoes{usuario: &bia}), http.StatusOK)
 	naoContem(t, corpo, "Diário da Ana")
-	contem(t, corpo, "Olá, Bia")
+	contem(t, esperarStatus(t, a.req("GET", "/conta", nil, opcoes{usuario: &bia}), http.StatusOK), "Bia", "bia@exemplo.com")
 
 	esperarStatus(t, a.req("GET", base, nil, opcoes{usuario: &bia}), http.StatusNotFound)
 	esperarStatus(t, a.req("GET", base+"/editar", nil, opcoes{usuario: &bia}), http.StatusNotFound)
@@ -558,7 +558,7 @@ func TestAuth_UsuarioNaoVeAtividadeDeOutro(t *testing.T) {
 	}
 
 	corpo = esperarStatus(t, a.req("GET", "/atividades", nil, opcoes{usuario: &ana}), http.StatusOK)
-	contem(t, corpo, "Diário da Ana", "Sair")
+	contem(t, corpo, "Diário da Ana")
 }
 
 func TestHealth(t *testing.T) {

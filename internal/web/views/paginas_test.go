@@ -107,6 +107,9 @@ func paginas() map[string]templ.Component {
 		"entrar":               PaginaEntrar(Pagina{Titulo: "Entrar"}, ""),
 		"entrar com erro":      PaginaEntrar(Pagina{Titulo: "Entrar"}, "Não foi possível entrar."),
 		"erro":                 PaginaErro(p, 404, "Página não encontrada."),
+		"hoje vazia":           PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, domain.NovaData(2026, 12, 16), nil),
+		"hoje":                 PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, domain.NovaData(2026, 12, 16), atividades),
+		"conta":                PaginaConta(Pagina{Titulo: "Conta", Usuario: usuario, PodeSair: true, Aba: AbaConta}),
 		"vitrine":              vitrine(),
 	}
 }
@@ -145,7 +148,7 @@ func TestPaginas_CompativeisComCSP(t *testing.T) {
 // classesAlvo garantem alvo ≥ 44 × 44 px no tailwind.css (min-h-11/size-11+).
 // Checkbox/radio do Marcador e da Opcao não contam: o alvo é o <label> em
 // volta (TestPaginas_InterativosComAlvoMinimo os pula por isso).
-var classesAlvo = []string{"botao", "chip-rapido", "botao-checkin", "aviso-fechar", "campo", "alvo", "pular-conteudo"}
+var classesAlvo = []string{"botao", "chip-rapido", "botao-checkin", "aviso-fechar", "campo", "alvo", "pular-conteudo", "aba-topo", "aba-inferior"}
 
 func TestPaginas_InterativosComAlvoMinimo(t *testing.T) {
 	for nome, c := range paginas() {

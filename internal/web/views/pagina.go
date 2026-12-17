@@ -23,6 +23,72 @@ type Pagina struct {
 	// Aviso já vem renderizado na região #avisos (ex.: depois de um 303 com
 	// ?aviso=, que funciona sem JS). Mensagem vazia = nenhum.
 	Aviso OpAviso
+	// Aba é a aba ativa da navegação (aria-current="page"). AbaNenhuma em
+	// páginas fora das abas (erro).
+	Aba Aba
+	// SemBarra esconde a barra inferior do celular: formulários e
+	// confirmações, que têm "✕ Cancelar" / "← Voltar" no topo (docs/UX.md §2.2).
+	SemBarra bool
+}
+
+// Aba é uma das 3 abas da navegação principal (docs/UX.md §2).
+type Aba int
+
+const (
+	AbaNenhuma Aba = iota
+	AbaHoje
+	AbaAtividades
+	AbaConta
+)
+
+// itemAba é uma aba da navegação: o mesmo item serve à barra inferior do
+// celular e à barra do topo do PC.
+type itemAba struct {
+	Aba    Aba
+	Href   templ.SafeURL
+	Rotulo string
+	Icone  func(classe string) templ.Component
+}
+
+// URLs das abas.
+const (
+	URLHoje       = "/"
+	URLAtividades = "/atividades"
+	URLConta      = "/conta"
+	URLNova       = "/atividades/nova"
+)
+
+var itensAba = []itemAba{
+	{AbaHoje, URLHoje, "Hoje", IconeCircleCheck},
+	{AbaAtividades, URLAtividades, "Atividades", IconeList},
+	{AbaConta, URLConta, "Conta", IconeCircleUser},
+}
+
+// atributosAba marcam a aba ativa com aria-current="page".
+func (p Pagina) atributosAba(a Aba) templ.Attributes {
+	if p.Aba != AbaNenhuma && p.Aba == a {
+		return templ.Attributes{"aria-current": "page"}
+	}
+	return templ.Attributes{}
+}
+
+// comNavegacao: as abas só aparecem com alguém logado (o login não tem
+// navegação, docs/UX.md §3.10).
+func (p Pagina) comNavegacao() bool { return p.Usuario != nil }
+
+// comBarraInferior: a barra do celular aparece nas páginas das abas, não em
+// formulários e confirmações.
+func (p Pagina) comBarraInferior() bool { return p.comNavegacao() && !p.SemBarra }
+
+// semBarra é p sem a barra inferior (formulários e confirmações).
+func semBarra(p Pagina) Pagina {
+	p.SemBarra = true
+	return p
+}
+
+// dataPorExtenso: "quarta-feira, 16/12/2026".
+func dataPorExtenso(d domain.Data) string {
+	return domain.NomeDia(d.DiaSemana()) + ", " + d.FormatarBR()
 }
 
 // htmxConfig: por padrão o htmx 2 não troca o conteúdo em respostas 4xx;
