@@ -776,15 +776,17 @@ func TestNova_ModeloDesconhecidoAbreVazio(t *testing.T) {
 	}
 }
 
-// Cada modelo, salvo sem mexer, cria a atividade com a meta do cartão.
+// Cada modelo, salvo sem mexer, cria a atividade com o nome, a meta do
+// cartão e os valores rápidos de RF-05 (em centésimos).
 func TestNova_ModeloSalvoSemMexer(t *testing.T) {
-	quero := map[string]string{
-		"agua":     "Quantidade · 2.000 ml por dia",
-		"academia": "Sim/não · 3x por semana",
-		"corrida":  "Quantidade · 5 km em seg, qua, sex",
-		"estudar":  "Quantidade · 60 min por dia",
-		"ler":      "Quantidade · 10 páginas por dia",
-		"meditar":  "Sim/não · todo dia",
+	type esperado struct{ nome, resumo, valores string }
+	quero := map[string]esperado{
+		"agua":     {"Beber água", "Quantidade · 2.000 ml por dia", "25000,50000,100000"},
+		"academia": {"Academia", "Sim/não · 3x por semana", ""},
+		"corrida":  {"Corrida", "Quantidade · 5 km em seg, qua, sex", "300,500,1000"},
+		"estudar":  {"Estudar", "Quantidade · 60 min por dia", "1500,3000,6000"},
+		"ler":      {"Ler", "Quantidade · 10 páginas por dia", "500,1000,2000"},
+		"meditar":  {"Meditar", "Sim/não · todo dia", ""},
 	}
 	a, u := novoApp(t, true)
 	for _, s := range slugsModelos {
@@ -796,13 +798,13 @@ func TestNova_ModeloSalvoSemMexer(t *testing.T) {
 	if err != nil || len(lista) != len(slugsModelos) {
 		t.Fatalf("lista = %v, %v", lista, err)
 	}
-	porResumo := map[string]bool{}
+	porNome := map[string]esperado{}
 	for _, at := range lista {
-		porResumo[at.ResumoMeta()] = true
+		porNome[at.Nome] = esperado{at.Nome, at.ResumoMeta(), at.ValoresRapidos.Serializar()}
 	}
-	for s, r := range quero {
-		if !porResumo[r] {
-			t.Errorf("%s: nenhuma atividade com %q (%v)", s, r, porResumo)
+	for s, e := range quero {
+		if got, ok := porNome[e.nome]; !ok || got != e {
+			t.Errorf("%s: gravado %+v; quero %+v", s, got, e)
 		}
 	}
 }
