@@ -55,7 +55,8 @@ func nulo[T ~int | ~int64 | ~uint8](v T) sql.NullInt64 {
 	return sql.NullInt64{Int64: int64(v), Valid: v != 0}
 }
 
-// ListarAtividades devolve as atividades do usuário em ordem alfabética.
+// ListarAtividades devolve as atividades ativas (não arquivadas) do usuário,
+// em ordem alfabética (sem diferenciar maiúsculas nem acentos).
 func (s *Store) ListarAtividades(ctx context.Context, usuarioID int64) ([]domain.Atividade, error) {
 	linhas, err := s.q.ListarAtividades(ctx, usuarioID)
 	if err != nil {

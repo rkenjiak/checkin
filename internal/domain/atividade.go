@@ -57,28 +57,34 @@ func (a Atividade) UnidadeExibida() string {
 // ResumoMeta descreve tipo e meta em texto: "Quantidade · 2.000 ml por dia",
 // "Sim/não · 3x por semana", "Contagem · 8 vezes em seg, qua, sex".
 func (a Atividade) ResumoMeta() string {
+	return a.Tipo.Rotulo() + " · " + a.DescricaoMeta()
+}
+
+// DescricaoMeta é só a parte da meta do ResumoMeta: "2.000 ml por dia",
+// "3x por semana", "sem meta".
+func (a Atividade) DescricaoMeta() string {
 	alvo := a.AlvoDia.ComUnidade(a.UnidadeExibida())
-	var meta string
 	switch a.ModoMeta {
 	case MetaDiaria:
-		meta = alvo + " por dia"
 		if a.Tipo == TipoSimNao {
-			meta = "todo dia"
+			return "todo dia"
 		}
+		return alvo + " por dia"
 	case MetaSemanal:
-		meta = fmt.Sprintf("%dx por semana", a.VezesSemana)
+		meta := fmt.Sprintf("%dx por semana", a.VezesSemana)
 		if a.Tipo != TipoSimNao {
 			meta = alvo + " por dia, " + meta
 		}
+		return meta
 	case MetaDiasFixos:
-		meta = a.DiasSemana.Lista()
+		meta := a.DiasSemana.Lista()
 		if a.Tipo != TipoSimNao {
 			meta = alvo + " em " + meta
 		}
+		return meta
 	default:
-		meta = "sem meta"
+		return "sem meta"
 	}
-	return a.Tipo.Rotulo() + " · " + meta
 }
 
 // EntradaAtividade são os dados crus, como vieram do formulário.

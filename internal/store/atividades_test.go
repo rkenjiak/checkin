@@ -78,7 +78,7 @@ func TestCriarAtividadeRespeitaLimite(t *testing.T) {
 }
 
 // testarAtividades roda o mesmo roteiro nos dois drivers (local e libSQL).
-func testarAtividades(t *testing.T, st *store.Store) {
+func testarAtividades(t *testing.T, sqlDB *sql.DB, st *store.Store) {
 	t.Helper()
 	ctx := context.Background()
 	u, err := st.SalvarUsuario(ctx, "ana@exemplo.com", "Ana")
@@ -175,6 +175,17 @@ func testarAtividades(t *testing.T, st *store.Store) {
 		t.Errorf("ordem = %v, quero %v", nomes, want)
 	}
 
+	// Arquivada não aparece na lista (o arquivar em si vem na CI-09).
+	if _, err := sqlDB.ExecContext(ctx, "UPDATE atividades SET arquivada_em = 1 WHERE id = ?", corrida.ID); err != nil {
+		t.Fatal(err)
+	}
+	if lista, err = st.ListarAtividades(ctx, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(lista) != 2 || slices.ContainsFunc(lista, func(a domain.Atividade) bool { return a.ID == corrida.ID }) {
+		t.Errorf("lista com arquivada: %+v", lista)
+	}
+
 	if err := st.ExcluirAtividade(ctx, u.ID, a.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -184,8 +195,8 @@ func testarAtividades(t *testing.T, st *store.Store) {
 }
 
 func TestAtividades(t *testing.T) {
-	_, st := abrirMemoria(t)
-	testarAtividades(t, st)
+	sqlDB, st := abrirMemoria(t)
+	testarAtividades(t, sqlDB, st)
 }
 
 // Os CHECK do schema seguram dados incoerentes mesmo que o domínio falhe.

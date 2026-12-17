@@ -1,6 +1,6 @@
 -- name: ListarAtividades :many
 SELECT * FROM atividades
-WHERE usuario_id = @usuario_id
+WHERE usuario_id = @usuario_id AND arquivada_em IS NULL
 ORDER BY nome_chave, id;
 
 -- name: ObterAtividade :one
