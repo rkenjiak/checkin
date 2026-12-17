@@ -20,16 +20,40 @@ import (
 const avisoCheckin = "checkin."
 
 // Hoje: GET / — aba Hoje (RF-07). Duas consultas (atividades ativas e os
-// registros da janela), sem N+1 (RNF-04); seções e resumo em Go puro.
+// registros da janela), sem N+1 (RNF-04); seções e resumo em Go puro. Uma
+// 3ª, barata, só quando o que já foi lido não basta para o estado da tela:
+// sem atividade ativa (a janela nem é lida), quantas arquivadas (primeiro
+// uso ou "só arquivadas");
+// com atividades e nenhum registro na janela, se há algum check-in (dica).
 func (h *Handlers) Hoje(w http.ResponseWriter, r *http.Request) {
 	hoje := h.hoje()
-	v, err := h.montarHoje(r.Context(), usuario(r).ID, hoje)
+	u := usuario(r)
+	d, err := h.lerHoje(r.Context(), u.ID, hoje)
 	if err != nil {
 		h.erroInterno(w, r, err)
 		return
 	}
+	v := domain.MontarHoje(d.atividades, d.registros, hoje)
+	op := views.OpHoje{Aviso: mensagemCheckin(r.URL.Query().Get("aviso"), v, hoje)}
+	switch {
+	case len(d.atividades) == 0:
+		if op.Arquivadas, err = h.store.ContarArquivadas(r.Context(), u.ID); err != nil {
+			h.erroInterno(w, r, err)
+			return
+		}
+		if op.Arquivadas == 0 {
+			op.Modelos = atalhosModelos
+		}
+	case len(d.registros) == 0:
+		tem, err := h.store.TemCheckin(r.Context(), u.ID)
+		if err != nil {
+			h.erroInterno(w, r, err)
+			return
+		}
+		op.Dica = !tem
+	}
 	p := h.paginaComAviso(r, "Hoje")
-	h.render(w, r, http.StatusOK, views.PaginaHoje(p, v, hoje, mensagemCheckin(r.URL.Query().Get("aviso"), v, hoje)))
+	h.render(w, r, http.StatusOK, views.PaginaHoje(p, v, hoje, op))
 }
 
 // dadosHoje são as duas leituras da Hoje: atividades ativas e os registros
@@ -43,6 +67,10 @@ func (h *Handlers) lerHoje(ctx context.Context, usuarioID int64, dia domain.Data
 	atividades, err := h.store.ListarAtividades(ctx, usuarioID)
 	if err != nil {
 		return dadosHoje{}, err
+	}
+	if len(atividades) == 0 {
+		// Sem atividade ativa não há card: a janela não importa.
+		return dadosHoje{registros: map[int64]domain.Registros{}}, nil
 	}
 	registros, err := h.store.ListarCheckinsDesde(ctx, usuarioID, domain.InicioJanelaHoje(dia))
 	if err != nil {
@@ -221,6 +249,15 @@ func (h *Handlers) Checkin(w http.ResponseWriter, r *http.Request) {
 		}
 		http.Redirect(w, r, destino, http.StatusSeeOther) //nolint:gosec // destinoVoltar só aceita caminho local
 		return
+	}
+	// A dica inline (RF-07) só está na Hoje enquanto o usuário não tem
+	// check-in nenhum, e então a janela lida antes também estava vazia: um
+	// registro aqui pode ser o 1º, e a resposta manda HX-Trigger:
+	// limpar-dica, sem consulta a mais. O app.js remove a dica se ela
+	// estiver na página; se não estava (check-ins antigos, fora da janela),
+	// o evento não faz nada.
+	if len(antes.registros) == 0 && total > 0 {
+		w.Header().Set("HX-Trigger", views.EventoLimparDica)
 	}
 	// O card é recalculado no dia exibido: fica na mesma seção e no mesmo
 	// lugar. O antes do card é o total logo antes DESTE comando (o devolvido

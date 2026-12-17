@@ -56,3 +56,14 @@ WHERE atividade_id = @atividade_id
       SELECT a.id FROM atividades AS a
       WHERE a.usuario_id = @usuario_id AND a.arquivada_em IS NULL)
 RETURNING valor;
+
+-- name: TemCheckin :one
+-- Diz se o usuario ja registrou algo (valor > 0) em qualquer atividade dele,
+-- ativa ou arquivada: a dica inline da Hoje so aparece enquanto nao (RF-07).
+-- EXISTS para no primeiro registro achado.
+SELECT EXISTS (
+    SELECT 1
+    FROM checkins_dia AS c
+    JOIN atividades AS a ON a.id = c.atividade_id
+    WHERE a.usuario_id = @usuario_id AND c.valor > 0
+) AS tem;

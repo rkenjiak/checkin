@@ -509,3 +509,70 @@ func atributosChipFolha(v domain.Centesimos, foco bool) templ.Attributes {
 	}
 	return attrs
 }
+
+// OpHoje é o que a Hoje mostra além das seções (RF-07).
+type OpHoje struct {
+	// Aviso é a confirmação de um check-in sem JS (303 com ?aviso=): fixa no
+	// topo, sem Desfazer e sem celebração.
+	Aviso string
+	// Arquivadas é quantas atividades arquivadas o usuário tem; só é lida
+	// com a Hoje vazia (> 0: "Nenhuma atividade ativa", senão o primeiro uso).
+	Arquivadas int
+	// Dica: o usuário ainda não tem nenhum check-in (dica inline).
+	Dica bool
+	// Modelos são os modelos prontos do primeiro uso (vêm dos handlers).
+	Modelos []AtalhoModelo
+}
+
+// IDDicaHoje é o id da dica inline. EventoLimparDica (HX-Trigger da
+// resposta do 1º check-in) faz o app.js removê-la, se estiver na página.
+const (
+	IDDicaHoje       = "dica-hoje"
+	EventoLimparDica = "limpar-dica"
+)
+
+// comDataHoje marca a página com a data de hoje (<body data-hoje>).
+func comDataHoje(p Pagina, hoje domain.Data) Pagina {
+	p.DataHoje = hoje.String()
+	return p
+}
+
+// saudacao: "Olá, Ana!" com o primeiro nome; sem nome (ou só espaços de
+// qualquer tipo) e no modo sem autenticação (o usuário local se chama
+// "Você"), "Olá!".
+func saudacao(p Pagina) string {
+	if p.Usuario == nil || !p.PodeSair {
+		return "Olá!"
+	}
+	partes := strings.Fields(p.Usuario.Nome)
+	if len(partes) == 0 {
+		return "Olá!"
+	}
+	return "Olá, " + partes[0] + "!"
+}
+
+// textoSoArquivadas explica o estado "só arquivadas".
+func textoSoArquivadas(n int) string {
+	if n == 1 {
+		return "Sua única atividade está arquivada. Desarquive para voltar a registrar, ou crie outra."
+	}
+	return fmt.Sprintf("Suas %d atividades estão arquivadas. Desarquive uma para voltar a registrar, ou crie outra.", n)
+}
+
+// textoDica é a dica inline (RF-07). Fala do círculo quando a primeira
+// atividade visível é Sim/não; de Quantidade sem valores rápidos, do campo e
+// do [Adicionar]; nas outras, do botão de valor. As de valor lembram do
+// Desfazer.
+func textoDica(h domain.Hoje) string {
+	cards := h.ParaHoje
+	if len(cards) == 0 {
+		cards = h.ForaDeHoje
+	}
+	if len(cards) == 0 || cards[0].Atividade.Tipo == domain.TipoSimNao {
+		return "Toque no círculo para marcar. Tocou sem querer? Toque de novo."
+	}
+	if cards[0].Atividade.Passo() == 0 {
+		return "Digite o valor no card e toque em Adicionar. Registrou errado? Toque em Desfazer no aviso."
+	}
+	return "Toque no valor do card para registrar. Registrou errado? Toque em Desfazer no aviso."
+}

@@ -67,7 +67,7 @@ func urlCheckin(at domain.Atividade) string { return "/atividades/" + itoa(at.ID
 func TestHoje_SecoesEResumo(t *testing.T) {
 	a, u := novoApp(t, true)
 	vazia := esperarStatus(t, a.req("GET", "/", nil, opcoes{}), http.StatusOK)
-	contem(t, vazia, "Terça, 15 de dezembro", "Você ainda não acompanha nada.")
+	contem(t, vazia, "Terça, 15 de dezembro", "O que você quer acompanhar?")
 
 	zumba := a.diaria(u, "Zumba")
 	agua := a.diaria(u, "água") // sem diferenciar acento nem caixa
@@ -81,7 +81,7 @@ func TestHoje_SecoesEResumo(t *testing.T) {
 	corpo := esperarStatus(t, a.req("GET", "/", nil, opcoes{}), http.StatusOK)
 	contem(t, corpo, "Terça, 15 de dezembro", "Para hoje", "Fora de hoje (2)", "1 de 2 feitas",
 		"Próxima: sex", "Meta da semana batida", "Nada hoje", "1 dia neste mês")
-	naoContem(t, corpo, "Você ainda não acompanha nada.")
+	naoContem(t, corpo, "O que você quer acompanhar?")
 
 	detalhes := strings.Index(corpo, "<details")
 	ordem := []string{`id="atividade-` + itoa(agua.ID) + `"`, "Diário", `id="atividade-` + itoa(zumba.ID) + `"`}

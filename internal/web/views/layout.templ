@@ -30,7 +30,13 @@ templ Base(p Pagina) {
 			<script src={ static.URL("js/htmx.min.js") } defer></script>
 			<script src={ static.URL("js/app.js") } defer></script>
 		</head>
-		<body class="min-h-full bg-fundo text-texto antialiased" data-barra-inferior?={ p.comBarraInferior() }>
+		<body
+			class="min-h-full bg-fundo text-texto antialiased"
+			data-barra-inferior?={ p.comBarraInferior() }
+			if p.DataHoje != "" {
+				data-hoje={ p.DataHoje }
+			}
+		>
 			<a href="#conteudo" class="pular-conteudo">Pular para o conteúdo</a>
 			@cabecalho(p)
 			<main id="conteudo" class="conteudo">

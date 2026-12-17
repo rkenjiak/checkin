@@ -308,6 +308,14 @@
   }
   .estado-vazio-icone { @apply mb-2 grid size-12 place-items-center rounded-full bg-superficie-sutil text-texto-suave; }
 
+  /* Hoje (UX §3.1): "Dia livre por aqui." e a dica inline do primeiro uso. */
+  .estado-dia-livre {
+    @apply flex flex-col gap-1 rounded-2xl border border-dashed border-borda-forte px-4 py-4;
+  }
+  .dica-hoje {
+    @apply rounded-xl border border-borda bg-superficie-sutil px-4 py-3 text-sm text-texto-secundario;
+  }
+
   .nota-condicional { @apply font-normal text-texto-suave; }
   /* Aviso junto de um campo (ex.: trocar o modo da meta recomeça a sequência). */
   .nota-aviso { @apply rounded-lg border border-aviso-borda bg-aviso-suave px-3 py-2 text-sm text-aviso-texto; }
