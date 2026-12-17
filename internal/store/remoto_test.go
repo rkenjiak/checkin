@@ -35,7 +35,7 @@ func TestBancoRemoto(t *testing.T) {
 
 	// Começa do zero e confere que duas instâncias migrando juntas sobem sem erro
 	// e que as migrações são idempotentes.
-	for _, ddl := range []string{"DROP TABLE IF EXISTS checkins_dia", "DROP TABLE IF EXISTS metas_anteriores", "DROP TABLE IF EXISTS atividades", "DROP TABLE IF EXISTS usuarios", "DROP TABLE IF EXISTS goose_db_version"} {
+	for _, ddl := range []string{"DROP TABLE IF EXISTS emails_autorizados", "DROP TABLE IF EXISTS checkins_dia", "DROP TABLE IF EXISTS metas_anteriores", "DROP TABLE IF EXISTS atividades", "DROP TABLE IF EXISTS usuarios", "DROP TABLE IF EXISTS goose_db_version"} {
 		if _, err := sqlDB.ExecContext(ctx, ddl); err != nil {
 			t.Fatal(err)
 		}
@@ -110,6 +110,9 @@ func TestBancoRemoto(t *testing.T) {
 	// Excluir: a contagem da confirmação e a cascata (checkins_dia, metas_anteriores).
 	testarExcluir(t, sqlDB, st)
 
+	// Allow list: UNIQUE sem maiúsculas, limite de 500 e ultimo_login_em.
+	testarEmailsAutorizados(t, sqlDB)
+
 	// Transação em lote: um comando que falha desfaz os anteriores.
 	tx, err := sqlDB.BeginTx(ctx, nil)
 	if err != nil {
@@ -141,7 +144,7 @@ func TestBancoRemoto(t *testing.T) {
 	}
 
 	// Limpa, para não deixar nada num banco de verdade.
-	for _, ddl := range []string{"DROP TABLE checkins_dia", "DROP TABLE metas_anteriores", "DROP TABLE atividades", "DROP TABLE usuarios", "DROP TABLE goose_db_version"} {
+	for _, ddl := range []string{"DROP TABLE emails_autorizados", "DROP TABLE checkins_dia", "DROP TABLE metas_anteriores", "DROP TABLE atividades", "DROP TABLE usuarios", "DROP TABLE goose_db_version"} {
 		if _, err := sqlDB.ExecContext(ctx, ddl); err != nil {
 			t.Fatal(err)
 		}

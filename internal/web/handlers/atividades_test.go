@@ -70,6 +70,10 @@ func novoAppEm(t *testing.T, semAuth bool, instante time.Time) (*app, domain.Usu
 		Commit:  "abc1234",
 		Agora:   agora,
 	}
+	// Liberados pela lista legada, que não consulta o banco: não pesa na
+	// contagem de consultas (RNF-04). O acesso pela tabela é testado em
+	// acesso_test.go.
+	deps.Acesso = auth.NovoAcesso(nil, []string{"ana@exemplo.com", "bia@exemplo.com"}, st)
 	if semAuth {
 		deps.UsuarioLocal = &u
 	}

@@ -85,16 +85,26 @@ func (s *Sessoes) Usuario(r *http.Request) (domain.Usuario, error) {
 // UsuarioRenovando lê a sessão como Usuario e, se faltam menos de 15 dias
 // para ela vencer, grava em w um cookie novo de 30 dias (sessão deslizante).
 func (s *Sessoes) UsuarioRenovando(w http.ResponseWriter, r *http.Request) (domain.Usuario, error) {
-	u, expira, err := s.lerSessao(r)
+	u, expira, err := s.UsuarioEValidade(r)
 	if err != nil {
 		return u, err
 	}
+	return u, s.Renovar(w, u, expira)
+}
+
+// UsuarioEValidade lê a sessão como Usuario e devolve também quando ela vence
+// (para Renovar depois de outras checagens).
+func (s *Sessoes) UsuarioEValidade(r *http.Request) (domain.Usuario, time.Time, error) {
+	return s.lerSessao(r)
+}
+
+// Renovar grava em w um cookie novo de 30 dias se faltam menos de 15 dias
+// para a sessão que vence em expira (sessão deslizante).
+func (s *Sessoes) Renovar(w http.ResponseWriter, u domain.Usuario, expira time.Time) error {
 	if expira.Sub(s.agora()) < limiarRenovacao {
-		if err := s.Iniciar(w, u); err != nil {
-			return u, err
-		}
+		return s.Iniciar(w, u)
 	}
-	return u, nil
+	return nil
 }
 
 func (s *Sessoes) lerSessao(r *http.Request) (domain.Usuario, time.Time, error) {

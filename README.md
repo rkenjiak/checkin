@@ -13,9 +13,10 @@ Precisa de Go 1.27+ (e `gcc`, só para compilar o sqlc na primeira vez).
 make dev      # instala as ferramentas em ./bin na primeira vez; abre em http://localhost:8080
 ```
 
-Sem `GOOGLE_CLIENT_ID` o app roda sem login, com um usuário local. Para testar
-o login com Google, copie `.env.example` para `.env`, preencha e carregue com
-`set -a; . ./.env; set +a` antes do `make dev`.
+Sem `GOOGLE_CLIENT_ID` o app roda sem login, com um usuário local (que é
+admin). Para testar o login com Google, copie `.env.example` para `.env`,
+preencha (inclusive `ADMIN_EMAILS` com o seu e-mail: lista vazia não libera
+ninguém) e carregue com `set -a; . ./.env; set +a` antes do `make dev`.
 
 ## Tarefas
 

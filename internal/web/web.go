@@ -20,6 +20,9 @@ type Deps struct {
 	Store   *store.Store
 	Sessoes *auth.Sessoes
 	Google  *auth.Google // nil = login com Google desligado
+	// Acesso confere a cada requisição se o e-mail da sessão ainda pode
+	// entrar (RN-23, RN-25). Obrigatório fora do modo sem autenticação.
+	Acesso *auth.Acesso
 	// UsuarioLocal != nil liga o modo sem autenticação (todas as requisições
 	// usam esse usuário). Só é permitido em dev ou com ALLOW_NO_AUTH=true.
 	UsuarioLocal *domain.Usuario
@@ -36,7 +39,7 @@ func Handler(d Deps) http.Handler {
 		Store: d.Store, Sessoes: d.Sessoes, SemAuth: d.UsuarioLocal != nil,
 		Log: d.Log, Versao: d.Versao, Commit: d.Commit, Agora: d.Agora,
 	})
-	protegido := mw.RequerUsuario(d.Sessoes, d.UsuarioLocal)
+	protegido := mw.RequerUsuario(d.Sessoes, d.Acesso, d.UsuarioLocal, d.Log)
 	p := func(f http.HandlerFunc) http.Handler { return protegido(f) }
 
 	mux := http.NewServeMux()

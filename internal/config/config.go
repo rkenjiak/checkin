@@ -7,8 +7,11 @@ import (
 	"fmt"
 	"log/slog"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
+
+	"checkin/internal/domain"
 )
 
 // SegredoDev é usado só em desenvolvimento quando AUTH_SECRET não é definido,
@@ -37,7 +40,11 @@ type Config struct {
 	SegredoAuth   string // AUTH_SECRET (HMAC dos cookies)
 	GoogleID      string // GOOGLE_CLIENT_ID
 	GoogleSegredo string // GOOGLE_CLIENT_SECRET
-	// EmailsPermitidos (ALLOWED_EMAILS, separados por vírgula). Vazio = qualquer conta Google.
+	// Admins (ADMIN_EMAILS, separados por vírgula): administradores, que
+	// sempre podem entrar e gerenciam os e-mails autorizados (RN-23, RN-26).
+	Admins []string
+	// EmailsPermitidos (ALLOWED_EMAILS, separados por vírgula): allow list
+	// legada, descontinuada (RF-15). Ainda libera a entrada (RN-23).
 	EmailsPermitidos []string
 	PermitirSemAuth  bool       // ALLOW_NO_AUTH
 	NivelLog         slog.Level // LOG_LEVEL: debug, info, warn, error
@@ -105,11 +112,8 @@ func Carregar(getenv func(string) string) (Config, error) {
 		}
 	}
 
-	for e := range strings.SplitSeq(env("ALLOWED_EMAILS", ""), ",") {
-		if e = strings.ToLower(strings.TrimSpace(e)); e != "" {
-			c.EmailsPermitidos = append(c.EmailsPermitidos, e)
-		}
-	}
+	c.Admins = listaEmails(env("ADMIN_EMAILS", ""))
+	c.EmailsPermitidos = listaEmails(env("ALLOWED_EMAILS", ""))
 
 	var errs []error
 
@@ -129,6 +133,31 @@ func Carregar(getenv func(string) string) (Config, error) {
 
 	errs = append(errs, c.validar()...)
 	return c, errors.Join(errs...)
+}
+
+// listaEmails separa por vírgula, normaliza (domain.NormalizarEmail) e
+// descarta vazios e repetidos.
+func listaEmails(bruto string) []string {
+	var lista []string
+	for e := range strings.SplitSeq(bruto, ",") {
+		if e = domain.NormalizarEmail(e); e != "" && !slices.Contains(lista, e) {
+			lista = append(lista, e)
+		}
+	}
+	return lista
+}
+
+// Avisos são alertas de configuração que não impedem a subida; o main os
+// registra no log.
+func (c Config) Avisos() []string {
+	var avisos []string
+	if len(c.EmailsPermitidos) > 0 {
+		avisos = append(avisos, "ALLOWED_EMAILS está descontinuada e sai depois da 1.0: defina os administradores em ADMIN_EMAILS e cadastre os demais e-mails em /admin")
+	}
+	if c.GoogleAtivo() && len(c.Admins) == 0 && len(c.EmailsPermitidos) == 0 {
+		avisos = append(avisos, "sem ADMIN_EMAILS nem ALLOWED_EMAILS: só entram os e-mails da tabela emails_autorizados (lista vazia não libera ninguém)")
+	}
+	return avisos
 }
 
 // urlVercel deduz a URL pública a partir das variáveis de sistema da Vercel:
@@ -170,6 +199,11 @@ func (c Config) validar() []error {
 
 	if c.SemAuth() && !c.PermitirSemAuth {
 		errs = append(errs, errors.New("produção sem autenticação: configure GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET ou defina ALLOW_NO_AUTH=true"))
+	}
+	// RN-24: lista vazia não libera todo mundo; sem nenhum admin nem a lista
+	// legada, ninguém conseguiria cadastrar o primeiro e-mail.
+	if c.GoogleAtivo() && !c.PermitirSemAuth && len(c.Admins) == 0 && len(c.EmailsPermitidos) == 0 {
+		errs = append(errs, errors.New("produção sem ADMIN_EMAILS nem ALLOWED_EMAILS: defina ADMIN_EMAILS (e-mails dos administradores, separados por vírgula) ou ALLOW_NO_AUTH=true"))
 	}
 	if c.GoogleAtivo() {
 		if len(c.SegredoAuth) < tamanhoMinSegredo {

@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -74,14 +75,31 @@ func (p *provedorFalso) assinar(claims map[string]any) string {
 	return entrada + "." + b64.EncodeToString(ass)
 }
 
+// usuariosFalsos registra as chamadas a RegistrarLogin (que no store grava
+// ultimo_login_em).
 type usuariosFalsos struct{ salvos []string }
 
-func (u *usuariosFalsos) SalvarUsuario(_ context.Context, email, nome string) (domain.Usuario, error) {
+func (u *usuariosFalsos) RegistrarLogin(_ context.Context, email, nome string) (domain.Usuario, error) {
 	u.salvos = append(u.salvos, email+"|"+nome)
 	return domain.Usuario{ID: 9, Email: email, Nome: nome}, nil
 }
 
-func googleComProvedor(t *testing.T, p *provedorFalso, permitidos ...string) (*Google, *usuariosFalsos) {
+// fonteFalsa faz o papel da tabela emails_autorizados.
+type fonteFalsa struct {
+	emails    []string
+	err       error
+	consultas int
+}
+
+func (f *fonteFalsa) EmailsLiberados(context.Context) ([]string, error) {
+	f.consultas++
+	return append([]string(nil), f.emails...), f.err
+}
+
+// acessoTabela libera só os e-mails dados, como se estivessem na tabela.
+func acessoTabela(emails ...string) *Acesso { return NovoAcesso(nil, nil, &fonteFalsa{emails: emails}) }
+
+func googleComProvedor(t *testing.T, p *provedorFalso, acesso *Acesso) (*Google, *usuariosFalsos) {
 	t.Helper()
 	us := &usuariosFalsos{}
 	return &Google{
@@ -90,7 +108,7 @@ func googleComProvedor(t *testing.T, p *provedorFalso, permitidos ...string) (*G
 			Endpoint: oauth2.Endpoint{AuthURL: "https://accounts.google.com/o/oauth2/auth", TokenURL: p.srv.URL + "/token"},
 		},
 		verificador: oidc.NewVerifier(emissorGoogle, &oidc.StaticKeySet{PublicKeys: []crypto.PublicKey{&p.chave.PublicKey}}, &oidc.Config{ClientID: "id"}),
-		permitidos:  permitidos,
+		acesso:      acesso,
 		sessoes:     NovasSessoes("segredo", false),
 		usuarios:    us,
 		log:         slog.New(slog.NewTextHandler(io.Discard, nil)),
@@ -151,7 +169,7 @@ func TestGoogleCallback_CaminhoFeliz(t *testing.T) {
 	} {
 		t.Run(c.destino, func(t *testing.T) {
 			p := novoProvedorFalso(t)
-			g, us := googleComProvedor(t, p, "ana@exemplo.com")
+			g, us := googleComProvedor(t, p, acessoTabela("ana@exemplo.com"))
 			ck, est := iniciarLogin(t, g, c.volta)
 			p.idToken = p.assinar(map[string]any{"nonce": est.Nonce, "email": "Ana@Exemplo.com", "email_verified": true, "name": "Ana"})
 
@@ -260,7 +278,7 @@ func TestGoogleCallback_Falhas(t *testing.T) {
 	for _, c := range casos {
 		t.Run(c.nome, func(t *testing.T) {
 			p := novoProvedorFalso(t)
-			g, us := googleComProvedor(t, p)
+			g, us := googleComProvedor(t, p, acessoTabela())
 			ck, est := iniciarLogin(t, g, volta)
 			ck, q := c.preparar(t, g, p, ck, est)
 
@@ -283,13 +301,16 @@ func TestGoogleCallback_Falhas(t *testing.T) {
 // mantendo o caminho de volta para tentar com outra conta.
 func TestGoogleCallback_EmailNaoAutorizado(t *testing.T) {
 	for nome, claims := range map[string]map[string]any{
-		"fora da lista":  {"email": "bia@exemplo.com", "email_verified": true},
-		"não verificado": {"email": "ana@exemplo.com", "email_verified": false},
-		"sem e-mail":     {"email_verified": true},
+		"fora da lista":                {"email": "bia@exemplo.com", "email_verified": true},
+		"não verificado, mesmo admin":  {"email": "ana@exemplo.com", "email_verified": false},
+		"não verificado, mesmo legado": {"email": "leo@exemplo.com", "email_verified": false},
+		"não verificado, sem a claim":  {"email": "caio@exemplo.com"},
+		"sem e-mail":                   {"email_verified": true},
 	} {
 		t.Run(nome, func(t *testing.T) {
 			p := novoProvedorFalso(t)
-			g, us := googleComProvedor(t, p, "ana@exemplo.com")
+			acesso := NovoAcesso([]string{"ana@exemplo.com"}, []string{"leo@exemplo.com"}, &fonteFalsa{emails: []string{"caio@exemplo.com"}})
+			g, us := googleComProvedor(t, p, acesso)
 			ck, est := iniciarLogin(t, g, "/atividades/3")
 			claims["nonce"] = est.Nonce
 			p.idToken = p.assinar(claims)
@@ -303,5 +324,50 @@ func TestGoogleCallback_EmailNaoAutorizado(t *testing.T) {
 				t.Errorf("não deveria salvar usuário: %q", us.salvos)
 			}
 		})
+	}
+}
+
+// RN-23: admin, tabela ou ALLOWED_EMAILS entram, sem diferenciar maiúsculas,
+// e o login passa por RegistrarLogin (que grava ultimo_login_em).
+func TestGoogleCallback_RN23(t *testing.T) {
+	for _, c := range []struct{ nome, email string }{
+		{"admin", "Dono@Exemplo.com"},
+		{"na tabela, gravada com maiúsculas", "bia@exemplo.com"},
+		{"legado ALLOWED_EMAILS", "LEO@exemplo.com"},
+	} {
+		t.Run(c.nome, func(t *testing.T) {
+			p := novoProvedorFalso(t)
+			acesso := NovoAcesso([]string{"dono@exemplo.com"}, []string{"leo@exemplo.com"}, &fonteFalsa{emails: []string{"Bia@Exemplo.com"}})
+			g, us := googleComProvedor(t, p, acesso)
+			ck, est := iniciarLogin(t, g, "")
+			p.idToken = p.assinar(map[string]any{"nonce": est.Nonce, "email": c.email, "email_verified": true, "name": "X"})
+
+			rec := chamarCallback(g, ck, url.Values{"state": {est.State}, "code": {"codigo-bom"}})
+			if got := rec.Header().Get("Location"); got != "/" {
+				t.Fatalf("Location = %q", got)
+			}
+			conferirCookies(t, rec, true)
+			if quero := strings.ToLower(c.email) + "|X"; len(us.salvos) != 1 || us.salvos[0] != quero {
+				t.Errorf("RegistrarLogin = %q, quero %q", us.salvos, quero)
+			}
+		})
+	}
+}
+
+// Sem conseguir ler a allow list, ninguém de fora do ambiente entra: volta
+// com "falhou" (tente de novo), não "nao-permitido".
+func TestGoogleCallback_FalhaAoLerLista(t *testing.T) {
+	p := novoProvedorFalso(t)
+	g, us := googleComProvedor(t, p, NovoAcesso(nil, nil, &fonteFalsa{err: errors.New("banco fora")}))
+	ck, est := iniciarLogin(t, g, "")
+	p.idToken = p.assinar(map[string]any{"nonce": est.Nonce, "email": "bia@exemplo.com", "email_verified": true})
+
+	rec := chamarCallback(g, ck, url.Values{"state": {est.State}, "code": {"codigo-bom"}})
+	if got, quero := rec.Header().Get("Location"), URLEntrar("", ErroLoginFalhou); got != quero {
+		t.Errorf("Location = %q, quero %q", got, quero)
+	}
+	conferirCookies(t, rec, false)
+	if len(us.salvos) != 0 {
+		t.Errorf("não deveria salvar usuário: %q", us.salvos)
 	}
 }

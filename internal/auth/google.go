@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 
@@ -39,29 +38,33 @@ const (
 
 // RepositorioUsuarios é o que o login precisa do store.
 type RepositorioUsuarios interface {
-	SalvarUsuario(ctx context.Context, email, nome string) (domain.Usuario, error)
+	// RegistrarLogin cria ou atualiza o usuário e grava ultimo_login_em.
+	RegistrarLogin(ctx context.Context, email, nome string) (domain.Usuario, error)
 }
 
 // ConfigGoogle são as credenciais do cliente OAuth criado no Google Cloud Console.
 type ConfigGoogle struct {
-	ClientID         string
-	ClientSecret     string
-	BaseURL          string   // o callback é BaseURL + /auth/google/callback
-	EmailsPermitidos []string // vazio = qualquer conta Google com e-mail verificado
+	ClientID     string
+	ClientSecret string
+	BaseURL      string // o callback é BaseURL + /auth/google/callback
 }
 
 // Google implementa o fluxo Authorization Code + PKCE do OpenID Connect.
 type Google struct {
 	oauth       oauth2.Config
 	verificador *oidc.IDTokenVerifier
-	permitidos  []string
+	acesso      *Acesso
 	sessoes     *Sessoes
 	usuarios    RepositorioUsuarios
 	log         *slog.Logger
 }
 
 // NovoGoogle busca a configuração do provedor (discovery) e monta o cliente.
-func NovoGoogle(ctx context.Context, cfg ConfigGoogle, sessoes *Sessoes, usuarios RepositorioUsuarios, log *slog.Logger) (*Google, error) {
+// Quem pode entrar é decidido por acesso (RN-23).
+func NovoGoogle(ctx context.Context, cfg ConfigGoogle, acesso *Acesso, sessoes *Sessoes, usuarios RepositorioUsuarios, log *slog.Logger) (*Google, error) {
+	if acesso == nil {
+		panic("auth.NovoGoogle: o controle de acesso é obrigatório")
+	}
 	provedor, err := oidc.NewProvider(ctx, emissorGoogle)
 	if err != nil {
 		return nil, fmt.Errorf("descobrir provedor OIDC do Google: %w", err)
@@ -75,7 +78,7 @@ func NovoGoogle(ctx context.Context, cfg ConfigGoogle, sessoes *Sessoes, usuario
 			Scopes:       []string{oidc.ScopeOpenID, "email", "profile"},
 		},
 		verificador: provedor.Verifier(&oidc.Config{ClientID: cfg.ClientID}),
-		permitidos:  cfg.EmailsPermitidos,
+		acesso:      acesso,
 		sessoes:     sessoes,
 		usuarios:    usuarios,
 		log:         log,
@@ -158,9 +161,19 @@ func (g *Google) Callback(w http.ResponseWriter, r *http.Request) {
 		g.falhar(w, r, volta, "ler claims", err)
 		return
 	}
-	email := strings.ToLower(claims.Email)
-	if email == "" || !claims.EmailVerificado || !g.permitido(email) {
-		g.log.WarnContext(r.Context(), "login recusado", "email", email, "verificado", claims.EmailVerificado)
+	email := domain.NormalizarEmail(claims.Email)
+	// E-mail não verificado nunca entra, mesmo que esteja numa lista.
+	permitido := false
+	if email != "" && claims.EmailVerificado {
+		if permitido, err = g.acesso.PodeEntrar(r.Context(), email); err != nil {
+			g.falhar(w, r, volta, "conferir acesso", err)
+			return
+		}
+	}
+	if !permitido {
+		// Só o domínio: o e-mail de quem não tem acesso não vai para o log.
+		_, dominio, _ := strings.Cut(email, "@")
+		g.log.WarnContext(r.Context(), "login recusado", "dominio", dominio, "verificado", claims.EmailVerificado)
 		http.Redirect(w, r, URLEntrar(volta, ErroLoginNaoPermitido), http.StatusSeeOther)
 		return
 	}
@@ -169,7 +182,7 @@ func (g *Google) Callback(w http.ResponseWriter, r *http.Request) {
 		nome, _, _ = strings.Cut(email, "@")
 	}
 
-	u, err := g.usuarios.SalvarUsuario(r.Context(), email, nome)
+	u, err := g.usuarios.RegistrarLogin(r.Context(), email, nome)
 	if err != nil {
 		g.falhar(w, r, volta, "salvar usuário", err)
 		return
@@ -183,10 +196,6 @@ func (g *Google) Callback(w http.ResponseWriter, r *http.Request) {
 		volta = "/"
 	}
 	http.Redirect(w, r, volta, http.StatusSeeOther)
-}
-
-func (g *Google) permitido(email string) bool {
-	return len(g.permitidos) == 0 || slices.Contains(g.permitidos, email)
 }
 
 // falhar volta para /entrar com a mensagem de falha (inclui cancelamento na
