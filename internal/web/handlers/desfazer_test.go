@@ -17,8 +17,10 @@ func avisoDe(at domain.Atividade, acao string, valor domain.Centesimos, data dom
 
 // fragmentoPrincipal é a resposta htmx sem os OOB (o que vai para o alvo).
 func fragmentoPrincipal(corpo string) string {
-	if i := strings.Index(corpo, `<span id="resumo-hoje"`); i >= 0 {
-		return corpo[:i]
+	for _, fim := range []string{`<span id="resumo-hoje"`, `hx-swap-oob="beforeend:#avisos"`} {
+		if i := strings.Index(corpo, fim); i >= 0 {
+			corpo = corpo[:i]
+		}
 	}
 	return corpo
 }
@@ -52,12 +54,18 @@ func TestDesfazer_SimNao(t *testing.T) {
 		`hx-swap="outerHTML"`, `hx-sync="this:drop"`, `hx-disabled-elt="this"`, `>Desfazer</button>`)
 	naoContem(t, aviso, "registro_id", "checkin_id")
 
-	for range 2 { // duplo toque no Desfazer: o estado desejado é o mesmo
+	for i := range 2 { // duplo toque no Desfazer: o estado desejado é o mesmo
 		corpo = esperarStatus(t, a.req("POST", urlCheckin(at), formCheckin("0", dia15), opcoes{htmx: true}), http.StatusOK)
 		if v := a.valorEm(u, at, dia15); v != 0 {
 			t.Fatalf("depois do Desfazer, valor = %d", v)
 		}
-		contem(t, corpo, `aria-pressed="false"`, `<span id="resumo-hoje" hx-swap-oob="innerHTML">0 de 2 feitas</span>`)
+		contem(t, corpo, `aria-pressed="false"`)
+		// O resumo só vai quando o texto muda: o 2º toque não o repete.
+		if i == 0 {
+			contem(t, corpo, `<span id="resumo-hoje" hx-swap-oob="innerHTML">0 de 2 feitas</span>`)
+		} else {
+			naoContem(t, corpo, `id="resumo-hoje"`)
+		}
 		aviso = avisoDaResposta(t, corpo)
 		contem(t, aviso, "Academia · desmarcado hoje")
 		naoContem(t, aviso, "Desfazer", "data-acao-aviso")
@@ -177,6 +185,7 @@ func TestCheckin_SemJS_Aviso(t *testing.T) {
 		t.Fatal(err)
 	}
 	daBia := a.diaria(bia, "Segredo")
+	questoes := a.criarCom(u, domain.EntradaAtividade{Nome: "Questões", Tipo: "CONTAGEM", ModoMeta: "DIARIA", AlvoDia: "40"})
 
 	res := a.req("POST", urlCheckin(agua), formValor("somar", "2000", dia15), opcoes{usuario: &u})
 	esperarRedirect(t, res, false, avisoDe(agua, "somar", 2_000_00, dia15))
@@ -193,11 +202,106 @@ func TestCheckin_SemJS_Aviso(t *testing.T) {
 		fmt.Sprintf("checkin.%d.somar.100.2026-12-16", agua.ID), // futuro
 		fmt.Sprintf("checkin.%d.somar.100.xpto", agua.ID),
 		fmt.Sprintf("checkin.%d.apagar.100.2026-12-15", agua.ID),
+		fmt.Sprintf("checkin.%d.somar.10000000.2026-12-15", agua.ID),   // acima de 99.999,99
+		fmt.Sprintf("checkin.%d.somar.99999999.2026-12-15", agua.ID),   // o teto do dia, não de um valor
+		fmt.Sprintf("checkin.%d.somar.150.2026-12-15", questoes.ID),    // fração na Contagem
+		fmt.Sprintf("checkin.%d.subtrair.1.2026-12-15", questoes.ID),   // fração na Contagem
+		fmt.Sprintf("checkin.%d.somar.100000.2026-12-15", questoes.ID), // acima de 999
 		"checkin.<b>.somar.1.2026-12-15",
 		"checkin.1",
+	}
+	// Nos limites do tipo, vale.
+	for aviso, quero := range map[string]string{
+		fmt.Sprintf("checkin.%d.somar.9999999.2026-12-15", agua.ID):   "Beber água +99.999,99 ml",
+		fmt.Sprintf("checkin.%d.subtrair.1.2026-12-15", agua.ID):      "Beber água −0,01 ml",
+		fmt.Sprintf("checkin.%d.somar.99900.2026-12-15", questoes.ID): "Questões +999",
+	} {
+		pagina = esperarStatus(t, a.req("GET", "/?aviso="+aviso, nil, opcoes{usuario: &u}), http.StatusOK)
+		contem(t, pagina, `<p role="status" class="faixa-registro">`+quero+`</p>`)
 	}
 	for _, aviso := range invalidos {
 		pagina = esperarStatus(t, a.req("GET", "/?aviso="+aviso, nil, opcoes{usuario: &u}), http.StatusOK)
 		naoContem(t, pagina, "faixa-registro", "Segredo")
+	}
+}
+
+// RF-08 / RN-06: no teto do dia, o aviso e o Desfazer usam só o que de fato
+// foi somado; já no teto, nenhum Desfazer (nem "+0"), só o aviso de que o
+// total está no máximo. Na Contagem, o teto é inteiro (999.999): nunca um
+// Desfazer fracionário.
+func TestDesfazer_NoTeto(t *testing.T) {
+	a, u := novoApp(t, true)
+	agua := a.agua(u)
+	questoes := a.criarCom(u, domain.EntradaAtividade{Nome: "Questões", Tipo: "CONTAGEM", ModoMeta: "DIARIA", AlvoDia: "40"})
+
+	// Quantidade: faltam 0,01 ml para o teto; somar 250 soma só 0,01.
+	a.somar(u, agua, dia15, domain.ValorMaximoDia-1)
+	corpo := esperarStatus(t, a.req("POST", urlCheckin(agua), formValor("somar", "250", dia15), opcoes{htmx: true}), http.StatusOK)
+	if v := a.valorEm(u, agua, dia15); v != domain.ValorMaximoDia {
+		t.Fatalf("valor = %d, quero o teto", v)
+	}
+	aviso := avisoDaResposta(t, corpo)
+	contem(t, aviso, "Beber água +0,01 ml", `name="valor" value="0,01"`, ">Desfazer</button>")
+	naoContem(t, aviso, "+250")
+
+	// Já no teto: nada somado.
+	corpo = esperarStatus(t, a.req("POST", urlCheckin(agua), formValor("somar", "250", dia15), opcoes{htmx: true}), http.StatusOK)
+	aviso = avisoDaResposta(t, corpo)
+	contem(t, aviso, "Beber água · o total do dia já está no máximo", `data-tipo="info"`)
+	naoContem(t, aviso, "Desfazer", "+0", `value="subtrair"`)
+	// Sem JS, já no teto: nenhuma confirmação.
+	esperarRedirect(t, a.req("POST", urlCheckin(agua), formValor("somar", "250", dia15), opcoes{}), false, "/")
+
+	// Contagem: teto inteiro; faltam 2 e somar 5 soma 2.
+	a.somar(u, questoes, dia15, domain.TetoDia(domain.TipoContagem)-2_00)
+	corpo = esperarStatus(t, a.req("POST", urlCheckin(questoes), formValor("somar", "5", dia15), opcoes{htmx: true}), http.StatusOK)
+	if v := a.valorEm(u, questoes, dia15); v != 999_999_00 {
+		t.Fatalf("contagem = %d, quero 99999900", v)
+	}
+	contem(t, avisoDaResposta(t, corpo), "Questões +2", `name="valor" value="2"`, ">Desfazer</button>")
+	corpo = esperarStatus(t, a.req("POST", urlCheckin(questoes), formValor("somar", "1", dia15), opcoes{htmx: true}), http.StatusOK)
+	naoContem(t, avisoDaResposta(t, corpo), "Desfazer", "+0")
+	// O Desfazer tira os 2 somados, não 5.
+	esperarStatus(t, a.req("POST", urlCheckin(questoes), formValor("subtrair", "2", dia15), opcoes{htmx: true}), http.StatusOK)
+	if v := a.valorEm(u, questoes, dia15); v != 999_997_00 {
+		t.Errorf("depois do Desfazer, contagem = %d, quero 99999700", v)
+	}
+}
+
+// RF-08: subtrair num dia já zerado não tira nada: nenhum aviso "−N".
+func TestDesfazer_PisoJaZerado(t *testing.T) {
+	a, u := novoApp(t, true)
+	agua := a.agua(u)
+	a.somar(u, agua, dia15, 100_00)
+	corpo := esperarStatus(t, a.req("POST", urlCheckin(agua), formValor("subtrair", "250", dia15), opcoes{htmx: true}), http.StatusOK)
+	contem(t, avisoDaResposta(t, corpo), "Beber água −100 ml") // piso: tira só o que havia
+	corpo = esperarStatus(t, a.req("POST", urlCheckin(agua), formValor("subtrair", "250", dia15), opcoes{htmx: true}), http.StatusOK)
+	naoContem(t, corpo, `hx-swap-oob="beforeend:#avisos"`, "−250", "−0")
+	esperarRedirect(t, a.req("POST", urlCheckin(agua), formValor("subtrair", "250", dia15), opcoes{}), false, "/")
+}
+
+// RNF-04: o POST de check-in com htmx lê a Hoje uma vez (duas consultas) e
+// grava com um comando, sem N+1: o número de consultas não cresce com as
+// atividades.
+func TestCheckin_ConsultasFixas(t *testing.T) {
+	a, u := novoApp(t, true)
+	agua := a.agua(u)
+	academia := a.diaria(u, "Academia")
+	medir := func() (int64, int64) {
+		a.consultas.Store(0)
+		esperarStatus(t, a.req("POST", urlCheckin(agua), formValor("somar", "250", dia15), opcoes{htmx: true}), http.StatusOK)
+		soma := a.consultas.Load()
+		a.consultas.Store(0)
+		esperarStatus(t, a.req("POST", urlCheckin(academia), formCheckin("1", dia15), opcoes{htmx: true}), http.StatusOK)
+		return soma, a.consultas.Load()
+	}
+	soma1, simNao1 := medir()
+	for i := range 20 {
+		at := a.diaria(u, fmt.Sprintf("Atividade %02d", i))
+		a.marcar(u, at, dia14, dia15)
+	}
+	soma20, simNao20 := medir()
+	if soma1 > 4 || simNao1 > 4 || soma20 != soma1 || simNao20 != simNao1 {
+		t.Errorf("consultas do check-in: somar %d→%d, sim/não %d→%d (quero ≤ 4 e iguais)", soma1, soma20, simNao1, simNao20)
 	}
 }

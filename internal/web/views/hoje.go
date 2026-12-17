@@ -3,6 +3,7 @@ package views
 import (
 	"fmt"
 	"strings"
+	"sync/atomic"
 
 	"github.com/a-h/templ"
 
@@ -102,6 +103,13 @@ func (o OpRegistro) Mensagem() string {
 	}
 	var s string
 	switch {
+	case o.Acao == AcaoSomar && o.Valor == 0:
+		// Já estava no teto: nada somado, nada a desfazer.
+		s = a.Nome + " · o total do dia já está no máximo"
+		if !ehHoje {
+			s = a.Nome + " · o total " + quando + " já está no máximo"
+		}
+		return s
 	case o.Acao == AcaoDefinir && o.Valor > 0:
 		s = a.Nome + " · feito " + quando
 	case o.Acao == AcaoDefinir:
@@ -138,6 +146,25 @@ func quantoValor(a domain.Atividade, v domain.Centesimos) string {
 	return v.ComUnidade(a.Unidade)
 }
 
+// temAviso: subtrair que não tirou nada (o total já era 0) não confirma
+// nada; somar no teto avisa que o total está no máximo.
+func (o OpRegistro) temAviso() bool { return o.Acao != AcaoSubtrair || o.Valor > 0 }
+
+// tipoAviso: sucesso, ou info quando nada foi somado (no teto).
+func (o OpRegistro) tipoAviso() TipoAviso {
+	if o.Acao == AcaoSomar && o.Valor == 0 {
+		return AvisoInfo
+	}
+	return AvisoSucesso
+}
+
+// seqAviso numera os ids das mensagens de aviso: dois avisos podem estar na
+// página ao mesmo tempo por um instante (o novo chega antes de o antigo
+// sair).
+var seqAviso atomic.Uint64
+
+func novoIDMensagemAviso() string { return fmt.Sprintf("aviso-msg-%d", seqAviso.Add(1)) }
+
 // podeDesfazer: só o que acabou de marcar ou somar tem Desfazer (RF-08).
 // Desmarcar e subtrair (inclusive o próprio Desfazer) não têm: sim/não toca
 // de novo e contagem usa o [−].
@@ -172,17 +199,20 @@ func (o OpRegistro) atributosDesfazer() templ.Attributes {
 		"hx-swap":         "outerHTML",
 		"hx-sync":         "this:drop",
 		"hx-disabled-elt": "this",
-		"aria-label":      "Desfazer: " + o.Mensagem(),
 	}
 }
 
-// textoResumo é o "X de Y feitas" (RN-22); vazio quando nada conta.
-func textoResumo(r domain.ResumoHoje) string {
+// textoResumo é o "X de Y feitas" (RN-22) do dia exibido; vazio quando
+// nada conta. "Tudo feito hoje ✓" só hoje; outro dia, "Tudo feito ✓".
+func textoResumo(h domain.Hoje, hoje domain.Data) string {
+	r := h.Resumo
 	switch {
 	case r.Total == 0:
 		return ""
-	case r.TudoFeito():
+	case r.TudoFeito() && h.Dia == hoje:
 		return "Tudo feito hoje ✓"
+	case r.TudoFeito():
+		return "Tudo feito ✓"
 	}
 	return fmt.Sprintf("%d de %d feitas", r.Feitas, r.Total)
 }

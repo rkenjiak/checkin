@@ -187,7 +187,13 @@ templ BarraProgresso(valor, maximo float64) {
 // Ações extras (ex.: Desfazer) vêm como filhos.
 templ Aviso(o OpAviso) {
 	<div class="aviso aviso-entrar" data-aviso data-tipo={ string(o.tipoOuInfo()) }>
-		<p data-mensagem class="flex-1 self-center">{ o.Mensagem }</p>
+		<p
+			if o.IDMensagem != "" {
+				id={ o.IDMensagem }
+			}
+			data-mensagem
+			class="flex-1 self-center"
+		>{ o.Mensagem }</p>
 		{ children... }
 		<button type="button" data-fechar-aviso class="aviso-fechar" aria-label="Fechar aviso">
 			@IconeX("size-5")

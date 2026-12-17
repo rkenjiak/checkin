@@ -53,22 +53,26 @@ func TestCheckin_ContagemSemValoresRapidos(t *testing.T) {
 		t.Errorf("a resposta deveria começar pelo corpo do card (os botões ficam no lugar):\n%s", corpo)
 	}
 	contem(t, corpo, "4 de 8 copos", `<span id="menos-`+id+`" class="contents" hx-swap-oob="true">`,
-		`name="acao" value="subtrair"`, `aria-label="Remover 1 de Copos"`, `hx-sync="this:drop"`, `hx-disabled-elt="this"`,
-		`<span id="resumo-hoje" hx-swap-oob="innerHTML">0 de 1 feitas</span>`)
-	naoContem(t, corpo, "<article", "<html")
+		`name="acao" value="subtrair"`, `aria-label="Remover 1 de Copos"`, `hx-sync="this:drop"`, `hx-disabled-elt="this"`)
+	// "0 de 1 feitas" antes e depois: o resumo não vai (o aria-live não repete).
+	naoContem(t, corpo, "<article", "<html", `id="resumo-hoje"`)
 
 	esperarStatus(t, a.req("POST", urlCheckin(at), formValor("subtrair", "1", dia15), opcoes{htmx: true}), http.StatusOK)
 	if v := a.valorEm(u, at, dia15); v != 3_00 {
 		t.Errorf("depois do [−], valor = %d, quero 300", v)
 	}
-	for range 5 {
+	for range 3 {
 		esperarRedirect(t, a.req("POST", urlCheckin(at), formValor("subtrair", "1", dia15), opcoes{}), false, avisoDe(at, "subtrair", 1_00, dia15))
+	}
+	for range 2 { // já em 0: nada tirado, nenhum aviso ("−1" seria mentira)
+		esperarRedirect(t, a.req("POST", urlCheckin(at), formValor("subtrair", "1", dia15), opcoes{}), false, "/")
 	}
 	if v := a.valorEm(u, at, dia15); v != 0 {
 		t.Errorf("o [−] não pode deixar negativo: %d", v)
 	}
 	corpo = esperarStatus(t, a.req("POST", urlCheckin(at), formValor("subtrair", "1", dia15), opcoes{htmx: true}), http.StatusOK)
 	contem(t, corpo, `<span id="menos-`+id+`" class="contents" hx-swap-oob="true"></span>`) // [−] some com 0
+	naoContem(t, corpo, `hx-swap-oob="beforeend:#avisos"`, "−1", "Desfazer")                // nada tirado: nenhum aviso
 }
 
 // RF-03: Contagem "Questões" com valores rápidos 5 e 10 → [−] [+5] [⋯]; o

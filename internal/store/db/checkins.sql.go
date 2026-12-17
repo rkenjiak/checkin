@@ -95,11 +95,15 @@ func (q *Queries) ListarCheckinsDesde(ctx context.Context, arg ListarCheckinsDes
 
 const somarCheckin = `-- name: SomarCheckin :one
 INSERT INTO checkins_dia (atividade_id, data, valor, atualizado_em)
-SELECT a.id, CAST(?1 AS TEXT), min(CAST(?2 AS INTEGER), 99999999), CAST(?3 AS INTEGER)
+SELECT a.id, CAST(?1 AS TEXT),
+       min(CAST(?2 AS INTEGER), CASE a.tipo WHEN 'CONTAGEM' THEN 99999900 ELSE 99999999 END),
+       CAST(?3 AS INTEGER)
 FROM atividades AS a
 WHERE a.id = ?4 AND a.usuario_id = ?5 AND a.arquivada_em IS NULL
 ON CONFLICT (atividade_id, data) DO UPDATE
-    SET valor = min(checkins_dia.valor + excluded.valor, 99999999),
+    SET valor = min(checkins_dia.valor + excluded.valor,
+                    (SELECT CASE t.tipo WHEN 'CONTAGEM' THEN 99999900 ELSE 99999999 END
+                     FROM atividades AS t WHERE t.id = checkins_dia.atividade_id)),
         atualizado_em = excluded.atualizado_em
 RETURNING valor
 `
@@ -112,8 +116,10 @@ type SomarCheckinParams struct {
 	UsuarioID   int64
 }
 
-// Soma ao total do dia (contagem e quantidade), com teto 99999999
-// centesimos. Mesma guarda de dono e "nao arquivada" do DefinirCheckin.
+// Soma ao total do dia (contagem e quantidade), com o teto do tipo (o
+// mesmo de domain.TetoDia): contagem 99999900 (inteiro), quantidade
+// 99999999 centesimos. Mesma guarda de dono e "nao arquivada" do
+// DefinirCheckin.
 func (q *Queries) SomarCheckin(ctx context.Context, arg SomarCheckinParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, somarCheckin,
 		arg.Data,

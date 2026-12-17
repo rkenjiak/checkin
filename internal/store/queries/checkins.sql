@@ -26,14 +26,20 @@ WHERE a.usuario_id = @usuario_id
 ORDER BY c.atividade_id, c.data;
 
 -- name: SomarCheckin :one
--- Soma ao total do dia (contagem e quantidade), com teto 99999999
--- centesimos. Mesma guarda de dono e "nao arquivada" do DefinirCheckin.
+-- Soma ao total do dia (contagem e quantidade), com o teto do tipo (o
+-- mesmo de domain.TetoDia): contagem 99999900 (inteiro), quantidade
+-- 99999999 centesimos. Mesma guarda de dono e "nao arquivada" do
+-- DefinirCheckin.
 INSERT INTO checkins_dia (atividade_id, data, valor, atualizado_em)
-SELECT a.id, CAST(@data AS TEXT), min(CAST(@delta AS INTEGER), 99999999), CAST(@agora AS INTEGER)
+SELECT a.id, CAST(@data AS TEXT),
+       min(CAST(@delta AS INTEGER), CASE a.tipo WHEN 'CONTAGEM' THEN 99999900 ELSE 99999999 END),
+       CAST(@agora AS INTEGER)
 FROM atividades AS a
 WHERE a.id = @atividade_id AND a.usuario_id = @usuario_id AND a.arquivada_em IS NULL
 ON CONFLICT (atividade_id, data) DO UPDATE
-    SET valor = min(checkins_dia.valor + excluded.valor, 99999999),
+    SET valor = min(checkins_dia.valor + excluded.valor,
+                    (SELECT CASE t.tipo WHEN 'CONTAGEM' THEN 99999900 ELSE 99999999 END
+                     FROM atividades AS t WHERE t.id = checkins_dia.atividade_id)),
         atualizado_em = excluded.atualizado_em
 RETURNING valor;
 

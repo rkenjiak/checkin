@@ -229,3 +229,45 @@ func TestFechou(t *testing.T) {
 		}
 	}
 }
+
+// RN-05 / RN-06: o teto do dia é do tipo (Contagem inteiro) e o que somar e
+// subtrair de fato mudaram só difere de valor no teto e no piso.
+func TestDeltaAplicado(t *testing.T) {
+	if got := TetoDia(TipoContagem); got != 999_999_00 {
+		t.Errorf("TetoDia(Contagem) = %d", got)
+	}
+	if got := TetoDia(TipoQuantidade); got != ValorMaximoDia {
+		t.Errorf("TetoDia(Quantidade) = %d", got)
+	}
+	q, c := TipoQuantidade, TipoContagem
+	casos := []struct {
+		nome                       string
+		somar                      bool
+		tipo                       TipoRegistro
+		valor, antes, total, quero Centesimos
+	}{
+		{"somar abaixo do teto", true, q, 250_00, 1000_00, 1250_00, 250_00},
+		{"somar com outro registro no meio", true, q, 250_00, 0, 1250_00, 250_00},
+		{"somar truncado no teto", true, q, 250_00, ValorMaximoDia - 1, ValorMaximoDia, 1},
+		{"somar já no teto", true, q, 250_00, ValorMaximoDia, ValorMaximoDia, 0},
+		{"somar no teto, lido antigo", true, q, 250_00, ValorMaximoDia - 1000_00, ValorMaximoDia, 250_00},
+		{"somar no teto, lido acima (corrida)", true, q, 250_00, ValorMaximoDia + 5, ValorMaximoDia, 0},
+		{"contagem truncada no teto", true, c, 5_00, 999_997_00, 999_999_00, 2_00},
+		{"contagem nunca fracionária", true, c, 5_00, 999_997_50, 999_999_00, 1_00},
+		{"subtrair acima do piso", false, q, 250_00, 1000_00, 750_00, 250_00},
+		{"subtrair até o piso", false, q, 1000_00, 250_00, 0, 250_00},
+		{"subtrair já zerado", false, q, 250_00, 0, 0, 0},
+		{"subtrair contagem com fração", false, c, 5_00, 2_50, 0, 2_00},
+	}
+	for _, k := range casos {
+		var got Centesimos
+		if k.somar {
+			got = DeltaSomado(k.tipo, k.valor, k.antes, k.total)
+		} else {
+			got = DeltaSubtraido(k.tipo, k.valor, k.antes, k.total)
+		}
+		if got != k.quero {
+			t.Errorf("%s: %d, quero %d", k.nome, got, k.quero)
+		}
+	}
+}

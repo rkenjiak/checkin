@@ -243,6 +243,9 @@ const (
 type OpAviso struct {
 	Tipo     TipoAviso // vazio = info
 	Mensagem string
+	// IDMensagem é o id do <p> da mensagem, para uma ação do aviso apontar
+	// para ela (aria-describedby); vazio = sem id.
+	IDMensagem string
 }
 
 func (o OpAviso) tipoOuInfo() TipoAviso {
