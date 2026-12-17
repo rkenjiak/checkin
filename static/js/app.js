@@ -330,3 +330,12 @@ document.addEventListener(
   },
   true, // "close" não borbulha: captura no document
 );
+
+// Campo livre do card (Quantidade sem valores rápidos): limpa o valor depois
+// de registrar (2xx).
+document.addEventListener("htmx:afterRequest", (evento) => {
+  const { elt, xhr } = evento.detail;
+  if (!xhr || xhr.status < 200 || xhr.status >= 300 || !elt.closest) return;
+  const form = elt.closest("form[data-limpar]");
+  if (form) form.reset();
+});

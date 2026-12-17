@@ -62,23 +62,13 @@ templ listaCards(cards []cardHoje) {
 }
 
 // CardHoje é o card de uma atividade na Hoje. O corpo é um link para a
-// atividade; a ação fica à direita (zona do polegar). Com htmx, o POST troca
-// só este <article> (id estável), no mesmo lugar e na mesma seção.
+// atividade; a ação fica à direita (zona do polegar). Com htmx, o check-in
+// Sim/não troca este <article> inteiro (id estável), no mesmo lugar e na
+// mesma seção; Contagem e Quantidade trocam só o corpo e o [−].
 templ CardHoje(c cardHoje) {
-	<article id={ idCard(c.Atividade.ID) } class="cartao card-hoje">
-		<a href={ templ.SafeURL(urlAtividade(c.Atividade.ID)) } class="card-hoje-corpo">
-			<span class="block font-semibold break-words">{ c.Atividade.Nome }</span>
-			<span class="block text-sm font-medium text-texto-secundario tabular-nums">{ c.progresso() }</span>
-			if d := c.detalhe(); d != "" {
-				<span class="block text-sm text-texto-suave tabular-nums">{ d }</span>
-			}
-			if v, m, ok := c.barra(); ok {
-				<span class="mt-2 block max-w-48">
-					@BarraProgresso(v, m)
-				</span>
-			}
-		</a>
-		if c.simNao() {
+	if c.simNao() {
+		<article id={ idCard(c.Atividade.ID) } class="cartao card-hoje">
+			@corpoCard(c)
 			<form method="post" action={ templ.SafeURL(URLCheckin(c.Atividade.ID)) } { c.atributosFormCheckin()... }>
 				<input type="hidden" name="acao" value={ AcaoDefinir }/>
 				<input type="hidden" name="feito" value={ c.feitoDesejado() }/>
@@ -89,18 +79,251 @@ templ CardHoje(c cardHoje) {
 					Atributos: templ.Attributes{"id": idBotaoCheckin(c.Atividade.ID)},
 				})
 			</form>
-		}
-	</article>
+		</article>
+	} else {
+		<article id={ idCard(c.Atividade.ID) } class="cartao card-hoje card-hoje-valor">
+			@corpoCard(c)
+			<div class="card-hoje-acoes">
+				if c.contagem() {
+					@menos(c, false)
+				}
+				if passo := c.Atividade.Passo(); passo > 0 {
+					<form method="post" action={ templ.SafeURL(URLCheckin(c.Atividade.ID)) } { c.atributosSomar()... }>
+						@camposCheckin(c, AcaoSomar, "")
+						<input type="hidden" name="valor" value={ passo.Entrada() }/>
+						@ChipRapido(OpChip{
+							Rotulo:          c.rotuloValor(passo),
+							RotuloAcessivel: c.rotuloAdicionar(passo),
+							Primario:        true,
+							Atributos: templ.Attributes{
+								"id":               idBotaoMais(c.Atividade.ID),
+								"aria-describedby": idProgresso(c.Atividade.ID),
+							},
+						})
+					</form>
+				} else {
+					@CampoValorCard(c, OpValor{})
+				}
+				if c.temMais() {
+					<a
+						href={ templ.SafeURL(URLRegistrar(c.Atividade.ID, c.Dia)) }
+						class="botao botao-secundario px-0"
+						aria-label={ c.rotuloMais() }
+						{ AlvoFolha(URLRegistrar(c.Atividade.ID, c.Dia))... }
+					>
+						@IconeEllipsis("size-5")
+					</a>
+				}
+			</div>
+		</article>
+	}
 }
 
-// RespostaCheckin é a resposta htmx do check-in: o card novo e, por OOB, o
-// resumo do cabeçalho e o aviso (quando houver).
+// corpoCard: nome, progresso, detalhe e barra; é um link para a atividade.
+templ corpoCard(c cardHoje) {
+	<a id={ idCorpo(c.Atividade.ID) } href={ templ.SafeURL(urlAtividade(c.Atividade.ID)) } class="card-hoje-corpo">
+		<span class="block font-semibold break-words">{ c.Atividade.Nome }</span>
+		<span id={ idProgresso(c.Atividade.ID) } class="block text-sm font-medium text-texto-secundario tabular-nums">{ c.progresso() }</span>
+		if d := c.detalhe(); d != "" {
+			<span class="block text-sm text-texto-suave tabular-nums">{ d }</span>
+		}
+		if v, m, ok := c.barra(); ok {
+			<span class="mt-2 block max-w-48">
+				@BarraProgresso(v, m)
+			</span>
+		}
+	</a>
+}
+
+// camposCheckin são os campos ocultos comuns de somar/subtrair.
+templ camposCheckin(c cardHoje, acao, origem string) {
+	<input type="hidden" name="acao" value={ acao }/>
+	<input type="hidden" name="data" value={ c.Dia.String() }/>
+	if origem != "" {
+		<input type="hidden" name="origem" value={ origem }/>
+	}
+}
+
+// menos é o [−] da Contagem: só com total > 0 (RF-08); tira o mesmo passo do
+// botão principal (piso 0). O <span> de id estável é trocado por OOB.
+templ menos(c cardHoje, oob bool) {
+	<span
+		id={ idMenos(c.Atividade.ID) }
+		class="contents"
+		if oob {
+			hx-swap-oob="true"
+		}
+	>
+		if c.Valor > 0 {
+			<form method="post" action={ templ.SafeURL(URLCheckin(c.Atividade.ID)) }>
+				@camposCheckin(c, AcaoSubtrair, "")
+				<input type="hidden" name="valor" value={ c.Atividade.Passo().Entrada() }/>
+				<button type="submit" class="botao botao-secundario px-0" { c.atributosSubtrair()... }>
+					@IconeMinus("size-5")
+				</button>
+			</form>
+		}
+	</span>
+}
+
+// CampoValorCard é o campo livre do card (Quantidade sem valores rápidos):
+// inputmode="decimal" + [Adicionar] (RF-03). Com valor inválido, volta com a
+// mensagem (422) no lugar dele.
+templ CampoValorCard(c cardHoje, op OpValor) {
+	{{ idCampo := idFormValor(c.Atividade.ID) + "-campo" }}
+	<form id={ idFormValor(c.Atividade.ID) } method="post" action={ templ.SafeURL(URLCheckin(c.Atividade.ID)) } class="campo-valor-card" data-limpar { c.atributosCampoCard()... }>
+		@camposCheckin(c, AcaoSomar, OrigemCard)
+		<label for={ idCampo } class="sr-only">{ "Quanto adicionar a " + c.Atividade.Nome + c.noDia() }</label>
+		<span class="flex items-center gap-2">
+			<input
+				id={ idCampo }
+				name="valor"
+				type="text"
+				inputmode={ c.modoNumero() }
+				autocomplete="off"
+				value={ op.Digitado }
+				class="campo w-24 tabular-nums"
+				if op.Erro != "" {
+					aria-invalid="true"
+					aria-describedby={ idCampo + "-erro" }
+					autofocus
+				}
+			/>
+			<span class="text-sm text-texto-secundario">{ c.Atividade.UnidadeExibida() }</span>
+			@Botao(OpBotao{Variante: BotaoPrimario}) {
+				Adicionar
+			}
+		</span>
+		if op.Erro != "" {
+			<p id={ idCampo + "-erro" } class="erro-campo w-full">{ op.Erro }</p>
+		}
+	</form>
+}
+
+// RespostaCheckin é a resposta htmx do check-in: o card novo (Sim/não) ou o
+// corpo e o [−] (Contagem e Quantidade) e, por OOB, o resumo do cabeçalho e o
+// aviso (quando houver).
 templ RespostaCheckin(h domain.Hoje, hoje domain.Data, id int64, aviso OpAviso) {
 	if c, ok := h.Card(id); ok {
-		@CardHoje(cardHoje{CardHoje: c, Dia: h.Dia, EhHoje: h.Dia == hoje})
+		{{ card := cardHoje{CardHoje: c, Dia: h.Dia, EhHoje: h.Dia == hoje} }}
+		if card.simNao() {
+			@CardHoje(card)
+		} else {
+			@corpoCard(card)
+			if card.contagem() {
+				@menos(card, true)
+			}
+		}
 	}
 	<span id={ idResumoHoje } hx-swap-oob="innerHTML">{ textoResumo(h.Resumo) }</span>
 	@AvisoOOB(aviso)
+}
+
+// RespostaCampoValor é o campo livre do card com o erro (422, htmx).
+templ RespostaCampoValor(h domain.Hoje, hoje domain.Data, id int64, op OpValor) {
+	if c, ok := h.Card(id); ok {
+		@CampoValorCard(cardHoje{CardHoje: c, Dia: h.Dia, EhHoje: h.Dia == hoje}, op)
+	}
+}
+
+// FolhaRegistrar é o conteúdo da folha [⋯] (docs/UX.md §3.3), carregado no
+// <dialog> por htmx: os valores rápidos (cada chip é um submit), o chip
+// "faltam X" e o campo livre. Rótulos vêm da atividade.
+templ FolhaRegistrar(h domain.Hoje, hoje domain.Data, id int64, op OpValor) {
+	if c, ok := h.Card(id); ok {
+		{{ ch := cardHoje{CardHoje: c, Dia: h.Dia, EhHoje: h.Dia == hoje} }}
+		@ConteudoFolha(ch.tituloFolha()) {
+			@corpoRegistrar(ch, op, true)
+		}
+	}
+}
+
+// PaginaRegistrar é a mesma folha como página, sem JS (o [⋯] é um link).
+templ PaginaRegistrar(p Pagina, h domain.Hoje, hoje domain.Data, id int64, op OpValor) {
+	@Base(semBarra(p)) {
+		if c, ok := h.Card(id); ok {
+			@Cartao("mx-auto max-w-md") {
+				@corpoRegistrar(cardHoje{CardHoje: c, Dia: h.Dia, EhHoje: h.Dia == hoje}, op, false)
+			}
+		}
+	}
+}
+
+// corpoRegistrar: na folha, o cabeçalho (título e ✕) vem de ConteudoFolha e o
+// progresso vira a descrição do diálogo; na página, título e ✕ ficam aqui.
+templ corpoRegistrar(c cardHoje, op OpValor, emFolha bool) {
+	{{ idCampo := "folha-valor" }}
+	<div class="space-y-4">
+		if emFolha {
+			<p id={ IDFolhaDescricao } class="-mt-2 text-sm font-medium text-texto-secundario tabular-nums">{ c.progressoDia() }</p>
+		} else {
+			<div class="flex items-start justify-between gap-3">
+				<div class="min-w-0">
+					<h1 class="text-lg font-semibold break-words">{ c.tituloFolha() }</h1>
+					<p class="text-sm font-medium text-texto-secundario tabular-nums">{ c.progressoDia() }</p>
+				</div>
+				<a href={ templ.SafeURL(URLHoje) } class="botao botao-fantasma -mr-2 -mt-1 px-0" aria-label="Fechar">
+					@IconeX("size-5")
+				</a>
+			</div>
+		}
+		if c.temMais() {
+			<form method="post" action={ templ.SafeURL(URLCheckin(c.Atividade.ID)) } class="flex flex-wrap gap-2" { c.atributosFolha()... }>
+				@camposCheckin(c, AcaoSomar, OrigemFolha)
+				for i, v := range c.Atividade.ValoresRapidos {
+					@ChipRapido(OpChip{
+						Rotulo:          c.rotuloValor(v),
+						RotuloAcessivel: c.rotuloAdicionar(v),
+						Atributos:       atributosChipFolha(v, i == 0 && op.Erro == ""),
+					})
+				}
+				if f, ok := c.chipFaltam(); ok {
+					@ChipRapido(OpChip{
+						Rotulo:          c.rotuloFaltam(f),
+						RotuloAcessivel: c.rotuloAdicionarFaltam(f),
+						Atributos:       atributosChipFolha(f, false),
+					})
+				}
+			</form>
+		}
+		<form method="post" action={ templ.SafeURL(URLCheckin(c.Atividade.ID)) } { c.atributosFolha()... }>
+			@camposCheckin(c, AcaoSomar, OrigemFolha)
+			<label for={ idCampo } class="rotulo">
+				if c.temMais() {
+					ou outro valor
+				} else {
+					Quanto adicionar?
+				}
+			</label>
+			<span class="flex items-center gap-2">
+				<input
+					id={ idCampo }
+					name="valor"
+					type="text"
+					inputmode={ c.modoNumero() }
+					autocomplete="off"
+					value={ op.Digitado }
+					class="campo tabular-nums"
+					if op.Erro != "" {
+						aria-invalid="true"
+						aria-describedby={ idCampo + "-erro" }
+					}
+					if op.Erro != "" || !c.temMais() {
+						autofocus
+					}
+				/>
+				<span class="text-texto-secundario">{ c.Atividade.UnidadeExibida() }</span>
+			</span>
+			if op.Erro != "" {
+				<p id={ idCampo + "-erro" } class="erro-campo">{ op.Erro }</p>
+			}
+			<div class="mt-4 flex justify-end">
+				@Botao(OpBotao{Variante: BotaoPrimario}) {
+					Adicionar
+				}
+			</div>
+		</form>
+	</div>
 }
 
 // AvisoOOB acrescenta um aviso à região #avisos (erros em #avisos-erro) por
