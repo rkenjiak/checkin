@@ -162,6 +162,11 @@ func TestResumoMeta(t *testing.T) {
 		{domain.Atividade{Tipo: domain.TipoSimNao, ModoMeta: domain.MetaDiasFixos, AlvoDia: 100, DiasSemana: 0b0010101}, "Sim/não · seg, qua, sex"},
 		{domain.Atividade{Tipo: domain.TipoContagem, ModoMeta: domain.MetaDiaria, AlvoDia: 800}, "Contagem · 8 vezes por dia"},
 		{domain.Atividade{Tipo: domain.TipoQuantidade, Unidade: "km", ModoMeta: domain.MetaDiasFixos, AlvoDia: 500, DiasSemana: 0b0010101}, "Quantidade · 5 km em seg, qua, sex"},
+		{domain.Atividade{Tipo: domain.TipoSimNao, ModoMeta: domain.MetaDiasFixos, AlvoDia: 100, DiasSemana: domain.DiasUteis}, "Sim/não · dias úteis"},
+		{domain.Atividade{Tipo: domain.TipoSimNao, ModoMeta: domain.MetaDiasFixos, AlvoDia: 100, DiasSemana: domain.TodosOsDias}, "Sim/não · todos os dias"},
+		{domain.Atividade{Tipo: domain.TipoQuantidade, Unidade: "km", ModoMeta: domain.MetaDiasFixos, AlvoDia: 500, DiasSemana: domain.DiasUteis}, "Quantidade · 5 km nos dias úteis"},
+		{domain.Atividade{Tipo: domain.TipoContagem, ModoMeta: domain.MetaDiasFixos, AlvoDia: 200, DiasSemana: domain.FimDeSemana}, "Contagem · 2 vezes no fim de semana"},
+		{domain.Atividade{Tipo: domain.TipoContagem, ModoMeta: domain.MetaDiasFixos, AlvoDia: 200, DiasSemana: domain.TodosOsDias}, "Contagem · 2 vezes todos os dias"},
 		{domain.Atividade{Tipo: domain.TipoContagem, Unidade: "copos", ModoMeta: domain.MetaSemanal, AlvoDia: 600, VezesSemana: 5}, "Contagem · 6 copos por dia, 5x por semana"},
 		{domain.Atividade{Tipo: domain.TipoQuantidade, Unidade: "páginas", ModoMeta: domain.MetaSemMeta}, "Quantidade · sem meta"},
 	}
@@ -200,6 +205,57 @@ func TestDiasSemana(t *testing.T) {
 	}
 	if got := domain.TodosOsDias.Lista(); got != "seg, ter, qua, qui, sex, sáb, dom" {
 		t.Errorf("Lista = %q", got)
+	}
+}
+
+// Os 127 conjuntos não vazios: nomes especiais só nos três casos; nos demais,
+// a lista de segunda a domingo com exatamente os dias marcados.
+func TestDiasSemana_Resumo(t *testing.T) {
+	especiais := map[domain.DiasSemana][2]string{
+		domain.TodosOsDias: {"todos os dias", "todos os dias"},
+		0b0011111:          {"dias úteis", "nos dias úteis"},
+		0b1100000:          {"fim de semana", "no fim de semana"},
+	}
+	curtos := []string{"seg", "ter", "qua", "qui", "sex", "sáb", "dom"}
+	for v := 1; v <= 127; v++ {
+		s := domain.DiasSemana(v)
+		resumo, prep := s.Resumo(), s.ResumoComPreposicao()
+		if e, ok := especiais[s]; ok {
+			if resumo != e[0] || prep != e[1] {
+				t.Errorf("%07b: Resumo = %q, %q; quero %q, %q", v, resumo, prep, e[0], e[1])
+			}
+		} else {
+			var quero []string
+			for bit, nome := range curtos {
+				if v&(1<<bit) != 0 {
+					quero = append(quero, nome)
+				}
+			}
+			if want := strings.Join(quero, ", "); resumo != want || prep != "em "+want {
+				t.Errorf("%07b: Resumo = %q, %q; quero %q", v, resumo, prep, want)
+			}
+		}
+		for i, d := range domain.DiasDaSemana {
+			if s.Tem(d) != (v&(1<<i) != 0) {
+				t.Errorf("%07b: Tem(%v) errado", v, d)
+			}
+		}
+	}
+	if got := domain.DiasSemana(0).Resumo(); got != "" {
+		t.Errorf("Resumo(0) = %q, quero vazio", got)
+	}
+	if got := domain.DiasSemana(0).ResumoComPreposicao(); got != "" {
+		t.Errorf("ResumoComPreposicao(0) = %q, quero vazio", got)
+	}
+}
+
+func TestLetraDia(t *testing.T) {
+	var letras string
+	for _, d := range domain.DiasDaSemana {
+		letras += domain.LetraDia(d)
+	}
+	if letras != "STQQSSD" {
+		t.Errorf("letras = %q", letras)
 	}
 }
 

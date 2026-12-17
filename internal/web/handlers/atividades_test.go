@@ -584,4 +584,22 @@ func TestCriar_DiasFixos(t *testing.T) {
 	naoContem(t, corpo, `value="1" checked`)
 }
 
+// Sem JavaScript: Dias fixos sem dia volta 422 com a mensagem; com os dias
+// úteis, 303 e o resumo "dias úteis" na lista e na página da atividade.
+func TestCriar_DiasFixosSemJS(t *testing.T) {
+	a, u := novoApp(t, true)
+	form := url.Values{"nome": {"Corrida"}, "tipo": {"QUANTIDADE"}, "unidade": {"km"}, "modo_meta": {"DIAS_FIXOS"}, "alvo_dia": {"5"}}
+	corpo := esperarStatus(t, a.req("POST", "/atividades/nova", form, opcoes{}), http.StatusUnprocessableEntity)
+	contem(t, corpo, "Escolha pelo menos um dia.", `aria-describedby="nova-dias_semana-erro"`)
+
+	form["dias"] = []string{"0", "1", "2", "3", "4"}
+	esperarStatus(t, a.req("POST", "/atividades/nova", form, opcoes{}), http.StatusSeeOther)
+	lista, _ := a.store.ListarAtividades(context.Background(), u.ID)
+	if len(lista) != 1 || lista[0].DiasSemana != domain.DiasUteis {
+		t.Fatalf("gravou %+v, quero dias úteis", lista)
+	}
+	contem(t, esperarStatus(t, a.req("GET", "/atividades", nil, opcoes{}), http.StatusOK), "Quantidade · 5 km nos dias úteis")
+	contem(t, esperarStatus(t, a.req("GET", "/atividades/"+itoa(lista[0].ID), nil, opcoes{}), http.StatusOK), "Quantidade · 5 km nos dias úteis")
+}
+
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }

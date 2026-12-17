@@ -1540,18 +1540,19 @@ func campoMeta(form FormAtividade) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 96, "<div class=\"flex flex-wrap gap-2\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 96, "<div class=\"dias-semana\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			for i, d := range domain.DiasDaSemana {
-				templ_7745c5c3_Err = Marcador(OpMarcador{
-					Nome:            "dias",
-					Valor:           fmt.Sprint(i),
-					Rotulo:          domain.NomeCurtoDia(d),
-					RotuloAcessivel: domain.NomeDia(d),
-					Marcado:         form.diaMarcado(i),
-					Atributos:       dias.AtributosItem(i),
+				templ_7745c5c3_Err = Opcao(OpOpcao{
+					Variante:  OpcaoDia,
+					Tipo:      "checkbox",
+					Nome:      "dias",
+					Valor:     fmt.Sprint(i),
+					Rotulo:    domain.LetraDia(d),
+					Marcado:   form.diaMarcado(i),
+					Atributos: atributosDia(dias.AtributosItem(i), d),
 				}).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err

@@ -48,6 +48,7 @@ func vitrine() templ.Component {
 			Opcao(OpOpcao{Variante: OpcaoCartao, Nome: "o", Valor: "1", Rotulo: "Um", Descricao: "Primeiro", Marcado: true}),
 			Opcao(OpOpcao{Variante: OpcaoSegmento, Nome: "o", Valor: "2", Rotulo: "Dois", Desativado: true}),
 			Opcao(OpOpcao{Nome: "o", Valor: "3", Rotulo: "Três"}),
+			Opcao(OpOpcao{Variante: OpcaoDia, Tipo: "checkbox", Nome: "d", Valor: "1", Rotulo: "S", Marcado: true, Atributos: templ.Attributes{"aria-label": "segunda-feira"}}),
 			ErroFormulario("Erro geral"),
 			Cartao(""),
 			Selo(SeloSucesso), Selo(SeloParcial), Selo(SeloPendente), Selo(SeloMarca),
@@ -352,6 +353,41 @@ func TestFormulario_GruposComErro(t *testing.T) {
 			!strings.Contains(in, `aria-describedby="nova-dias_semana-erro"`) {
 			t.Errorf("dia sem aria-invalid/aria-describedby/aria-label: %s", in)
 		}
+	}
+}
+
+// Dias fixos: chips S T Q Q S S D (checkbox) num fieldset com legend, com o
+// nome do dia por extenso como rótulo acessível.
+func TestFormulario_ChipsDias(t *testing.T) {
+	f := FormVazio()
+	f.DiasSemana = []string{"0", "6"}
+	html := renderizar(t, FormularioAtividade(f))
+	reGrupo := regexp.MustCompile(`(?s)<fieldset class="so-dias"[^>]*>\s*<legend[^>]*>\s*Dias da semana.*?</fieldset>`)
+	grupo := reGrupo.FindString(html)
+	if grupo == "" {
+		t.Fatal("sem fieldset/legend dos dias")
+	}
+	reChip := regexp.MustCompile(`<label class="opcao opcao-dia">\s*<input([^>]*)>\s*<span class="opcao-corpo">\s*<span class="opcao-rotulo">([^<]*)</span>`)
+	chips := reChip.FindAllStringSubmatch(grupo, -1)
+	extenso := []string{"segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo"}
+	if len(chips) != 7 {
+		t.Fatalf("esperava 7 chips, achei %d", len(chips))
+	}
+	var letras string
+	for i, c := range chips {
+		in := c[1]
+		letras += c[2]
+		for _, quero := range []string{`type="checkbox"`, `name="dias"`, fmt.Sprintf(`value="%d"`, i), `aria-label="` + extenso[i] + `"`} {
+			if !strings.Contains(in, quero) {
+				t.Errorf("chip %d sem %s: %s", i, quero, in)
+			}
+		}
+		if marcado := strings.Contains(in, "checked"); marcado != (i == 0 || i == 6) {
+			t.Errorf("chip %d checked = %v", i, marcado)
+		}
+	}
+	if letras != "STQQSSD" {
+		t.Errorf("letras = %q", letras)
 	}
 }
 

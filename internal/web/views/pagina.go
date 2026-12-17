@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/a-h/templ"
 
@@ -136,6 +137,13 @@ func FormVazio() FormAtividade {
 
 func (f FormAtividade) diaMarcado(i int) bool {
 	return slices.Contains(f.DiasSemana, strconv.Itoa(i))
+}
+
+// atributosDia acrescenta o nome do dia por extenso ("segunda-feira") aos
+// atributos de erro/foco do chip.
+func atributosDia(attrs templ.Attributes, d time.Weekday) templ.Attributes {
+	attrs["aria-label"] = domain.NomeDia(d)
+	return attrs
 }
 
 func (f FormAtividade) novo() bool { return f.ID == 0 }

@@ -158,6 +158,8 @@ const (
 	OpcaoSegmento VarianteOpcao = "segmento"
 	// OpcaoChip: chip compacto de sugestão ("km", "ml", "outra").
 	OpcaoChip VarianteOpcao = "chip"
+	// OpcaoDia: chip redondo de uma letra (S T Q Q S S D).
+	OpcaoDia VarianteOpcao = "dia"
 )
 
 // OpOpcao configura o componente Opcao: um radio (ou checkbox) escondido

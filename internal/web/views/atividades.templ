@@ -351,20 +351,22 @@ templ campoMeta(form FormAtividade) {
 			<span class="text-texto-secundario">dias por semana</span>
 		</div>
 	}
-	// Dias fixos: marcadores simples; os chips S T Q Q S S D vêm na CI-06.
+	// Dias fixos: chips S T Q Q S S D; o nome por extenso vai no aria-label
+	// (a letra sozinha é ambígua para leitor de tela).
 	{{ dias := form.campo("dias_semana", "Dias da semana") }}
 	{{ dias.NotaCondicional = "Dias fixos" }}
 	{{ dias.Classe = "so-dias" }}
 	@Grupo(dias) {
-		<div class="flex flex-wrap gap-2">
+		<div class="dias-semana">
 			for i, d := range domain.DiasDaSemana {
-				@Marcador(OpMarcador{
-					Nome:            "dias",
-					Valor:           fmt.Sprint(i),
-					Rotulo:          domain.NomeCurtoDia(d),
-					RotuloAcessivel: domain.NomeDia(d),
-					Marcado:         form.diaMarcado(i),
-					Atributos:       dias.AtributosItem(i),
+				@Opcao(OpOpcao{
+					Variante:  OpcaoDia,
+					Tipo:      "checkbox",
+					Nome:      "dias",
+					Valor:     fmt.Sprint(i),
+					Rotulo:    domain.LetraDia(d),
+					Marcado:   form.diaMarcado(i),
+					Atributos: atributosDia(dias.AtributosItem(i), d),
 				})
 			}
 		</div>

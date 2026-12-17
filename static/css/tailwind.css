@@ -254,6 +254,9 @@
   .opcao-entrada:disabled + .opcao-corpo { @apply opacity-50; }
   .opcao-cartao .opcao-corpo { @apply min-h-20 gap-1 border-2 px-2 py-3; }
   .opcao-chip .opcao-corpo { @apply rounded-full px-4; }
+  /* Chips de dia: círculos de 44 px com 8 px entre si (UX §7); em telas estreitas quebram linha. */
+  .dias-semana { @apply flex flex-wrap gap-2; }
+  .opcao-dia .opcao-corpo { @apply size-11 rounded-full px-0 py-0; }
 
   /* Stepper: [−] n [+]. Os botões nascem hidden e o app.js os mostra; sem JS
      fica o campo numérico. */
