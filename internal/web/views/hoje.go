@@ -68,14 +68,112 @@ func dataPorExtenso(d domain.Data) string {
 // diaCurto: "15/12".
 func diaCurto(d domain.Data) string { return fmt.Sprintf("%02d/%02d", d.Dia(), int(d.Mes())) }
 
-// MensagemRegistrado confirma um check-in fora de hoje (RF-08):
-// "Registrado em 15/12 (ontem)"; mais antigo, com o dia da semana ("(sáb)").
-func MensagemRegistrado(data, hoje domain.Data) string {
+// emDia: "em 15/12 (ontem)"; mais antigo, com o dia da semana ("(sáb)").
+func emDia(data, hoje domain.Data) string {
 	quando := domain.NomeCurtoDia(data.DiaSemana())
 	if data == hoje.SomarDias(-1) {
 		quando = "ontem"
 	}
-	return fmt.Sprintf("Registrado em %s (%s)", diaCurto(data), quando)
+	return fmt.Sprintf("em %s (%s)", diaCurto(data), quando)
+}
+
+// OpRegistro descreve um check-in já gravado, para o aviso (docs/UX.md §5.2):
+// a atividade, a ação, o valor (somar/subtrair: o que foi somado ou
+// subtraído; definir: domain.ValorFeito ou 0), o dia registrado e o período
+// que ele fechou (com htmx; sem JS, nada se celebra).
+type OpRegistro struct {
+	Atividade domain.Atividade
+	Acao      string
+	Valor     domain.Centesimos
+	Dia, Hoje domain.Data
+	Fechou    domain.Fechamento
+}
+
+// Mensagem é o texto do aviso, só com dados da atividade e do registro:
+// "Beber água +250 ml", "Questões −1", "Academia · feito hoje", "Academia ·
+// desmarcado hoje"; fora de hoje, "… em 15/12 (ontem)"; quando fecha o
+// período, "… · Meta de hoje fechada" / "… · Semana cumprida".
+func (o OpRegistro) Mensagem() string {
+	a := o.Atividade
+	ehHoje := o.Dia == o.Hoje
+	quando := "hoje"
+	if !ehHoje {
+		quando = emDia(o.Dia, o.Hoje)
+	}
+	var s string
+	switch {
+	case o.Acao == AcaoDefinir && o.Valor > 0:
+		s = a.Nome + " · feito " + quando
+	case o.Acao == AcaoDefinir:
+		s = a.Nome + " · desmarcado " + quando
+	default:
+		sinal := "+"
+		if o.Acao == AcaoSubtrair {
+			sinal = "−"
+		}
+		s = a.Nome + " " + sinal + quantoValor(a, o.Valor)
+		if !ehHoje {
+			s += " " + quando
+		}
+	}
+	switch o.Fechou {
+	case domain.FechouDia:
+		if ehHoje {
+			s += " · Meta de hoje fechada"
+		} else {
+			s += " · Meta do dia fechada"
+		}
+	case domain.FechouSemana:
+		s += " · Semana cumprida"
+	}
+	return s
+}
+
+// quantoValor: Contagem "5"; Quantidade "250 ml" (a unidade cadastrada, como
+// nos valores rápidos).
+func quantoValor(a domain.Atividade, v domain.Centesimos) string {
+	if a.Tipo == domain.TipoContagem {
+		return v.String()
+	}
+	return v.ComUnidade(a.Unidade)
+}
+
+// podeDesfazer: só o que acabou de marcar ou somar tem Desfazer (RF-08).
+// Desmarcar e subtrair (inclusive o próprio Desfazer) não têm: sim/não toca
+// de novo e contagem usa o [−].
+func (o OpRegistro) podeDesfazer() bool {
+	return o.Valor > 0 && (o.Acao == AcaoSomar || o.Acao == AcaoDefinir)
+}
+
+// acaoDesfazer e o campo/valor que desfazem o registro, sem id de registro:
+// sim/não define 0; contagem/quantidade subtraem o mesmo valor (piso 0).
+func (o OpRegistro) acaoDesfazer() (acao, campo, valor string) {
+	if o.Acao == AcaoDefinir {
+		return AcaoDefinir, "feito", "0"
+	}
+	return AcaoSubtrair, "valor", o.Valor.Entrada()
+}
+
+// atributosDesfazer: subtrair não é idempotente; o 2º toque em voo é
+// descartado e o botão fica desabilitado até a resposta (UX §5.1), que fecha
+// este aviso (um por vez). Troca o mesmo fragmento que o check-in trocou e
+// devolve o foco ao card (data-foco-apos: o botão do Sim/não ou o corpo).
+func (o OpRegistro) atributosDesfazer() templ.Attributes {
+	id := o.Atividade.ID
+	alvo, foco := "#"+idCorpo(id), idCorpo(id)
+	if o.Atividade.Tipo == domain.TipoSimNao {
+		alvo, foco = "#"+idCard(id), idBotaoCheckin(id)
+	}
+	return templ.Attributes{
+		// O aviso sai da página com a resposta: o foco volta para o card.
+		"data-foco-apos":  foco,
+		"hx-post":         URLCheckin(id),
+		"hx-target":       alvo,
+		"hx-swap":         "outerHTML",
+		"hx-sync":         "this:drop",
+		"hx-disabled-elt": "this",
+		"aria-label":      "Desfazer: " + o.Mensagem(),
+	}
 }
 
 // textoResumo é o "X de Y feitas" (RN-22); vazio quando nada conta.
@@ -95,6 +193,9 @@ type cardHoje struct {
 	domain.CardHoje
 	Dia    domain.Data
 	EhHoje bool
+	// Celebrar marca o fragmento do registro que fechou o dia ou a semana
+	// (data-celebrar): só na resposta desse POST, nunca ao carregar a página.
+	Celebrar bool
 }
 
 func cardsDe(h domain.Hoje, hoje domain.Data, cs []domain.CardHoje) []cardHoje {
@@ -251,12 +352,7 @@ func (c cardHoje) noDia() string {
 }
 
 // quantoValor: Contagem "5"; Quantidade "250 ml" (rótulos acessíveis).
-func (c cardHoje) quantoValor(v domain.Centesimos) string {
-	if c.contagem() {
-		return v.String()
-	}
-	return v.ComUnidade(c.Atividade.Unidade)
-}
+func (c cardHoje) quantoValor(v domain.Centesimos) string { return quantoValor(c.Atividade, v) }
 
 // rotuloAdicionar: "Adicionar 250 ml a Beber água" (UX §7); o progresso vem
 // por aria-describedby, que acompanha as trocas do corpo do card.

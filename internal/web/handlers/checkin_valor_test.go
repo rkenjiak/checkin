@@ -46,7 +46,7 @@ func TestCheckin_ContagemSemValoresRapidos(t *testing.T) {
 	naoContem(t, pagina, `name="acao" value="subtrair"`, "/registrar") // sem [−] com 0; sem [⋯] sem valores rápidos
 
 	for range 3 {
-		esperarRedirect(t, a.req("POST", urlCheckin(at), formValor("somar", "1", dia15), opcoes{}), false, "/")
+		esperarRedirect(t, a.req("POST", urlCheckin(at), formValor("somar", "1", dia15), opcoes{}), false, avisoDe(at, "somar", 1_00, dia15))
 	}
 	corpo := esperarStatus(t, a.req("POST", urlCheckin(at), formValor("somar", "1", dia15), opcoes{htmx: true}), http.StatusOK)
 	if !strings.HasPrefix(strings.TrimSpace(corpo), `<a id="corpo-`+id+`"`) {
@@ -62,7 +62,7 @@ func TestCheckin_ContagemSemValoresRapidos(t *testing.T) {
 		t.Errorf("depois do [−], valor = %d, quero 300", v)
 	}
 	for range 5 {
-		esperarRedirect(t, a.req("POST", urlCheckin(at), formValor("subtrair", "1", dia15), opcoes{}), false, "/")
+		esperarRedirect(t, a.req("POST", urlCheckin(at), formValor("subtrair", "1", dia15), opcoes{}), false, avisoDe(at, "subtrair", 1_00, dia15))
 	}
 	if v := a.valorEm(u, at, dia15); v != 0 {
 		t.Errorf("o [−] não pode deixar negativo: %d", v)
@@ -103,7 +103,7 @@ func TestCheckin_ContagemComValoresRapidos(t *testing.T) {
 	menos := pagina[ini : ini+strings.Index(pagina[ini:], "</span>")]
 	contem(t, menos, `name="acao" value="subtrair"`, `name="valor" value="1"`)
 	naoContem(t, menos, `name="valor" value="5"`)
-	esperarRedirect(t, a.req("POST", urlCheckin(at), formValor("subtrair", "1", dia15), opcoes{}), false, "/")
+	esperarRedirect(t, a.req("POST", urlCheckin(at), formValor("subtrair", "1", dia15), opcoes{}), false, avisoDe(at, "subtrair", 1_00, dia15))
 	if v := a.valorEm(u, at, dia15); v != 19_00 {
 		t.Errorf("valor = %d, quero 1900", v)
 	}
@@ -139,7 +139,7 @@ func TestCheckin_QuantidadeCard(t *testing.T) {
 	f.Set("origem", "card")
 	esperarStatus(t, a.req("POST", urlCheckin(corrida), f, opcoes{htmx: true}), http.StatusOK)
 	f.Set("valor", "5.2")
-	esperarRedirect(t, a.req("POST", urlCheckin(corrida), f, opcoes{}), false, "/")
+	esperarRedirect(t, a.req("POST", urlCheckin(corrida), f, opcoes{}), false, avisoDe(corrida, "somar", 5_20, dia15))
 	if v := a.valorEm(u, corrida, dia15); v != 10_40 {
 		t.Errorf("corrida = %d, quero 1040", v)
 	}
@@ -271,7 +271,7 @@ func TestRegistrar_Folha(t *testing.T) {
 	// Sem JS: página com o mesmo formulário; ontem também.
 	pagina := esperarStatus(t, a.req("GET", urlRegistrar(agua, dia14), nil, opcoes{}), http.StatusOK)
 	contem(t, pagina, "<html", "Beber água · em 14/12", `name="data" value="2026-12-14"`, `>+250 ml</button>`)
-	esperarRedirect(t, a.req("POST", urlCheckin(agua), formValor("somar", "500", dia14), opcoes{}), false, "/?aviso=registrado-2026-12-14")
+	esperarRedirect(t, a.req("POST", urlCheckin(agua), formValor("somar", "500", dia14), opcoes{}), false, avisoDe(agua, "somar", 500_00, dia14))
 
 	// Recusas. Com htmx, a folha não abre (HX-Reswap: none) e o erro chega
 	// como aviso por OOB, nunca text/plain no conteúdo da folha; sem JS, a

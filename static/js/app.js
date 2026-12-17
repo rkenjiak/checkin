@@ -30,8 +30,15 @@ function mostrarErro(mensagem) {
 
 // Avisos (docs/UX.md §5.2): região única #avisos (role="status"); erros no
 // filho #avisos-erro (role="alert"). Um aviso por vez; info/sucesso somem em
-// 5 s (pausa com o ponteiro ou o foco dentro); erro só some ao fechar.
+// 5 s com ação (ex.: Desfazer, [data-acao-aviso]) ou 3 s sem ação; o tempo
+// pausa com o ponteiro ou o foco dentro e recomeça ao sair; erro só some ao
+// fechar.
 const DURACAO_AVISO = 5000;
+const DURACAO_AVISO_SEM_ACAO = 3000;
+
+function duracaoAviso(aviso) {
+  return aviso.querySelector("[data-acao-aviso]") ? DURACAO_AVISO : DURACAO_AVISO_SEM_ACAO;
+}
 
 function mostrarAviso(mensagem, tipo = "info") {
   const modelo = document.getElementById("modelo-aviso");
@@ -49,14 +56,43 @@ function mostrarAviso(mensagem, tipo = "info") {
 
 function agendarFechamento(aviso) {
   clearTimeout(aviso._timer);
+  aviso._agendado = true;
+  if (avisoPausado(aviso)) return; // retoma no pointerleave/focusout
   aviso._timer = setTimeout(() => {
-    if (aviso.matches(":hover, :focus-within")) {
-      agendarFechamento(aviso);
-      return;
-    }
+    if (avisoPausado(aviso)) return;
     fecharAviso(aviso);
-  }, DURACAO_AVISO);
+  }, duracaoAviso(aviso));
 }
+
+function avisoPausado(aviso) {
+  return aviso.matches(":hover, :focus-within");
+}
+
+// Pausa: ponteiro ou foco dentro param o relógio; ao sair, ele recomeça.
+["pointerenter", "focusin"].forEach((tipo) => {
+  document.addEventListener(
+    tipo,
+    (evento) => {
+      const aviso = evento.target.closest && evento.target.closest("[data-aviso]");
+      if (aviso && aviso._agendado) clearTimeout(aviso._timer);
+    },
+    true,
+  );
+});
+["pointerleave", "focusout"].forEach((tipo) => {
+  document.addEventListener(
+    tipo,
+    (evento) => {
+      const aviso = evento.target.closest && evento.target.closest("[data-aviso]");
+      if (!aviso || !aviso._agendado || !aviso.isConnected) return;
+      // focusout/pointerleave chegam antes de o foco/ponteiro sair de fato.
+      setTimeout(() => {
+        if (aviso.isConnected && !avisoPausado(aviso)) agendarFechamento(aviso);
+      });
+    },
+    true,
+  );
+});
 
 // Aviso que já veio do servidor (303 com ?aviso=): some como os outros, e o
 // ?aviso= sai da URL para não voltar ao recarregar.
@@ -69,20 +105,50 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 });
 
-// Aviso que chegou por OOB numa resposta htmx (ex.: "Registrado em 15/12
-// (ontem)"): um por vez, e some como os outros (erro não some sozinho).
+// Aviso que chegou por OOB numa resposta htmx (ex.: "Beber água +250 ml ·
+// Desfazer"): um por vez, e some como os outros (erro não some sozinho). Os
+// anteriores saem já no fim da troca (afterSwap), sem esperar o settle: dois
+// avisos nunca aparecem juntos. Toques rápidos podem trazer duas respostas
+// antes do settle da primeira: entre os avisos recém-inseridos (ainda com a
+// classe htmx-added), fica o último; no htmx:load, um aviso nunca fecha outro
+// mais novo (ainda htmx-added).
+document.addEventListener("htmx:afterSwap", () => {
+  const novos = document.querySelectorAll("#avisos [data-aviso]." + htmx.config.addedClass);
+  if (novos.length === 0) return;
+  const ultimo = novos[novos.length - 1];
+  document.querySelectorAll("#avisos [data-aviso]").forEach((outro) => {
+    if (outro !== ultimo) fecharAviso(outro);
+  });
+});
+
 document.addEventListener("htmx:load", (evento) => {
   const aviso = evento.detail.elt;
-  if (!aviso.matches || !aviso.matches("#avisos [data-aviso]")) return;
+  if (!aviso.matches || !aviso.matches("#avisos [data-aviso]") || !aviso.isConnected) return;
   document.querySelectorAll("#avisos [data-aviso]").forEach((outro) => {
-    if (outro !== aviso) fecharAviso(outro);
+    if (outro !== aviso && !outro.classList.contains(htmx.config.addedClass)) fecharAviso(outro);
   });
   if (aviso.dataset.tipo !== "erro") agendarFechamento(aviso);
 });
 
+// Fechar um aviso com o foco dentro não pode largar o foco no <body>. Se a
+// ação do aviso (ex.: Desfazer, com data-foco-apos="<id>") estava em voo — o
+// hx-disabled-elt a desabilitou, e o foco já caiu no <body> —, o foco vai
+// para o card que ela trocou; senão, para o conteúdo principal.
 function fecharAviso(aviso) {
   clearTimeout(aviso._timer);
+  aviso._agendado = false;
+  const ativo = document.activeElement;
+  const acao = aviso.querySelector("[data-foco-apos]");
+  const emVoo = acao && acao.disabled && (!ativo || ativo === document.body);
+  const tinhaFoco = aviso.contains(ativo) || emVoo;
   aviso.remove();
+  if (!tinhaFoco) return;
+  let destino = acao ? document.getElementById(acao.dataset.focoApos) : null;
+  if (!destino) {
+    destino = document.querySelector("main");
+    if (destino && !destino.hasAttribute("tabindex")) destino.setAttribute("tabindex", "-1");
+  }
+  if (destino) destino.focus({ preventScroll: true });
 }
 
 document.addEventListener("click", (evento) => {

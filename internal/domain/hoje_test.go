@@ -193,3 +193,39 @@ func TestDataDe_ViradaDoDiaEmSaoPaulo(t *testing.T) {
 		t.Errorf("00h30 em SP = %s, quero 17/12", got)
 	}
 }
+
+// docs/UX.md §5.3: só o registro que fecha o dia ou a semana celebra.
+func TestFechou(t *testing.T) {
+	quarta := dez(16)
+	card := func(a Atividade, r Registros) CardHoje { return novoCard(a, r, quarta) }
+	diaria := Atividade{ID: 1, Tipo: TipoContagem, ModoMeta: MetaDiaria, AlvoDia: 800}
+	semanal := Atividade{ID: 2, Tipo: TipoSimNao, ModoMeta: MetaSemanal, AlvoDia: 100, VezesSemana: 2}
+	fixos := Atividade{ID: 3, Tipo: TipoSimNao, ModoMeta: MetaDiasFixos, AlvoDia: 100, DiasSemana: BitDia(time.Wednesday)}
+	foraDoDia := Atividade{ID: 4, Tipo: TipoSimNao, ModoMeta: MetaDiasFixos, AlvoDia: 100, DiasSemana: BitDia(time.Friday)}
+	semMeta := Atividade{ID: 5, Tipo: TipoSimNao, ModoMeta: MetaSemMeta}
+	semanal1 := Atividade{ID: 6, Tipo: TipoSimNao, ModoMeta: MetaSemanal, AlvoDia: 100, VezesSemana: 1}
+
+	casos := []struct {
+		nome          string
+		a             Atividade
+		antes, depois Registros
+		quero         Fechamento
+	}{
+		{"diária abaixo do alvo", diaria, registros(500, quarta), registros(700, quarta), FechouNada},
+		{"diária chega no alvo", diaria, registros(700, quarta), registros(800, quarta), FechouDia},
+		{"diária já cumprida", diaria, registros(800, quarta), registros(900, quarta), FechouNada},
+		{"diária desfeita", diaria, registros(800, quarta), registros(700, quarta), FechouNada},
+		{"semanal 1 de 2", semanal, Registros{}, registros(100, quarta), FechouNada},
+		{"semanal 2 de 2", semanal, registros(100, dez(14)), registros(100, dez(14), quarta), FechouSemana},
+		{"semanal repetida", semanal, registros(100, dez(14), quarta), registros(100, dez(14), quarta), FechouNada},
+		{"semanal batida antes", semanal1, registros(100, dez(14)), registros(100, dez(14), quarta), FechouNada},
+		{"dias fixos no dia", fixos, Registros{}, registros(100, quarta), FechouDia},
+		{"dias fixos fora do dia", foraDoDia, Registros{}, registros(100, quarta), FechouNada},
+		{"sem meta", semMeta, Registros{}, registros(100, quarta), FechouNada},
+	}
+	for _, c := range casos {
+		if got := Fechou(card(c.a, c.antes), card(c.a, c.depois)); got != c.quero {
+			t.Errorf("%s: Fechou = %d, quero %d", c.nome, got, c.quero)
+		}
+	}
+}

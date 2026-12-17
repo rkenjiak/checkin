@@ -85,6 +85,11 @@ func paginas() map[string]templ.Component {
 		domain.Atividade{ID: 6, Nome: "Corrida", Tipo: domain.TipoQuantidade, Unidade: "quilômetros percorridos", ModoMeta: domain.MetaSemMeta},
 		domain.Atividade{ID: 7, Nome: "Copos", Tipo: domain.TipoContagem, ModoMeta: domain.MetaDiaria, AlvoDia: 800},
 	), map[int64]domain.Registros{3: {dia16: 100}, 5: {dia16: 300}, 6: {dia16: 520}, 7: {dia16: 200}, 2: {dia16: 125000}}, dia16)
+	dia15 := domain.NovaData(2026, 12, 15)
+	reg := func(id int64, acao string, v domain.Centesimos, dia domain.Data, f domain.Fechamento) OpRegistro {
+		c, _ := hoje.Card(id)
+		return OpRegistro{Atividade: c.Atividade, Acao: acao, Valor: v, Dia: dia, Hoje: dia16, Fechou: f}
+	}
 	pr := Pagina{Titulo: "Registrar", Usuario: usuario}
 	erroValor := OpValor{Digitado: "5,255", Erro: "Use no máximo 2 casas decimais."}
 	comErros := FormVazio()
@@ -140,13 +145,15 @@ func paginas() map[string]templ.Component {
 		"entrar":                     PaginaEntrar(Pagina{Titulo: "Entrar"}, OpEntrar{}),
 		"entrar com erro":            PaginaEntrar(Pagina{Titulo: "Entrar"}, OpEntrar{Erro: "Não deu para entrar. Tente de novo."}),
 		"erro":                       PaginaErro(p, 404, "Página não encontrada."),
-		"hoje vazia":                 PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, domain.MontarHoje(nil, nil, dia16), dia16),
-		"hoje":                       PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, hoje, dia16),
-		"check-in (htmx)":            RespostaCheckin(hoje, dia16, 1, OpAviso{Tipo: AvisoSucesso, Mensagem: "Registrado em 15/12 (ontem)"}),
-		"check-in contagem":          RespostaCheckin(hoje, dia16, 5, OpAviso{}),
-		"check-in contagem 1":        RespostaCheckin(hoje, dia16, 7, OpAviso{}),
-		"check-in quantidade":        RespostaCheckin(hoje, dia16, 6, OpAviso{}),
-		"check-in com chip":          RespostaCheckin(hoje, dia16, 2, OpAviso{}),
+		"hoje vazia":                 PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, domain.MontarHoje(nil, nil, dia16), dia16, ""),
+		"hoje":                       PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, hoje, dia16, ""),
+		"hoje sem JS":                PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, hoje, dia16, "Beber água +250 ml"),
+		"check-in (htmx)":            RespostaCheckin(hoje, dia16, 1, reg(1, AcaoDefinir, 100, dia15, domain.FechouNada)),
+		"check-in fechou dia":        RespostaCheckin(hoje, dia16, 3, reg(3, AcaoDefinir, 100, dia16, domain.FechouDia)),
+		"check-in contagem":          RespostaCheckin(hoje, dia16, 5, reg(5, AcaoSomar, 500, dia16, domain.FechouSemana)),
+		"check-in contagem 1":        RespostaCheckin(hoje, dia16, 7, reg(7, AcaoSubtrair, 100, dia16, domain.FechouNada)),
+		"check-in quantidade":        RespostaCheckin(hoje, dia16, 6, reg(6, AcaoSomar, 520, dia16, domain.FechouNada)),
+		"check-in com chip":          RespostaCheckin(hoje, dia16, 2, reg(2, AcaoSomar, 25000, dia16, domain.FechouDia)),
 		"campo do card (422)":        RespostaCampoValor(hoje, dia16, 6, erroValor),
 		"folha registrar":            FolhaRegistrar(hoje, dia16, 2, OpValor{}),
 		"folha com erro":             FolhaRegistrar(hoje, dia16, 5, erroValor),
@@ -155,8 +162,8 @@ func paginas() map[string]templ.Component {
 		"registrar com erro":         PaginaRegistrar(pr, hoje, dia16, 6, erroValor),
 		"erro na folha (htmx)":       ErroFolhaOOB("Desarquive a atividade para registrar."),
 		"conta":                      PaginaConta(Pagina{Titulo: "Conta", Usuario: usuario, PodeSair: true, Aba: AbaConta}, OpConta{Versao: "0.3.0", Commit: "abc1234"}),
-		"conta admin":                PaginaConta(Pagina{Titulo: "Conta", Usuario: usuarioAdmin, PodeSair: true, Aba: AbaConta}, OpConta{Versao: "0.3.0", Commit: "abc1234"}),
 		"novidades":                  PaginaNovidades(Pagina{Titulo: "Novidades", Usuario: usuario, Aba: AbaConta}, LerChangelog(changelogTeste)),
+		"conta admin":                PaginaConta(Pagina{Titulo: "Conta", Usuario: usuarioAdmin, PodeSair: true, Aba: AbaConta}, OpConta{Versao: "0.3.0", Commit: "abc1234"}),
 		"admin":                      PaginaAdmin(pAdmin, dadosAdmin),
 		"admin vazia":                PaginaAdmin(pAdmin, DadosAdmin{}),
 		"admin com erro":             PaginaAdmin(pAdmin, dadosAdminErro),
@@ -206,7 +213,7 @@ func TestPaginas_CompativeisComCSP(t *testing.T) {
 // classesAlvo garantem alvo ≥ 44 × 44 px no tailwind.css (min-h-11/size-11+).
 // Checkbox/radio do Marcador e da Opcao não contam: o alvo é o <label> em
 // volta (TestPaginas_InterativosComAlvoMinimo os pula por isso).
-var classesAlvo = []string{"botao", "chip-rapido", "botao-checkin", "aviso-fechar", "campo", "alvo", "pular-conteudo", "aba-topo", "aba-inferior", "card-hoje-corpo", "folha-fechar"}
+var classesAlvo = []string{"botao", "chip-rapido", "botao-checkin", "aviso-fechar", "campo", "alvo", "pular-conteudo", "aba-topo", "aba-inferior", "card-hoje-corpo", "folha-fechar", "aviso-acao"}
 
 func TestPaginas_InterativosComAlvoMinimo(t *testing.T) {
 	for nome, c := range paginas() {
