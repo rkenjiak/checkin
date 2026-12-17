@@ -257,3 +257,149 @@ func TestMigrarRespeitaCancelamentoDoContexto(t *testing.T) {
 		t.Fatalf("esperava context.Canceled, veio: %v", err)
 	}
 }
+
+func TestMigrarDeduplicaEImpedeReexecucao(t *testing.T) {
+	ctx := context.Background()
+	sqlDB, err := Abrir(ctx, Memoria, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+
+	fsys := fstest.MapFS{
+		"00001_cria_contador.sql": &fstest.MapFile{
+			Data: []byte("-- +goose Up\nCREATE TABLE contador (n INTEGER NOT NULL);\n-- +goose Down\nDROP TABLE contador;\n"),
+		},
+		"00002_insere_linha.sql": &fstest.MapFile{
+			Data: []byte("-- +goose Up\nINSERT INTO contador (n) VALUES (1);\n-- +goose Down\nDELETE FROM contador;\n"),
+		},
+	}
+
+	// Simula banco existente com versão 1 duplicada em goose_db_version
+	// (como aconteceu em produção antes do índice único).
+	p, err := goose.NewProvider(goose.DialectSQLite3, sqlDB, fsys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.HasPending(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sqlDB.ExecContext(ctx, "CREATE TABLE contador (n INTEGER NOT NULL)"); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if _, err := sqlDB.ExecContext(ctx, "INSERT INTO goose_db_version (version_id, is_applied) VALUES (1, 1)"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	aplicadas, err := migrarFS(ctx, sqlDB, fsys, opcoesMigrar{
+		tentativas: 2,
+		esperar:    func(context.Context, int) error { return nil },
+		log:        slog.New(slog.DiscardHandler),
+	})
+	if err != nil {
+		t.Fatalf("migrarFS falhou: %v", err)
+	}
+	if len(aplicadas) != 1 || aplicadas[0].Source.Version != 2 {
+		t.Fatalf("aplicadas = %+v; esperava apenas versão 2", aplicadas)
+	}
+
+	var linhasVersao int
+	if err := sqlDB.QueryRowContext(ctx, "SELECT count(*) FROM goose_db_version WHERE version_id = 1").Scan(&linhasVersao); err != nil || linhasVersao != 1 {
+		t.Fatalf("versão 1 em goose_db_version = %d (%v); esperava 1 após deduplicação", linhasVersao, err)
+	}
+
+	// Tentar reaplicar a migração 2 numa transação deve falhar no índice único
+	// e desfazer o INSERT em contador com ROLLBACK.
+	tx, err := sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO contador (n) VALUES (1)"); err != nil {
+		t.Fatal(err)
+	}
+	_, errInsert := tx.ExecContext(ctx, "INSERT INTO goose_db_version (version_id, is_applied) VALUES (2, 1)")
+	if errInsert == nil {
+		_ = tx.Commit()
+		t.Fatal("esperava violação de UNIQUE ao duplicar version_id")
+	}
+	if !violaUnicidade(errInsert) {
+		t.Fatalf("esperava erro de unicidade, veio: %v", errInsert)
+	}
+	_ = tx.Rollback()
+
+	var total int
+	if err := sqlDB.QueryRowContext(ctx, "SELECT count(*) FROM contador").Scan(&total); err != nil || total != 1 {
+		t.Fatalf("contador = %d (%v); esperava 1 linha", total, err)
+	}
+}
+
+func TestMigrarConcorrenteNaoDuplicaMigracaoReexecutavel(t *testing.T) {
+	ctx := context.Background()
+	caminho := filepath.Join(t.TempDir(), "reexecutavel.db")
+
+	fsys := fstest.MapFS{
+		"00001_cria_contador.sql": &fstest.MapFile{
+			Data: []byte("-- +goose Up\nCREATE TABLE contador (n INTEGER NOT NULL);\n-- +goose Down\nDROP TABLE contador;\n"),
+		},
+		"00002_insere_linha.sql": &fstest.MapFile{
+			Data: []byte("-- +goose Up\nINSERT INTO contador (n) VALUES (1);\n-- +goose Down\nDELETE FROM contador;\n"),
+		},
+		"00003_recria_aux.sql": &fstest.MapFile{
+			Data: []byte("-- +goose Up\nDROP TABLE IF EXISTS aux;\nCREATE TABLE aux (id INTEGER PRIMARY KEY);\n-- +goose Down\nDROP TABLE aux;\n"),
+		},
+	}
+
+	const instancias = 4
+	bancos := make([]*sql.DB, instancias)
+	for i := range instancias {
+		db, err := Abrir(ctx, caminho, "")
+		if err != nil {
+			t.Fatalf("abrir banco %d: %v", i, err)
+		}
+		t.Cleanup(func() { _ = db.Close() })
+		bancos[i] = db
+	}
+
+	largada := make(chan struct{})
+	erros := make([]error, instancias)
+	var wg sync.WaitGroup
+	for i := range instancias {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			<-largada
+			_, erros[idx] = migrarFS(ctx, bancos[idx], fsys, opcoesMigrar{
+				tentativas: migrarTentativas,
+				esperar:    esperarComJitter,
+				log:        slog.New(slog.DiscardHandler),
+			})
+		}(i)
+	}
+	close(largada)
+	wg.Wait()
+
+	for i, err := range erros {
+		if err != nil {
+			t.Errorf("instância %d falhou: %v", i, err)
+		}
+	}
+
+	var total int
+	if err := bancos[0].QueryRowContext(ctx, "SELECT count(*) FROM contador").Scan(&total); err != nil || total != 1 {
+		t.Fatalf("contador = %d (%v); migração re-executável deveria rodar uma única vez", total, err)
+	}
+
+	var duplicadas int
+	if err := bancos[0].QueryRowContext(ctx, `
+		SELECT count(*) FROM (
+			SELECT version_id FROM goose_db_version
+			WHERE version_id > 0
+			GROUP BY version_id
+			HAVING count(*) > 1
+		)
+	`).Scan(&duplicadas); err != nil || duplicadas != 0 {
+		t.Fatalf("versões duplicadas em goose_db_version: %d (%v)", duplicadas, err)
+	}
+}

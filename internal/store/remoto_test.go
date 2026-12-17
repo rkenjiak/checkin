@@ -73,6 +73,17 @@ func TestBancoRemoto(t *testing.T) {
 	if aplicadas, err := store.Migrar(ctx, sqlDB); err != nil || len(aplicadas) != 0 {
 		t.Fatalf("2ª migração deveria ser vazia: %v (aplicadas: %d)", err, len(aplicadas))
 	}
+	var duplicadas int
+	if err := sqlDB.QueryRowContext(ctx, `
+		SELECT count(*) FROM (
+			SELECT version_id FROM goose_db_version
+			WHERE version_id > 0
+			GROUP BY version_id
+			HAVING count(*) > 1
+		)
+	`).Scan(&duplicadas); err != nil || duplicadas != 0 {
+		t.Fatalf("versões duplicadas em goose_db_version: %d (%v)", duplicadas, err)
+	}
 
 	st := store.Novo(sqlDB)
 	u, err := st.SalvarUsuario(ctx, "ana@exemplo.com", "Ana")

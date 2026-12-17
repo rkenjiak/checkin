@@ -135,7 +135,7 @@ func migrarFS(ctx context.Context, sqlDB *sql.DB, fsys fs.FS, opts opcoesMigrar)
 			return aplicadas, fmt.Errorf("preparar migrações: %w", err)
 		}
 
-		res, err := provider.Up(ctx)
+		res, err := executarMigrar(ctx, sqlDB, provider)
 		if err == nil {
 			aplicadas = append(aplicadas, res...)
 			if tentativa > 1 {
@@ -178,6 +178,44 @@ func migrarFS(ctx context.Context, sqlDB *sql.DB, fsys fs.FS, opts opcoesMigrar)
 			"erro", err,
 		)
 	}
+}
+
+func executarMigrar(ctx context.Context, sqlDB *sql.DB, provider *goose.Provider) ([]*goose.MigrationResult, error) {
+	pendente, err := provider.HasPending(ctx)
+	if err != nil || !pendente {
+		return nil, err
+	}
+	// O goose cria goose_db_version sem UNIQUE em version_id. Sem esse índice,
+	// uma migração re-executável (ex.: DROP+CREATE ou INSERT/UPDATE) rodada por
+	// duas instâncias ao mesmo tempo passaria duas vezes. Com o índice único, a
+	// 2ª instância falha no INSERT da versão dentro da mesma transação e o banco
+	// desfaz tudo com ROLLBACK.
+	if err := garantirIndiceUnicoVersao(ctx, sqlDB); err != nil {
+		return nil, err
+	}
+	return provider.Up(ctx)
+}
+
+func garantirIndiceUnicoVersao(ctx context.Context, sqlDB *sql.DB) error {
+	tx, err := sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("iniciar transação do índice de versões: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM goose_db_version
+		WHERE id NOT IN (SELECT MIN(id) FROM goose_db_version GROUP BY version_id)
+	`); err != nil {
+		return fmt.Errorf("deduplicar goose_db_version: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		CREATE UNIQUE INDEX IF NOT EXISTS goose_db_version_version_id
+		ON goose_db_version (version_id)
+	`); err != nil {
+		return fmt.Errorf("criar índice único em goose_db_version: %w", err)
+	}
+	return tx.Commit()
 }
 
 func erroMigrar(err, extra error) error {
