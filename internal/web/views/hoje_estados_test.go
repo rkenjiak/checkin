@@ -1,6 +1,7 @@
 package views
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -96,5 +97,44 @@ func TestSeloSequencia(t *testing.T) {
 				t.Errorf("%s: não deveria ter %q em %s", c.nome, e, html)
 			}
 		}
+	}
+}
+
+// O nome acessível do link do card separa o selo da dica de risco ("20
+// dias, faça hoje para manter", não "20 diasfaça…").
+func TestSeloSequencia_NomeAcessivel(t *testing.T) {
+	hoje := domain.NovaData(2026, 12, 16)
+	a := domain.Atividade{ID: 1, Nome: "Meditar", Tipo: domain.TipoSimNao, ModoMeta: domain.MetaDiaria, AlvoDia: 100}
+	r := domain.Registros{}
+	for d := hoje.SomarDias(-20); d.Antes(hoje); d = d.SomarDias(1) {
+		r[d] = 100
+	}
+	for d := hoje.SomarDias(-60); d.Antes(hoje.SomarDias(-30)); d = d.SomarDias(1) {
+		r[d] = 100 // recorde de 30, antes: sem coroa no meio
+	}
+	c, _ := domain.MontarHoje([]domain.Atividade{a}, map[int64]domain.Registros{1: r}, hoje, hoje).Card(1)
+	html := renderizar(t, corpoCard(cardHoje{CardHoje: c, Dia: hoje, EhHoje: true}))
+	texto := strings.Join(strings.Fields(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(html, "")), " ")
+	texto = strings.ReplaceAll(texto, " ,", ",") // o leitor de tela não lê o espaço antes da vírgula
+	if !strings.Contains(texto, "20 dias, faça hoje para manter") {
+		t.Errorf("nome acessível: %q", texto)
+	}
+}
+
+// X por semana (X ≥ 2) feito hoje, semana ainda não cumprida: o card não diz
+// "Comece hoje" ao lado do feito.
+func TestSeloSequencia_SemanalFeitoHojeSemComeceHoje(t *testing.T) {
+	hoje := domain.NovaData(2026, 12, 16)
+	a := domain.Atividade{ID: 1, Nome: "Correr", Tipo: domain.TipoSimNao, ModoMeta: domain.MetaSemanal, AlvoDia: 100, VezesSemana: 3}
+	h := domain.MontarHoje([]domain.Atividade{a}, map[int64]domain.Registros{1: {hoje: 100}}, hoje, hoje)
+	c, _ := h.Card(1)
+	html := renderizar(t, CardHoje(cardHoje{CardHoje: c, Dia: hoje, EhHoje: true}))
+	if strings.Contains(html, "Comece hoje") || !c.Feito {
+		t.Errorf("semanal feito hoje (1 de 3): %s", html)
+	}
+	vazio := domain.MontarHoje([]domain.Atividade{a}, nil, hoje, hoje)
+	c, _ = vazio.Card(1)
+	if html := renderizar(t, CardHoje(cardHoje{CardHoje: c, Dia: hoje, EhHoje: true})); !strings.Contains(html, "Comece hoje") {
+		t.Errorf("semanal sem nada: quero Comece hoje em %s", html)
 	}
 }

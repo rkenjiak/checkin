@@ -61,8 +61,13 @@ func InicioAvaliacao(sequenciaDesde Data, r Registros) Data {
 //   - Dias fixos: só os dias programados na meta vigente em d (os outros não
 //     contam nem quebram), cumpridos com v(d) ≥ A(d);
 //   - X por semana: cada semana seg–dom, a partir da semana inteira que
-//     contém inicio, avaliada com a meta vigente em min(domingo, hoje) e
-//     contando todos os dias dela (RN-15);
+//     contém inicio, com X da meta vigente em ref = min(domingo, hoje) e
+//     cumprida com #{d em [segunda, ref] : v(d) ≥ A(d)} ≥ X (RN-15): cada
+//     dia com o alvo vigente nele, e nunca um dia depois de hoje. Um dia da
+//     semana com meta de outro modo (a semana da troca de modo, que conta
+//     inteira, RN-18) é avaliado com a meta da semana (a de ref): a troca
+//     de modo recomeça a sequência no modo novo, e a semana dela é
+//     avaliada como semana desse modo;
 //   - Sem meta: nenhum período.
 //
 // O período que contém hoje e ainda não foi cumprido fica pendente: não
@@ -94,7 +99,15 @@ func AvaliarPeriodos(modo ModoMeta, metaEm MetaNoDia, r Registros, inicio, hoje 
 			}
 			m := metaEm(ref)
 			p := Periodo{Inicio: seg, Fim: dom, Exigidos: max(m.VezesSemana, 1)}
-			p.Feitos = diasCumpridos(m, r, seg, dom.SomarDias(1))
+			for d := seg; !d.Depois(ref); d = d.SomarDias(1) {
+				md := metaEm(d)
+				if md.Modo != m.Modo {
+					md = m
+				}
+				if md.CumpridoNoDia(r[d]) {
+					p.Feitos++
+				}
+			}
 			ps = append(ps, fechar(p, !hoje.Depois(dom)))
 		}
 	}
@@ -167,11 +180,18 @@ type EstadoSequencia struct {
 	// HojeConta: um registro hoje conta para a meta (Dias fixos: hoje é
 	// programado; Diária e X por semana: sempre).
 	HojeConta bool
+	// FeitosAtual são os dias cumpridos no período que contém hoje (X por
+	// semana: os dias da semana atual até hoje; dia: 0 ou 1).
+	FeitosAtual int
 }
 
-// ComeceHoje: sem sequência, mas hoje dá para começar uma ("Comece hoje",
-// sem destaque de erro, RF-10).
-func (e EstadoSequencia) ComeceHoje() bool { return e.TemSequencia && e.Atual == 0 && e.HojeConta }
+// ComeceHoje: sem sequência e nada cumprido ainda no período atual, mas hoje
+// dá para começar uma ("Comece hoje", sem destaque de erro, RF-10). Com hoje
+// já feito numa semana ainda não cumprida (X ≥ 2), a sequência já começou a
+// andar: nada de "Comece hoje" ao lado de "Feito hoje".
+func (e EstadoSequencia) ComeceHoje() bool {
+	return e.TemSequencia && e.Atual == 0 && e.HojeConta && e.FeitosAtual == 0
+}
 
 // NoRecorde: a sequência atual é o recorde e passa de 1 (o indicador do
 // card, RF-10).
@@ -179,16 +199,27 @@ func (e EstadoSequencia) NoRecorde() bool { return e.Atual > 1 && e.Atual == e.R
 
 // AvaliarSequencia calcula sequência, recorde e risco de uma atividade em
 // hoje, com a meta vigente dada por metaEm (nesta versão, MetaUnica da meta
-// atual) e os registros de todo o histórico dela.
+// atual) e os registros de todo o histórico dela. Sem nada a avaliar (sem
+// registro, ou o início depois de hoje), avalia só o período atual: fica
+// como uma sequência quebrada (0, período atual pendente com o que falta),
+// sem histórico.
 func AvaliarSequencia(a Atividade, metaEm MetaNoDia, r Registros, hoje Data) EstadoSequencia {
 	e := EstadoSequencia{Modo: a.ModoMeta, TemSequencia: a.ModoMeta != MetaSemMeta && a.ModoMeta.Valido()}
 	if !e.TemSequencia {
 		return e
 	}
 	e.HojeConta = a.ModoMeta != MetaDiasFixos || metaEm(hoje).DiasSemana.Tem(hoje.DiaSemana())
-	ps := AvaliarPeriodos(a.ModoMeta, metaEm, r, InicioAvaliacao(a.SequenciaDesde, r), hoje)
+	inicio := InicioAvaliacao(a.SequenciaDesde, r)
+	if inicio.Zero() || inicio.Depois(hoje) {
+		inicio = hoje
+	}
+	ps := AvaliarPeriodos(a.ModoMeta, metaEm, r, inicio, hoje)
 	e.Atual, e.Recorde = Sequencia(ps), Recorde(ps)
-	if n := len(ps); n > 0 && ps[n-1].Estado == PeriodoPendente {
+	n := len(ps)
+	if n > 0 && !ps[n-1].Fim.Antes(hoje) {
+		e.FeitosAtual = ps[n-1].Feitos
+	}
+	if n > 0 && ps[n-1].Estado == PeriodoPendente {
 		ultimo := ps[n-1]
 		e.AtualPendente = true
 		e.Faltam = ultimo.Exigidos - ultimo.Feitos

@@ -443,10 +443,17 @@ RETURNING valor;
   consulta por atividade). Progresso, seção, sequência e recorde são calculados
   em Go puro (`internal/domain`). Os registros vêm **sem janela de datas**
   (desde `DataMinimaCheckin`): a sequência começa no primeiro registro (RN-19)
-  e o recorde olha todo o histórico (RN-20).
+  e o recorde olha todo o histórico (RN-20). Só a Hoje completa e a resposta
+  htmx do check-in (que avalia a sequência só do card devolvido) leem o
+  histórico; a folha [⋯] e o check-in sem JS leem só a janela do dia
+  (`InicioJanelaHoje`) e montam a Hoje sem sequência
+  (`MontarHojeSemSequencia`). Referência: 100 atividades × 10 anos de
+  registros diários montam a Hoje em ~40 ms (`BenchmarkMontarHoje_…`).
 - Motor de períodos (`internal/domain/sequencia.go`): `AvaliarPeriodos(modo,
   metaEm, registros, inicio, hoje)` lista os períodos exigidos (dias ou
-  semanas seg–dom) como cumprido, não cumprido ou pendente; `Sequencia` e
+  semanas seg–dom) como cumprido, não cumprido ou pendente (na semana, cada
+  dia até `min(domingo, hoje)` com o alvo vigente nele; um dia com meta de
+  outro modo, na semana da troca de modo, usa a meta da semana); `Sequencia` e
   `Recorde` contam sobre essa lista. A meta entra como `MetaNoDia` (a meta
   vigente em cada data): `MetaUnica(meta atual)` hoje; a meta da época
   (`MetaVigente`) entra sem mudar o motor.

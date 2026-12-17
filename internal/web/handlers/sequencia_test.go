@@ -42,3 +42,43 @@ func TestHoje_SequenciaNoCard(t *testing.T) {
 	contem(t, card, `<span class="selo selo-marca">`, "21 dias", ", recorde")
 	naoContem(t, card, "faça hoje para manter")
 }
+
+// Contagem e Quantidade: o check-in com htmx troca o corpo do card
+// (#corpo-N) com o selo novo: somar até o alvo tira do risco; subtrair
+// abaixo do alvo volta ao risco.
+func TestCheckin_SeloContagemPorHTMX(t *testing.T) {
+	a, u := novoApp(t, true)
+	copos := a.criarCom(u, domain.EntradaAtividade{Nome: "Copos", Tipo: "CONTAGEM", Unidade: "copos", ModoMeta: "DIARIA", AlvoDia: "8"})
+	a.somar(u, copos, dia14.SomarDias(-1), 8_00)
+	a.somar(u, copos, dia14, 8_00)
+	corpo := `id="corpo-` + itoa(copos.ID) + `"`
+
+	card := esperarStatus(t, a.req("POST", urlCheckin(copos), formValor("somar", "8", dia15), opcoes{htmx: true}), http.StatusOK)
+	contem(t, card, corpo, `<span class="selo selo-marca">`, "3 dias", ", recorde")
+	naoContem(t, card, "faça hoje para manter")
+
+	card = esperarStatus(t, a.req("POST", urlCheckin(copos), formValor("subtrair", "1", dia15), opcoes{htmx: true}), http.StatusOK)
+	contem(t, card, corpo, `<span class="selo selo-pendente">`, "2 dias", "faça hoje para manter")
+}
+
+// Quantidade, correção de um dia anterior (E7): somar em ontem pela folha
+// (data=) emenda dois blocos, e o card devolvido mostra a sequência de hoje.
+func TestCheckin_SeloCorrecaoDiaAnterior(t *testing.T) {
+	a, u := novoApp(t, true)
+	agua := a.agua(u)
+	for d := dia14.SomarDias(-4); d.Antes(dia14); d = d.SomarDias(1) {
+		a.somar(u, agua, d, 2000_00) // 10–13/12
+	}
+	a.somar(u, agua, dia14, 1500_00) // parcial: quebra
+	a.somar(u, agua, dia15, 2000_00) // hoje feito
+
+	contem(t, esperarStatus(t, a.req("GET", "/", nil, opcoes{}), http.StatusOK), "1 dia")
+
+	card := esperarStatus(t, a.req("POST", urlCheckin(agua), formValor("somar", "500", dia14), opcoes{htmx: true}), http.StatusOK)
+	contem(t, card, `id="corpo-`+itoa(agua.ID)+`"`, `<span class="selo selo-marca">`, "6 dias", ", recorde")
+
+	// E o oposto: tirar de ontem abaixo do alvo quebra de novo.
+	card = esperarStatus(t, a.req("POST", urlCheckin(agua), formValor("subtrair", "1", dia14), opcoes{htmx: true}), http.StatusOK)
+	contem(t, card, "1 dia")
+	naoContem(t, card, "6 dias", ", recorde")
+}

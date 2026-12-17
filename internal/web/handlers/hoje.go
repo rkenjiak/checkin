@@ -29,7 +29,7 @@ const avisoCheckin = "checkin."
 func (h *Handlers) Hoje(w http.ResponseWriter, r *http.Request) {
 	hoje := h.hoje()
 	u := usuario(r)
-	d, err := h.lerHoje(r.Context(), u.ID)
+	d, err := h.lerHoje(r.Context(), u.ID, domain.DataMinimaCheckin)
 	if err != nil {
 		h.erroInterno(w, r, err)
 		return
@@ -58,14 +58,16 @@ func (h *Handlers) Hoje(w http.ResponseWriter, r *http.Request) {
 }
 
 // dadosHoje são as duas leituras da Hoje: atividades ativas e todo o
-// histórico de registros delas (a sequência começa no primeiro registro,
-// RN-19; o recorde olha o histórico inteiro, RN-20).
+// histórico de registros delas desde desde: DataMinimaCheckin quando a
+// sequência é exibida (ela começa no primeiro registro, RN-19; o recorde
+// olha o histórico inteiro, RN-20), senão só a janela do dia
+// (InicioJanelaHoje).
 type dadosHoje struct {
 	atividades []domain.Atividade
 	registros  map[int64]domain.Registros
 }
 
-func (h *Handlers) lerHoje(ctx context.Context, usuarioID int64) (dadosHoje, error) {
+func (h *Handlers) lerHoje(ctx context.Context, usuarioID int64, desde domain.Data) (dadosHoje, error) {
 	atividades, err := h.store.ListarAtividades(ctx, usuarioID)
 	if err != nil {
 		return dadosHoje{}, err
@@ -74,20 +76,21 @@ func (h *Handlers) lerHoje(ctx context.Context, usuarioID int64) (dadosHoje, err
 		// Sem atividade ativa não há card: os registros não importam.
 		return dadosHoje{registros: map[int64]domain.Registros{}}, nil
 	}
-	registros, err := h.store.ListarCheckinsDesde(ctx, usuarioID, domain.DataMinimaCheckin)
+	registros, err := h.store.ListarCheckinsDesde(ctx, usuarioID, desde)
 	if err != nil {
 		return dadosHoje{}, err
 	}
 	return dadosHoje{atividades: atividades, registros: registros}, nil
 }
 
-// montarHoje lê o necessário para a Hoje do dia e monta as seções.
-func (h *Handlers) montarHoje(ctx context.Context, usuarioID int64, dia, hoje domain.Data) (domain.Hoje, error) {
-	d, err := h.lerHoje(ctx, usuarioID)
+// montarHoje lê o necessário para a Hoje do dia e monta as seções, sem a
+// sequência: quem usa (folha [⋯], campo com erro) não mostra o selo.
+func (h *Handlers) montarHoje(ctx context.Context, usuarioID int64, dia domain.Data) (domain.Hoje, error) {
+	d, err := h.lerHoje(ctx, usuarioID, domain.InicioJanelaHoje(dia))
 	if err != nil {
 		return domain.Hoje{}, err
 	}
-	return domain.MontarHoje(d.atividades, d.registros, dia, hoje), nil
+	return domain.MontarHojeSemSequencia(d.atividades, d.registros, dia), nil
 }
 
 // chaveAvisoCheckin é o ?aviso= do 303 de um check-in sem JS.
@@ -180,8 +183,14 @@ func (h *Handlers) Checkin(w http.ResponseWriter, r *http.Request) {
 		if !ehHTMX(r) && acao == views.AcaoDefinir {
 			return true
 		}
+		// Sem JS, só o total do dia importa: basta a janela. Com htmx, o
+		// card devolvido mostra a sequência: todo o histórico.
+		desde := domain.InicioJanelaHoje(data)
+		if ehHTMX(r) {
+			desde = domain.DataMinimaCheckin
+		}
 		var err error
-		antes, err = h.lerHoje(r.Context(), u.ID)
+		antes, err = h.lerHoje(r.Context(), u.ID, desde)
 		if err != nil {
 			h.erroInterno(w, r, err)
 			return false
@@ -265,17 +274,19 @@ func (h *Handlers) Checkin(w http.ResponseWriter, r *http.Request) {
 	// lugar. O antes do card é o total logo antes DESTE comando (o devolvido
 	// menos o que ele mudou), não o lido: com outro registro no meio, só o
 	// comando que de fato cruzou a meta celebra. O depois é o total
-	// devolvido.
+	// devolvido. Só o card devolvido mostra o selo: a sequência (que olha
+	// todo o histórico) é avaliada uma vez, só para ele, no depois.
 	if antes.registros[a.ID] == nil {
 		antes.registros[a.ID] = domain.Registros{}
 	}
-	resumoAntes := domain.MontarHoje(antes.atividades, antes.registros, data, hoje).Resumo
+	resumoAntes := domain.MontarHojeSemSequencia(antes.atividades, antes.registros, data).Resumo
 	if acao != views.AcaoDefinir {
 		antes.registros[a.ID][data] = lido
 	}
-	vAntes := domain.MontarHoje(antes.atividades, antes.registros, data, hoje)
+	vAntes := domain.MontarHojeSemSequencia(antes.atividades, antes.registros, data)
 	antes.registros[a.ID][data] = total
-	v := domain.MontarHoje(antes.atividades, antes.registros, data, hoje)
+	v := domain.MontarHojeSemSequencia(antes.atividades, antes.registros, data)
+	v.AvaliarSequenciaDe(a.ID, antes.registros[a.ID], hoje)
 	reg := views.OpRegistro{Atividade: a, Acao: acao, Valor: valor, Dia: data, Hoje: hoje}
 	cAntes, ok1 := vAntes.Card(a.ID)
 	cDepois, ok2 := v.Card(a.ID)
@@ -314,7 +325,7 @@ func (h *Handlers) valorInvalido(w http.ResponseWriter, r *http.Request, id int6
 		h.checkinInvalido(w, r, err)
 		return
 	}
-	v, errHoje := h.montarHoje(r.Context(), usuario(r).ID, data, hoje)
+	v, errHoje := h.montarHoje(r.Context(), usuario(r).ID, data)
 	if errHoje != nil {
 		h.erroInterno(w, r, errHoje)
 		return
@@ -362,7 +373,7 @@ func (h *Handlers) Registrar(w http.ResponseWriter, r *http.Request) {
 		h.checkinInvalido(w, r, domain.ErrCheckinArquivada)
 		return
 	}
-	v, err := h.montarHoje(r.Context(), usuario(r).ID, data, hoje)
+	v, err := h.montarHoje(r.Context(), usuario(r).ID, data)
 	if err != nil {
 		h.erroInterno(w, r, err)
 		return

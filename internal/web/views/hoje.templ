@@ -233,6 +233,9 @@ templ seloSequencia(c cardHoje) {
 				}
 			}
 			if r := c.risco(); r != "" {
+				// O separador dá o nome acessível do link "20 dias, faça
+				// hoje para manter" (sem ele, "20 diasfaça…").
+				<span class="sr-only">, </span>
 				<span>{ r }</span>
 			}
 		</span>

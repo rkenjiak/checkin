@@ -191,7 +191,7 @@ func TestDataDe_ViradaDoDiaEmSaoPaulo(t *testing.T) {
 // docs/UX.md §5.3: só o registro que fecha o dia ou a semana celebra.
 func TestFechou(t *testing.T) {
 	quarta := dez(16)
-	card := func(a Atividade, r Registros) CardHoje { return novoCard(a, r, quarta, quarta) }
+	card := func(a Atividade, r Registros) CardHoje { return novoCard(a, r, quarta) }
 	diaria := Atividade{ID: 1, Tipo: TipoContagem, ModoMeta: MetaDiaria, AlvoDia: 800}
 	semanal := Atividade{ID: 2, Tipo: TipoSimNao, ModoMeta: MetaSemanal, AlvoDia: 100, VezesSemana: 2}
 	fixos := Atividade{ID: 3, Tipo: TipoSimNao, ModoMeta: MetaDiasFixos, AlvoDia: 100, DiasSemana: BitDia(time.Wednesday)}
