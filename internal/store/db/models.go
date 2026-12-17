@@ -4,15 +4,28 @@
 
 package db
 
+import (
+	"database/sql"
+)
+
 type Atividade struct {
-	ID           int64
-	UsuarioID    int64
-	Nome         string
-	Descricao    string
-	Frequencia   string
-	Meta         int64
-	CriadoEm     int64
-	AtualizadoEm int64
+	ID             int64
+	UsuarioID      int64
+	Nome           string
+	NomeChave      string
+	Descricao      string
+	Tipo           string
+	Unidade        string
+	ValoresRapidos string
+	ModoMeta       string
+	AlvoDia        sql.NullInt64
+	VezesSemana    sql.NullInt64
+	DiasSemana     sql.NullInt64
+	MetaDesde      string
+	SequenciaDesde sql.NullString
+	ArquivadaEm    sql.NullInt64
+	CriadoEm       int64
+	AtualizadoEm   int64
 }
 
 type Usuario struct {

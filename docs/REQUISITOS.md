@@ -401,12 +401,13 @@ Todos viram casos de tabela em `internal/domain`.
 
 | Tipo | Entrada no formulário | Resultado |
 |---|---|---|
-| Quantidade (ml) | 250 · 500 · 1.000 | grava `25000,50000,100000`; card `[+250 ml] [⋯]` |
+| Quantidade (ml) | 250 · 500 · 1000 | grava `25000,50000,100000`; card `[+250 ml] [⋯]` |
 | Quantidade (h) | 0,5 · 1 | grava `50,100`; card `[+0,5 h] [⋯]` |
 | Contagem (questões) | 5 · 10 | grava `500,1000`; card `[−] [+5] [⋯]` |
 | Contagem | (vazio) | grava `''`; card `[−] [+1]` |
 | Quantidade | (vazio) | grava `''`; card com campo + Adicionar |
 | Contagem | 2,5 | 422 "Use um número inteiro." |
+| Quantidade | 1.000 | 422 "Use no máximo 2 casas decimais." |
 | qualquer | 5 · 5 | 422 "Valores repetidos." |
 | qualquer | 4 valores | 422 (no máximo 3) |
 | Sim/não | 5 | ignorado; grava `''` |

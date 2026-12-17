@@ -71,41 +71,112 @@ templ camposAtividade(form FormAtividade) {
 			@erroCampo(form, "nome")
 		</div>
 		<div class="sm:col-span-3">
-			<label for={ form.idCampo("frequencia") } class="rotulo">Frequência</label>
-			<select
-				id={ form.idCampo("frequencia") }
-				name="frequencia"
-				class="campo"
-				if form.Erros["frequencia"] != "" {
-					aria-invalid="true"
-					aria-describedby={ form.idCampo("frequencia-erro") }
-				}
-			>
-				for _, f := range domain.Frequencias {
-					<option value={ string(f) } selected?={ string(f) == form.Frequencia }>{ f.Rotulo() }</option>
+			<label for={ form.idCampo("tipo") } class="rotulo">Tipo</label>
+			<select id={ form.idCampo("tipo") } name="tipo" class="campo" { form.attrsErro("tipo")... }>
+				for _, t := range domain.TiposRegistro {
+					<option value={ string(t) } selected?={ string(t) == form.Tipo }>{ t.Rotulo() }</option>
 				}
 			</select>
-			@erroCampo(form, "frequencia")
+			@erroCampo(form, "tipo")
 		</div>
 		<div class="sm:col-span-3">
-			<label for={ form.idCampo("meta") } class="rotulo">Meta (vezes por período)</label>
+			<label for={ form.idCampo("unidade") } class="rotulo">
+				Unidade <span class="font-normal text-texto-suave">(Contagem e Quantidade)</span>
+			</label>
 			<input
-				id={ form.idCampo("meta") }
-				name="meta"
+				id={ form.idCampo("unidade") }
+				name="unidade"
+				type="text"
+				value={ form.Unidade }
+				maxlength={ fmt.Sprint(domain.TamanhoMaxUnidade) }
+				placeholder="Ex.: km, ml, páginas"
+				class="campo"
+				{ form.attrsErro("unidade")... }
+			/>
+			@erroCampo(form, "unidade")
+		</div>
+		<fieldset class="sm:col-span-6" { form.attrsErroGrupo("valores_rapidos")... }>
+			<legend class="rotulo">
+				Valores rápidos <span class="font-normal text-texto-suave">(opcional, até { fmt.Sprint(domain.MaxValoresRapidos) }; Contagem e Quantidade)</span>
+			</legend>
+			<div class="grid grid-cols-3 gap-2">
+				for i, v := range form.ValoresRapidos {
+					<input
+						id={ form.idCampo(fmt.Sprintf("valor-rapido-%d", i+1)) }
+						name="valor_rapido"
+						type="text"
+						inputmode="decimal"
+						value={ v }
+						aria-label={ fmt.Sprintf("Valor rápido %d", i+1) }
+						class="campo"
+						{ form.attrsErro("valores_rapidos")... }
+					/>
+				}
+			</div>
+			@erroCampo(form, "valores_rapidos")
+		</fieldset>
+		<div class="sm:col-span-3">
+			<label for={ form.idCampo("modo_meta") } class="rotulo">Meta</label>
+			<select id={ form.idCampo("modo_meta") } name="modo_meta" class="campo" { form.attrsErro("modo_meta")... }>
+				for _, m := range domain.ModosMeta {
+					<option value={ string(m) } selected?={ string(m) == form.ModoMeta }>{ m.Rotulo() }</option>
+				}
+			</select>
+			@erroCampo(form, "modo_meta")
+		</div>
+		<div class="sm:col-span-3">
+			<label for={ form.idCampo("alvo_dia") } class="rotulo">
+				Alvo do dia <span class="font-normal text-texto-suave">(Contagem e Quantidade)</span>
+			</label>
+			<input
+				id={ form.idCampo("alvo_dia") }
+				name="alvo_dia"
+				type="text"
+				inputmode="decimal"
+				value={ form.AlvoDia }
+				class="campo"
+				{ form.attrsErro("alvo_dia")... }
+			/>
+			@erroCampo(form, "alvo_dia")
+		</div>
+		<div class="sm:col-span-2">
+			<label for={ form.idCampo("vezes_semana") } class="rotulo">
+				Vezes por semana <span class="font-normal text-texto-suave">(X por semana)</span>
+			</label>
+			<input
+				id={ form.idCampo("vezes_semana") }
+				name="vezes_semana"
 				type="number"
 				inputmode="numeric"
-				min={ fmt.Sprint(domain.MetaMin) }
-				max={ fmt.Sprint(domain.MetaMax) }
-				value={ form.Meta }
-				required
+				min={ fmt.Sprint(domain.VezesSemanaMin) }
+				max={ fmt.Sprint(domain.VezesSemanaMax) }
+				value={ form.VezesSemana }
 				class="campo"
-				if form.Erros["meta"] != "" {
-					aria-invalid="true"
-					aria-describedby={ form.idCampo("meta-erro") }
-				}
+				{ form.attrsErro("vezes_semana")... }
 			/>
-			@erroCampo(form, "meta")
+			@erroCampo(form, "vezes_semana")
 		</div>
+		<fieldset class="sm:col-span-4" { form.attrsErroGrupo("dias_semana")... }>
+			<legend class="rotulo">Dias <span class="font-normal text-texto-suave">(Dias fixos)</span></legend>
+			<div class="flex flex-wrap gap-3">
+				for i, d := range domain.DiasDaSemana {
+					<label class="flex items-center gap-1 text-sm">
+						<input
+							type="checkbox"
+							name="dias"
+							value={ fmt.Sprint(i) }
+							checked?={ form.diaMarcado(i) }
+							aria-label={ domain.NomeDia(d) }
+							if form.Erros["dias_semana"] != "" {
+								aria-invalid="true"
+							}
+						/>
+						{ domain.NomeCurtoDia(d) }
+					</label>
+				}
+			</div>
+			@erroCampo(form, "dias_semana")
+		</fieldset>
 		<div class="sm:col-span-6">
 			<label for={ form.idCampo("descricao") } class="rotulo">
 				Descrição <span class="font-normal text-texto-suave">(opcional)</span>
