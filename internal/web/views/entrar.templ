@@ -2,13 +2,13 @@ package views
 
 templ PaginaEntrar(p Pagina, erro string) {
 	@Base(p) {
-		<div class="mx-auto max-w-sm cartao p-8 text-center">
+		@Cartao("mx-auto max-w-sm p-8 text-center") {
 			<h1 class="text-xl font-semibold">Entrar no CheckIn</h1>
-			<p class="mt-2 text-sm text-texto-secundario">Acompanhe seus hábitos com check-ins simples.</p>
-			if erro != "" {
-				<p role="alert" class="mt-4 rounded-lg bg-perigo-suave px-3 py-2 text-sm text-perigo-texto">{ erro }</p>
+			<p class="mt-2 mb-4 text-sm text-texto-secundario">Acompanhe seus hábitos com check-ins simples.</p>
+			@ErroFormulario(erro)
+			@Botao(OpBotao{Variante: BotaoPrimario, Href: "/auth/google", Classe: "mt-2 w-full"}) {
+				Entrar com Google
 			}
-			<a href="/auth/google" class="botao botao-primario mt-6 w-full">Entrar com Google</a>
-		</div>
+		}
 	}
 }

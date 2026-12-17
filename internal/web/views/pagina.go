@@ -7,8 +7,6 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/a-h/templ"
-
 	"checkin/internal/domain"
 )
 
@@ -22,8 +20,10 @@ type Pagina struct {
 
 // htmxConfig: por padrão o htmx 2 não troca o conteúdo em respostas 4xx;
 // liberamos o 422 para exibir os erros de validação do formulário.
-// includeIndicatorStyles=false evita o <style> inline (bloqueado pela CSP).
-const htmxConfig = `{"includeIndicatorStyles":false,"responseHandling":[` +
+// includeIndicatorStyles=false evita o <style> inline e allowEval=false
+// desliga hx-on, filtros em hx-trigger e js: em hx-vals (CSP script-src 'self',
+// docs/IDENTIDADE_VISUAL.md §12).
+const htmxConfig = `{"allowEval":false,"includeIndicatorStyles":false,"responseHandling":[` +
 	`{"code":"204","swap":false},{"code":"[23]..","swap":true},` +
 	`{"code":"422","swap":true},{"code":"[45]..","swap":false,"error":true}]}`
 
@@ -90,24 +90,6 @@ func FormVazio() FormAtividade {
 	return FormAtividade{Tipo: string(domain.TipoSimNao), ModoMeta: string(domain.MetaDiaria)}
 }
 
-// attrsErro marca o campo (input/select/checkbox) como inválido e o liga à
-// mensagem de erro.
-func (f FormAtividade) attrsErro(campo string) templ.Attributes {
-	if f.Erros[campo] == "" {
-		return nil
-	}
-	return templ.Attributes{"aria-invalid": "true", "aria-describedby": f.idCampo(campo + "-erro")}
-}
-
-// attrsErroGrupo liga um <fieldset> à mensagem de erro (aria-invalid fica nos
-// campos de dentro).
-func (f FormAtividade) attrsErroGrupo(campo string) templ.Attributes {
-	if f.Erros[campo] == "" {
-		return nil
-	}
-	return templ.Attributes{"aria-describedby": f.idCampo(campo + "-erro")}
-}
-
 func (f FormAtividade) diaMarcado(i int) bool {
 	return slices.Contains(f.DiasSemana, strconv.Itoa(i))
 }
@@ -122,6 +104,20 @@ func (f FormAtividade) prefixoID() string {
 }
 
 func (f FormAtividade) idCampo(campo string) string { return f.prefixoID() + "-" + campo }
+
+// campo monta as opções dos componentes Campo/Grupo para um campo do
+// formulário, com o erro de validação dele (se houver). A mensagem de erro
+// fica em idCampo(nome)+"-erro".
+func (f FormAtividade) campo(nome, rotulo, nota, classe string) OpCampo {
+	return OpCampo{
+		ID:     f.idCampo(nome),
+		Nome:   nome,
+		Rotulo: rotulo,
+		Nota:   nota,
+		Erro:   f.Erros[nome],
+		Classe: classe,
+	}
+}
 
 func (f FormAtividade) acao() string {
 	if f.novo() {
