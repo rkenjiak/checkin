@@ -135,7 +135,10 @@ type OpMarcador struct {
 	RotuloAcessivel string // aria-label, quando o visível é abreviado ("S" → "segunda")
 	Marcado         bool
 	Invalido        bool // aria-invalid (o erro fica no Grupo)
-	Foco            bool // autofocus (primeiro controle do primeiro grupo com erro)
+	// Atributos extras do input: no formulário, os de OpCampo.AtributosItem
+	// (aria-invalid + aria-describedby do erro e autofocus). Não use junto de
+	// Invalido.
+	Atributos templ.Attributes
 }
 
 func (o OpMarcador) tipo() string {

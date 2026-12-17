@@ -348,8 +348,9 @@ func TestFormulario_GruposComErro(t *testing.T) {
 		t.Fatalf("esperava 7 dias, achei %d", len(dias))
 	}
 	for _, in := range dias {
-		if !strings.Contains(in, `aria-invalid="true"`) || !strings.Contains(in, `aria-label=`) {
-			t.Errorf("dia sem aria-invalid/aria-label: %s", in)
+		if !strings.Contains(in, `aria-invalid="true"`) || !strings.Contains(in, `aria-label=`) ||
+			!strings.Contains(in, `aria-describedby="nova-dias_semana-erro"`) {
+			t.Errorf("dia sem aria-invalid/aria-describedby/aria-label: %s", in)
 		}
 	}
 }

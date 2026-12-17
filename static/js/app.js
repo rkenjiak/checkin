@@ -97,9 +97,10 @@ document.addEventListener("change", (evento) => {
   }
 
   if (alvo.name === "unidade_opcao") {
-    const livre = form.querySelector("[data-unidade-livre]");
+    // Sem focar o campo livre: roubaria o foco de quem navega pelos chips
+    // com as setas do teclado.
     if (alvo.value === "outra") {
-      if (livre) livre.focus();
+      const livre = form.querySelector("[data-unidade-livre]");
       ecoarUnidade(form, livre ? livre.value : "");
       return;
     }
@@ -122,13 +123,18 @@ function ecoarUnidade(form, unidade) {
 }
 
 // Sugere valores rápidos pela unidade SÓ se todos os campos estiverem vazios:
-// nunca sobrescreve o que o usuário digitou (ou o que já estava salvo).
+// nunca sobrescreve o que o usuário digitou (ou o que já estava salvo). O tipo
+// marcado pode ter teto (data-maximo, ex.: Contagem até 999): o que passa dele
+// não é sugerido.
 function sugerirValores(form, sugestoes) {
   if (!sugestoes) return;
   const campos = Array.from(form.querySelectorAll("[data-valor-rapido]"));
   if (campos.some((campo) => campo.value.trim() !== "")) return;
+  const tipo = form.querySelector('input[name="tipo"]:checked');
+  const maximo = tipo && tipo.dataset.maximo ? Number(tipo.dataset.maximo) : Infinity;
   sugestoes
     .split(" ")
+    .filter((valor) => Number(valor) <= maximo)
     .slice(0, campos.length)
     .forEach((valor, i) => {
       campos[i].value = valor;

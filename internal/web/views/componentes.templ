@@ -80,9 +80,7 @@ templ Marcador(o OpMarcador) {
 			if o.Invalido {
 				aria-invalid="true"
 			}
-			if o.Foco {
-				autofocus
-			}
+			{ o.Atributos... }
 		/>
 		{ o.Rotulo }
 	</label>

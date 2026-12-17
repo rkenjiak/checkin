@@ -62,7 +62,8 @@ type sugestaoUnidade struct {
 }
 
 // unidadesSugeridas são os chips de unidade, na ordem da tela (UX §3.6).
-// Sugestões inteiras: servem também para Contagem.
+// Sugestões inteiras; com Contagem, o app.js descarta as acima do máximo do
+// tipo (data-maximo no cartão de Contagem).
 var unidadesSugeridas = []sugestaoUnidade{
 	{"km", "1 5 10"},
 	{"min", "15 30 60"},
@@ -117,6 +118,8 @@ func FormDeAtividade(a domain.Atividade) FormAtividade {
 	}
 	if a.VezesSemana > 0 {
 		f.VezesSemana = strconv.Itoa(a.VezesSemana)
+	} else {
+		f.VezesSemana = FormVazio().VezesSemana // valor inicial do stepper
 	}
 	for i, d := range domain.DiasDaSemana {
 		if a.DiasSemana.Tem(d) {
@@ -263,11 +266,16 @@ var opcoesMeta = []opcaoMeta{
 	{domain.MetaSemMeta, "meta-sem", "Sem meta"},
 }
 
-// atributosTipo são os do i-ésimo cartão de tipo: erro/foco e, no data-modo,
-// o inputmode que os campos numéricos devem usar com esse tipo (app.js).
+// atributosTipo são os do i-ésimo cartão de tipo: erro/foco, o inputmode que
+// os campos numéricos devem usar com esse tipo (data-modo-numero) e, em
+// Contagem, o valor máximo (data-maximo), ambos lidos pelo app.js.
 func atributosTipo(grupo OpCampo, i int, tipo domain.TipoRegistro) templ.Attributes {
 	attrs := grupo.AtributosItem(i)
 	attrs["data-modo-numero"] = modoNumeroDoTipo(string(tipo))
+	if tipo == domain.TipoContagem {
+		// Teto das sugestões de valores rápidos no app.js.
+		attrs["data-maximo"] = domain.ContagemMax.Entrada()
+	}
 	return attrs
 }
 

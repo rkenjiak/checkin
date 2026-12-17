@@ -190,7 +190,7 @@ templ FormularioAtividade(form FormAtividade) {
 templ campoTipo(form FormAtividade) {
 	{{ tipo := form.campo("tipo", "Como você registra?") }}
 	@Grupo(tipo) {
-		<div class="grid grid-cols-3 gap-2">
+		<div class="grid grid-cols-1 gap-2 min-[380px]:grid-cols-3">
 			for i, o := range opcoesTipo {
 				@Opcao(OpOpcao{
 					Variante:  OpcaoCartao,
@@ -215,6 +215,11 @@ templ campoUnidade(form FormAtividade) {
 	if !form.novo() {
 		{{ unidade.Dica = "Trocar a unidade não converte os valores já registrados." }}
 	}
+	// Com "outra" marcada, o foco do erro vai para o campo livre; senão, para
+	// o primeiro chip.
+	{{ chips, livre := unidade, unidade }}
+	{{ chips.Foco = unidade.Foco && !form.unidadeOutraMarcada() }}
+	{{ livre.Foco = unidade.Foco && form.unidadeOutraMarcada() }}
 	@Grupo(unidade) {
 		<div class="flex flex-wrap gap-2">
 			for i, s := range unidadesSugeridas {
@@ -223,7 +228,7 @@ templ campoUnidade(form FormAtividade) {
 					Valor:     s.Unidade,
 					Rotulo:    s.Unidade,
 					Marcado:   form.unidadeMarcada(s.Unidade),
-					Atributos: atributosChipUnidade(unidade, i, s.Sugestoes),
+					Atributos: atributosChipUnidade(chips, i, s.Sugestoes),
 				})
 			}
 			@Opcao(OpOpcao{
@@ -250,7 +255,7 @@ templ campoUnidade(form FormAtividade) {
 				autocomplete="off"
 				placeholder="Ex.: questões"
 				data-unidade-livre
-				{ unidade.AtributosErro()... }
+				{ livre.AtributosItem(0)... }
 			/>
 		</div>
 	}
@@ -359,8 +364,7 @@ templ campoMeta(form FormAtividade) {
 					Rotulo:          domain.NomeCurtoDia(d),
 					RotuloAcessivel: domain.NomeDia(d),
 					Marcado:         form.diaMarcado(i),
-					Invalido:        dias.Erro != "",
-					Foco:            dias.Foco && i == 0,
+					Atributos:       dias.AtributosItem(i),
 				})
 			}
 		</div>

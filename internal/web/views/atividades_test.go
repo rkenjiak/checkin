@@ -57,6 +57,14 @@ func TestFormulario_AutofocusNoPrimeiroErro(t *testing.T) {
 		})
 	}
 
+	// Erro na unidade com "outra" marcada: o foco vai para o campo livre.
+	f0 := FormDeEntrada(0, domain.EntradaAtividade{Tipo: "QUANTIDADE", ModoMeta: "DIARIA"}, true,
+		domain.ErrosValidacao{"unidade": "Informe a unidade.", "alvo_dia": "x"})
+	focos := reAutofocus.FindAllString(renderizar(t, FormularioAtividade(f0)), -1)
+	if len(focos) != 1 || !strings.Contains(focos[0], `name="unidade"`) || strings.Contains(focos[0], "unidade_opcao") {
+		t.Errorf("outra marcada: autofocus em %q, quero só o campo livre", focos)
+	}
+
 	html := renderizar(t, FormularioAtividade(FormVazio()))
 	if reAutofocus.MatchString(html) {
 		t.Error("sem erro, nada de autofocus")
@@ -163,6 +171,24 @@ func TestFormulario_Edicao(t *testing.T) {
 		`id="tipo-quantidade" name="tipo" value="QUANTIDADE" checked`,
 	)
 	naoContemNenhum(t, html, "Criar atividade")
+
+	// Sem X por semana salvo, o stepper começa em 3, como no formulário novo.
+	if f := FormDeAtividade(a); f.VezesSemana != FormVazio().VezesSemana || f.VezesSemana != "3" {
+		t.Errorf("VezesSemana = %q, quero 3", f.VezesSemana)
+	}
+	a.ModoMeta, a.VezesSemana = domain.MetaSemanal, 5
+	if f := FormDeAtividade(a); f.VezesSemana != "5" {
+		t.Errorf("VezesSemana = %q, quero 5", f.VezesSemana)
+	}
+}
+
+// O app.js filtra as sugestões de valores rápidos pelo teto do tipo marcado.
+func TestFormulario_TetoDeContagemParaSugestoes(t *testing.T) {
+	html := renderizar(t, FormularioAtividade(FormVazio()))
+	contemTodos(t, html, `id="tipo-contagem" name="tipo" value="CONTAGEM"`, `data-maximo="999"`)
+	if n := strings.Count(html, "data-maximo="); n != 1 {
+		t.Errorf("data-maximo aparece %d vezes, quero só em Contagem", n)
+	}
 }
 
 func TestPaginaAtividades(t *testing.T) {
