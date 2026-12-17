@@ -62,15 +62,16 @@ generate: $(SQLC) $(TAILWIND) ## Gera templ, sqlc e CSS
 # Ícones PNG (PWA, iOS e favicon de reserva) a partir dos SVG. Gerados uma vez
 # e commitados; rode de novo só quando os SVG mudarem. Precisa do ImageMagick.
 IMG      := static/img
+MAGICK   ?= $(shell command -v magick 2>/dev/null || echo convert)
 PNG_OPTS := -background none -density 1536 -strip -define png:exclude-chunks=date,time -depth 8
 
 .PHONY: icones
 icones: ## Regera os ícones PNG a partir dos SVG (precisa do ImageMagick)
-	convert $(PNG_OPTS) $(IMG)/favicon.svg -resize 32x32 $(IMG)/favicon-32.png
-	convert $(PNG_OPTS) assets/apple-touch-icon.svg -resize 180x180 -background '#BD4919' -flatten -alpha off $(IMG)/apple-touch-icon.png
-	convert $(PNG_OPTS) $(IMG)/icon.svg -resize 192x192 $(IMG)/icon-192.png
-	convert $(PNG_OPTS) $(IMG)/icon.svg -resize 512x512 $(IMG)/icon-512.png
-	convert $(subst 1536,288,$(PNG_OPTS)) assets/icon-maskable.svg -resize 512x512 -background '#BD4919' -flatten -alpha off $(IMG)/icon-maskable-512.png
+	$(MAGICK) $(PNG_OPTS) $(IMG)/favicon.svg -resize 32x32 $(IMG)/favicon-32.png
+	$(MAGICK) $(PNG_OPTS) assets/apple-touch-icon.svg -resize 180x180 -background '#BD4919' -flatten -alpha off $(IMG)/apple-touch-icon.png
+	$(MAGICK) $(PNG_OPTS) $(IMG)/icon.svg -resize 192x192 $(IMG)/icon-192.png
+	$(MAGICK) $(PNG_OPTS) $(IMG)/icon.svg -resize 512x512 $(IMG)/icon-512.png
+	$(MAGICK) $(subst 1536,288,$(PNG_OPTS)) assets/icon-maskable.svg -resize 512x512 -background '#BD4919' -flatten -alpha off $(IMG)/icon-maskable-512.png
 
 .PHONY: migracao
 migracao: ## Cria nova migração: make migracao nome=adiciona_checkins

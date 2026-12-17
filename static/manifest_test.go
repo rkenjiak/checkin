@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"image"
+	"image/color"
 	_ "image/png"
 	"io/fs"
 	"mime"
@@ -53,21 +54,56 @@ func TestManifestHandler(t *testing.T) {
 func TestManifest_Icones(t *testing.T) {
 	m := Manifest()
 	propositos := map[string]bool{}
-	for _, ic := range append(m.Icons, m.Shortcuts[0].Icons...) {
+	for _, ic := range m.Icons {
 		propositos[ic.Sizes+" "+ic.Purpose] = true
-		if ic.Type != "image/png" || !strings.HasPrefix(ic.Src, Prefixo+"img/") || !strings.Contains(ic.Src, "?v=") {
-			t.Errorf("ícone %+v", ic)
-		}
-		nome := strings.TrimPrefix(ic.Src[:strings.Index(ic.Src, "?")], Prefixo)
-		conferirPNG(t, nome, ic.Sizes)
+		conferirIcone(t, ic)
 	}
 	for _, k := range []string{"192x192 any", "512x512 any", "512x512 maskable"} {
 		if !propositos[k] {
 			t.Errorf("falta ícone %s", k)
 		}
 	}
-	if len(m.Shortcuts) != 1 || m.Shortcuts[0].Name != "Nova atividade" || m.Shortcuts[0].URL != "/atividades/nova" {
-		t.Errorf("atalhos = %+v", m.Shortcuts)
+	if len(m.Shortcuts) != 1 {
+		t.Fatalf("atalhos = %+v, quero 1", m.Shortcuts)
+	}
+	if m.Shortcuts[0].Name != "Nova atividade" || m.Shortcuts[0].URL != "/atividades/nova" {
+		t.Errorf("atalho = %+v", m.Shortcuts[0])
+	}
+	for _, ic := range m.Shortcuts[0].Icons {
+		conferirIcone(t, ic)
+	}
+}
+
+func conferirIcone(t *testing.T, ic IconeManifest) {
+	t.Helper()
+	caminho, _, ok := strings.Cut(ic.Src, "?v=")
+	if ic.Type != "image/png" || !strings.HasPrefix(caminho, Prefixo+"img/") || !ok {
+		t.Errorf("ícone %+v", ic)
+		return
+	}
+	conferirPNG(t, strings.TrimPrefix(caminho, Prefixo), ic.Sizes)
+}
+
+// iOS pinta de preto o transparente e o maskable é recortado: os dois são
+// opacos, com o fundo da marca nos cantos.
+func TestIcones_OpacosComFundoDaMarca(t *testing.T) {
+	for _, nome := range []string{"img/apple-touch-icon.png", "img/icon-maskable-512.png"} {
+		f, err := FS.Open(nome)
+		if err != nil {
+			t.Fatal(err)
+		}
+		img, _, err := image.Decode(f)
+		_ = f.Close()
+		if err != nil {
+			t.Fatalf("%s: %v", nome, err)
+		}
+		b := img.Bounds()
+		for _, p := range []image.Point{b.Min, {b.Max.X - 1, b.Min.Y}, {b.Min.X, b.Max.Y - 1}, {b.Max.X - 1, b.Max.Y - 1}} {
+			c := color.NRGBAModel.Convert(img.At(p.X, p.Y)).(color.NRGBA)
+			if c != (color.NRGBA{0xBD, 0x49, 0x19, 0xFF}) {
+				t.Errorf("%s: canto %v = %v, quero #BD4919 opaco", nome, p, c)
+			}
+		}
 	}
 }
 

@@ -2,6 +2,7 @@ package handlers_test
 
 import (
 	"net/http"
+	"regexp"
 	"testing"
 )
 
@@ -15,6 +16,16 @@ func TestPWA_RotasPublicasNaRaiz(t *testing.T) {
 		t.Errorf("Content-Type = %q", ct)
 	}
 	contem(t, corpo, `"start_url": "/"`, `"display": "standalone"`, `"Nova atividade"`)
+	if cc := res.Header.Get("Cache-Control"); cc != "public, max-age=300" {
+		t.Errorf("manifest Cache-Control = %q", cc)
+	}
+	for _, m := range reSrcIcone.FindAllStringSubmatch(corpo, -1) {
+		res := a.req("GET", m[1], nil, opcoes{})
+		esperarStatus(t, res, http.StatusOK)
+		if ct := res.Header.Get("Content-Type"); ct != "image/png" {
+			t.Errorf("%s: Content-Type = %q", m[1], ct)
+		}
+	}
 
 	for _, caminho := range []string{"/apple-touch-icon.png", "/apple-touch-icon-precomposed.png"} {
 		res := a.req("GET", caminho, nil, opcoes{})
@@ -22,8 +33,13 @@ func TestPWA_RotasPublicasNaRaiz(t *testing.T) {
 		if ct := res.Header.Get("Content-Type"); ct != "image/png" {
 			t.Errorf("%s: Content-Type = %q", caminho, ct)
 		}
+		if cc := res.Header.Get("Cache-Control"); cc != "public, max-age=86400" {
+			t.Errorf("%s: Cache-Control = %q", caminho, cc)
+		}
 	}
 }
+
+var reSrcIcone = regexp.MustCompile(`"src": "([^"]+)"`)
 
 // O <head> aponta favicon (só o ✓), reserva PNG, apple-touch-icon, manifest
 // e as metas do iOS, também na tela de login.
@@ -31,11 +47,12 @@ func TestPWA_HeadComIconesEMetas(t *testing.T) {
 	a, _ := novoApp(t, false)
 	corpo := esperarStatus(t, a.req("GET", "/entrar", nil, opcoes{}), http.StatusOK)
 	contem(t, corpo,
-		`<link rel="icon" href="/static/img/favicon.svg?v=`,
+		`<link rel="icon" href="/static/img/favicon.svg?v=`, `sizes="any" type="image/svg+xml"`,
 		`<link rel="icon" href="/static/img/favicon-32.png?v=`,
 		`<link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png?v=`,
 		`<link rel="manifest" href="/manifest.webmanifest">`,
 		`<meta name="apple-mobile-web-app-capable" content="yes">`,
+		`<meta name="mobile-web-app-capable" content="yes">`,
 		`<meta name="apple-mobile-web-app-title" content="CheckIn">`,
 		`<meta name="apple-mobile-web-app-status-bar-style" content="default">`,
 	)

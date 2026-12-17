@@ -1,10 +1,12 @@
 package static
 
 import (
+	"bytes"
 	"encoding/json"
 	"mime"
 	"net/http"
 	"sync"
+	"time"
 )
 
 // Tipos que o pacote mime do Go não conhece em todo sistema (ele também lê
@@ -99,7 +101,7 @@ var (
 // ManifestHandler serve o manifest em CaminhoManifest. Ele não leva ?v=, então
 // fica pouco tempo em cache; os ícones que ele aponta, sim, são imutáveis.
 func ManifestHandler() http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		manifestUma.Do(func() {
 			b, err := json.MarshalIndent(Manifest(), "", "  ")
 			if err != nil {
@@ -109,7 +111,7 @@ func ManifestHandler() http.Handler {
 		})
 		w.Header().Set("Content-Type", mime.TypeByExtension(".webmanifest"))
 		w.Header().Set("Cache-Control", "public, max-age=300")
-		_, _ = w.Write(manifestJSON)
+		http.ServeContent(w, r, "manifest.webmanifest", time.Time{}, bytes.NewReader(manifestJSON))
 	})
 }
 
