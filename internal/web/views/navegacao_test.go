@@ -82,7 +82,7 @@ func TestNavegacao_Cabecalho(t *testing.T) {
 
 // Login: sem navegação nenhuma.
 func TestNavegacao_LoginSemAbas(t *testing.T) {
-	html := renderizar(t, PaginaEntrar(Pagina{Titulo: "Entrar"}, ""))
+	html := renderizar(t, PaginaEntrar(Pagina{Titulo: "Entrar"}, OpEntrar{}))
 	naoContemNenhum(t, html, "barra-inferior", "Navegação principal", `href="/atividades/nova"`, "data-barra-inferior")
 }
 

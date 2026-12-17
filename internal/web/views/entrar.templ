@@ -1,14 +1,22 @@
 package views
 
-templ PaginaEntrar(p Pagina, erro string) {
+templ PaginaEntrar(p Pagina, o OpEntrar) {
 	@Base(p) {
 		@Cartao("mx-auto max-w-sm p-8 text-center") {
 			<h1 class="text-xl font-semibold">Entrar no CheckIn</h1>
-			<p class="mt-2 mb-4 text-sm text-texto-secundario">Acompanhe seus hábitos com check-ins simples.</p>
-			@ErroFormulario(erro)
-			@Botao(OpBotao{Variante: BotaoPrimario, Href: "/auth/google", Classe: "mt-2 w-full"}) {
-				Entrar com Google
+			<p class="mt-2 mb-4 text-sm text-texto-secundario">Seus hábitos, um toque por dia.</p>
+			if o.Info != "" {
+				<p role="status" class="mb-2 text-sm font-medium">{ o.Info }</p>
 			}
+			@ErroFormulario(o.Erro)
+			@Botao(OpBotao{Variante: BotaoPrimario, Href: o.href(), Classe: "mt-2 w-full"}) {
+				if o.OutraConta {
+					Usar outra conta
+				} else {
+					Entrar com Google
+				}
+			}
+			<p class="mt-3 text-xs text-texto-secundario">Usamos só seu nome e e-mail.</p>
 		}
 	}
 }
