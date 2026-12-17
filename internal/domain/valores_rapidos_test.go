@@ -17,7 +17,8 @@ func TestValidarValoresRapidos(t *testing.T) {
 		grava    string // serializado; ignorado se erro != ""
 		erro     string
 	}{
-		{"quantidade ml", domain.TipoQuantidade, []string{"250", "500", "1.000"}, "25000,50000,100000", ""},
+		{"quantidade ml", domain.TipoQuantidade, []string{"250", "500", "1000"}, "25000,50000,100000", ""},
+		{"quantidade 1.000 é decimal com 3 casas", domain.TipoQuantidade, []string{"1.000"}, "", "Use no máximo 2 casas decimais."},
 		{"quantidade h", domain.TipoQuantidade, []string{"0,5", "1"}, "50,100", ""},
 		{"contagem questões", domain.TipoContagem, []string{"5", "10"}, "500,1000", ""},
 		{"contagem vazia", domain.TipoContagem, []string{"", " ", ""}, "", ""},

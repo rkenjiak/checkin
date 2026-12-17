@@ -95,7 +95,7 @@ templ camposAtividade(form FormAtividade) {
 			/>
 			@erroCampo(form, "unidade")
 		</div>
-		<fieldset class="sm:col-span-6" { form.attrsErro("valores_rapidos")... }>
+		<fieldset class="sm:col-span-6" { form.attrsErroGrupo("valores_rapidos")... }>
 			<legend class="rotulo">
 				Valores rápidos <span class="font-normal text-texto-suave">(opcional, até { fmt.Sprint(domain.MaxValoresRapidos) }; Contagem e Quantidade)</span>
 			</legend>
@@ -156,7 +156,7 @@ templ camposAtividade(form FormAtividade) {
 			/>
 			@erroCampo(form, "vezes_semana")
 		</div>
-		<fieldset class="sm:col-span-4" { form.attrsErro("dias_semana")... }>
+		<fieldset class="sm:col-span-4" { form.attrsErroGrupo("dias_semana")... }>
 			<legend class="rotulo">Dias <span class="font-normal text-texto-suave">(Dias fixos)</span></legend>
 			<div class="flex flex-wrap gap-3">
 				for i, d := range domain.DiasDaSemana {
@@ -167,6 +167,9 @@ templ camposAtividade(form FormAtividade) {
 							value={ fmt.Sprint(i) }
 							checked?={ form.diaMarcado(i) }
 							aria-label={ domain.NomeDia(d) }
+							if form.Erros["dias_semana"] != "" {
+								aria-invalid="true"
+							}
 						/>
 						{ domain.NomeCurtoDia(d) }
 					</label>

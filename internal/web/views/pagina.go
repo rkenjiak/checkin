@@ -55,7 +55,8 @@ func FormDeEntrada(id int64, e domain.EntradaAtividade, erros domain.ErrosValida
 }
 
 // FormDeAtividade preenche o formulário de edição com uma atividade existente.
-// Os números saem no formato pt-BR, que o domínio lê de volta.
+// Os números saem sem milhar e com "," decimal (Centesimos.Entrada), que o
+// domínio lê de volta sem ambiguidade.
 func FormDeAtividade(a domain.Atividade) FormAtividade {
 	f := FormAtividade{
 		ID:        a.ID,
@@ -67,11 +68,11 @@ func FormDeAtividade(a domain.Atividade) FormAtividade {
 	}
 	for i, v := range a.ValoresRapidos {
 		if i < len(f.ValoresRapidos) {
-			f.ValoresRapidos[i] = v.String()
+			f.ValoresRapidos[i] = v.Entrada()
 		}
 	}
 	if a.Tipo != domain.TipoSimNao && a.AlvoDia > 0 {
-		f.AlvoDia = a.AlvoDia.String()
+		f.AlvoDia = a.AlvoDia.Entrada()
 	}
 	if a.VezesSemana > 0 {
 		f.VezesSemana = strconv.Itoa(a.VezesSemana)
@@ -89,12 +90,22 @@ func FormVazio() FormAtividade {
 	return FormAtividade{Tipo: string(domain.TipoSimNao), ModoMeta: string(domain.MetaDiaria)}
 }
 
-// attrsErro marca o campo como inválido e o liga à mensagem de erro.
+// attrsErro marca o campo (input/select/checkbox) como inválido e o liga à
+// mensagem de erro.
 func (f FormAtividade) attrsErro(campo string) templ.Attributes {
 	if f.Erros[campo] == "" {
 		return nil
 	}
 	return templ.Attributes{"aria-invalid": "true", "aria-describedby": f.idCampo(campo + "-erro")}
+}
+
+// attrsErroGrupo liga um <fieldset> à mensagem de erro (aria-invalid fica nos
+// campos de dentro).
+func (f FormAtividade) attrsErroGrupo(campo string) templ.Attributes {
+	if f.Erros[campo] == "" {
+		return nil
+	}
+	return templ.Attributes{"aria-describedby": f.idCampo(campo + "-erro")}
 }
 
 func (f FormAtividade) diaMarcado(i int) bool {

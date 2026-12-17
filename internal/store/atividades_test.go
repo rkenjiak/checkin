@@ -89,7 +89,7 @@ func testarAtividades(t *testing.T, st *store.Store) {
 	// Ida e volta com todos os campos.
 	agua := dados(t, domain.EntradaAtividade{
 		Nome: "Água", Descricao: "copo grande", Tipo: "QUANTIDADE", Unidade: "ml",
-		ValoresRapidos: []string{"250", "500", "1.000"}, ModoMeta: "DIARIA", AlvoDia: "2.000",
+		ValoresRapidos: []string{"250", "500", "1000"}, ModoMeta: "DIARIA", AlvoDia: "2000",
 	})
 	a, err := st.CriarAtividade(ctx, u.ID, agua, hoje)
 	if err != nil {
@@ -138,6 +138,25 @@ func testarAtividades(t *testing.T, st *store.Store) {
 	}
 	if _, err := st.AtualizarAtividade(ctx, u.ID, academia.ID, simNao(t, "AGUA")); !errors.Is(err, domain.ErrNomeDuplicado) {
 		t.Errorf("renomear para AGUA: esperava ErrNomeDuplicado, veio %v", err)
+	}
+
+	// Sem meta: alvo, X e dias vão como NULL e voltam zerados.
+	livre := dados(t, domain.EntradaAtividade{
+		Nome: "Ler", Tipo: "QUANTIDADE", Unidade: "páginas", ModoMeta: "SEM_META",
+		AlvoDia: "10", VezesSemana: "3", DiasSemana: []string{"0"},
+	})
+	ler, err := st.CriarAtividade(ctx, u.ID, livre, hoje)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ler, err = st.ObterAtividade(ctx, u.ID, ler.ID); err != nil {
+		t.Fatal(err)
+	}
+	if ler.ModoMeta != domain.MetaSemMeta || ler.AlvoDia != 0 || ler.VezesSemana != 0 || ler.DiasSemana != 0 {
+		t.Errorf("sem meta = %+v", ler)
+	}
+	if err := st.ExcluirAtividade(ctx, u.ID, ler.ID); err != nil {
+		t.Fatal(err)
 	}
 
 	// Ordem alfabética ignorando acentos e caixa.

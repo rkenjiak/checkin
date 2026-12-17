@@ -21,13 +21,19 @@ func TestParseCentesimos(t *testing.T) {
 		{"5", 500, nil},
 		{"007", 700, nil},
 		{"0", 0, nil},
-		{"1.000", 100000, nil}, // milhar pt-BR
-		{"12.345.678", 1234567800, nil},
-		{"1.250,5", 125050, nil},
+		{"1.000", 0, domain.ErrCasasDecimais}, // um só separador é sempre decimal
+		{"1.500", 0, domain.ErrCasasDecimais},
+		{"12.345.678", 0, domain.ErrNumeroInvalido},
+		{"1.250,5", 125050, nil}, // milhar só com os dois separadores
+		{"12.345.678,9", 1234567890, nil},
+		{"1250,5", 125050, nil},
+		{"1,250.5", 0, domain.ErrNumeroInvalido},
+		{"12.34,5", 0, domain.ErrNumeroInvalido},
+		{"0.250,5", 0, domain.ErrNumeroInvalido},
 		{"99.999,99", 9999999, nil},
 		{"999.999,99", 99999999, nil},
 		{"5,255", 0, domain.ErrCasasDecimais},
-		{"5.255", 525500, nil}, // ponto + 3 dígitos é milhar
+		{"5.255", 0, domain.ErrCasasDecimais},
 		{"0.500", 0, domain.ErrCasasDecimais},
 		{"", 0, domain.ErrNumeroInvalido},
 		{"abc", 0, domain.ErrNumeroInvalido},
@@ -79,9 +85,14 @@ func TestCentesimos_String(t *testing.T) {
 		if c.c < 0 {
 			continue
 		}
-		// O texto exibido volta ao mesmo valor (formulário de edição).
-		if volta, err := domain.ParseCentesimos(c.want); err != nil || volta != c.c {
-			t.Errorf("ParseCentesimos(%q) = %d, %v; quero %d", c.want, volta, err, c.c)
+		// O texto de Entrada (formulário de edição) volta ao mesmo valor.
+		if volta, err := domain.ParseCentesimos(c.c.Entrada()); err != nil || volta != c.c {
+			t.Errorf("ParseCentesimos(%q) = %d, %v; quero %d", c.c.Entrada(), volta, err, c.c)
+		}
+	}
+	for c, want := range map[domain.Centesimos]string{200000: "2000", 520: "5,2", 99999999: "999999,99", 1: "0,01", 500: "5"} {
+		if got := c.Entrada(); got != want {
+			t.Errorf("%d.Entrada() = %q, quero %q", c, got, want)
 		}
 	}
 	if got := domain.Centesimos(855).ComUnidade("km"); got != "8,55 km" {

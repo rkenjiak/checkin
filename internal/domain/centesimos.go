@@ -22,11 +22,10 @@ var (
 // os limites do app ficam bem abaixo disso.
 const maxDigitosInteiros = 12
 
-// ParseCentesimos lê um número digitado pelo usuário: aceita "," ou "." como
-// separador decimal e no máximo 2 casas ("5,2", "5.2", "0,25"). Também aceita
-// o separador de milhar pt-BR, para que o valor exibido no formulário volte
-// igual ("1.000", "1.250,5"). Um "." seguido de grupos de exatamente 3
-// dígitos é milhar ("1.000" = mil); nos demais casos é decimal ("5.2", "0.500").
+// ParseCentesimos lê um número digitado pelo usuário (RN-06). Com um só
+// separador, "," ou "." é sempre decimal, com no máximo 2 casas ("5,2",
+// "5.2"; "1.000" → ErrCasasDecimais). Milhar só é aceito quando é inequívoco,
+// no formato pt-BR com os dois separadores ("1.250,5"), com grupos de 3.
 // Não aceita sinal: os valores do app são sempre ≥ 0. O intervalo válido
 // fica a cargo de quem chama.
 func ParseCentesimos(s string) (Centesimos, error) {
@@ -36,28 +35,23 @@ func ParseCentesimos(s string) (Centesimos, error) {
 	}
 
 	inteira, fracao, temDecimal := s, "", false
+	temVirgula, temPonto := strings.Contains(s, ","), strings.Contains(s, ".")
 	switch {
-	case strings.Contains(s, ","):
+	case temVirgula && temPonto:
 		var ok bool
 		inteira, fracao, ok = strings.Cut(s, ",")
-		if !ok || strings.Contains(fracao, ",") || strings.Contains(fracao, ".") {
+		if !ok || strings.ContainsAny(fracao, ",.") || !milharValido(inteira) {
 			return 0, ErrNumeroInvalido
 		}
+		inteira = strings.ReplaceAll(inteira, ".", "")
 		temDecimal = true
-		if strings.Contains(inteira, ".") {
-			if !milharValido(inteira) {
-				return 0, ErrNumeroInvalido
-			}
-			inteira = strings.ReplaceAll(inteira, ".", "")
+	case temVirgula || temPonto:
+		sep := ","
+		if temPonto {
+			sep = "."
 		}
-	case strings.Contains(s, "."):
-		if milharValido(s) {
-			inteira = strings.ReplaceAll(s, ".", "")
-			break
-		}
-		var ok bool
-		inteira, fracao, ok = strings.Cut(s, ".")
-		if !ok || strings.Contains(fracao, ".") {
+		inteira, fracao, _ = strings.Cut(s, sep)
+		if strings.Contains(fracao, sep) {
 			return 0, ErrNumeroInvalido
 		}
 		temDecimal = true
@@ -144,6 +138,13 @@ func (c Centesimos) String() string {
 		}
 	}
 	return b.String()
+}
+
+// Entrada formata para preencher um campo de formulário: sem separador de
+// milhar e com "," decimal (200000 → "2000"; 520 → "5,2"), que
+// ParseCentesimos lê de volta sem ambiguidade.
+func (c Centesimos) Entrada() string {
+	return strings.ReplaceAll(c.String(), ".", "")
 }
 
 // ComUnidade formata o valor seguido da unidade, se houver ("8,55 km").

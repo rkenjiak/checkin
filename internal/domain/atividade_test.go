@@ -44,10 +44,10 @@ func TestValidarAtividade_Validas(t *testing.T) {
 			},
 		},
 		{
-			"quantidade com milhar e valores rápidos",
+			"quantidade com valores rápidos",
 			domain.EntradaAtividade{
-				Nome: "Água", Tipo: "QUANTIDADE", Unidade: "ml", ModoMeta: "DIARIA", AlvoDia: "2.000",
-				ValoresRapidos: []string{"250", "500", "1.000"},
+				Nome: "Água", Tipo: "QUANTIDADE", Unidade: "ml", ModoMeta: "DIARIA", AlvoDia: "2000",
+				ValoresRapidos: []string{"250", "500", "1000"},
 			},
 			domain.DadosAtividade{
 				Nome: "Água", NomeChave: "agua", Tipo: domain.TipoQuantidade, Unidade: "ml",
@@ -121,6 +121,7 @@ func TestValidarAtividade_Erros(t *testing.T) {
 		{"unidade obrigatória em Quantidade", quantidade, func(e *domain.EntradaAtividade) { e.Unidade = "  " }, "unidade", "Informe a unidade"},
 		{"unidade longa", quantidade, func(e *domain.EntradaAtividade) { e.Unidade = strings.Repeat("u", domain.TamanhoMaxUnidade+1) }, "unidade", "12"},
 		{"quantidade 5,255", quantidade, func(e *domain.EntradaAtividade) { e.AlvoDia = "5,255" }, "alvo_dia", "Use no máximo 2 casas decimais."},
+		{"quantidade 1.000", quantidade, func(e *domain.EntradaAtividade) { e.AlvoDia = "1.000" }, "alvo_dia", "Use no máximo 2 casas decimais."},
 		{"quantidade 0", quantidade, func(e *domain.EntradaAtividade) { e.AlvoDia = "0" }, "alvo_dia", "0,01 a 99.999,99"},
 		{"quantidade acima do teto", quantidade, func(e *domain.EntradaAtividade) { e.AlvoDia = "100000" }, "alvo_dia", "0,01 a 99.999,99"},
 		{"quantidade vazia", quantidade, func(e *domain.EntradaAtividade) { e.AlvoDia = "" }, "alvo_dia", "Informe um valor"},

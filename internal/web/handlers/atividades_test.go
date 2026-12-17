@@ -387,7 +387,7 @@ func TestCriar_QuantidadeComValoresRapidos(t *testing.T) {
 	a, u := novoApp(t, false)
 	form := url.Values{
 		"nome": {"Beber água"}, "tipo": {"QUANTIDADE"}, "unidade": {"ml"},
-		"valor_rapido": {"250", "500", "1.000"}, "modo_meta": {"DIARIA"}, "alvo_dia": {"2.000"},
+		"valor_rapido": {"250", "500", "1000"}, "modo_meta": {"DIARIA"}, "alvo_dia": {"2000"},
 		"vezes_semana": {""},
 	}
 	res := a.req("POST", "/atividades", form, opcoes{usuario: &u})
@@ -409,9 +409,10 @@ func TestCriar_QuantidadeComValoresRapidos(t *testing.T) {
 	corpo := esperarStatus(t, a.req("GET", "/atividades", nil, opcoes{usuario: &u}), http.StatusOK)
 	contem(t, corpo, "Quantidade · 2.000 ml por dia")
 
-	// O formulário de edição mostra os números em pt-BR, e salvar de novo não muda nada.
+	// O formulário de edição mostra os números sem milhar, e salvar de novo não muda nada.
 	corpo = esperarStatus(t, a.req("GET", "/atividades/"+itoa(at.ID)+"/editar", nil, opcoes{usuario: &u}), http.StatusOK)
-	contem(t, corpo, `value="2.000"`, `value="250"`, `value="1.000"`, `value="QUANTIDADE" selected`)
+	contem(t, corpo, `value="2000"`, `value="250"`, `value="1000"`, `value="QUANTIDADE" selected`)
+	naoContem(t, corpo, `value="2.000"`, `value="1.000"`)
 	esperarStatus(t, a.req("POST", "/atividades/"+itoa(at.ID), form, opcoes{usuario: &u}), http.StatusSeeOther)
 	salva, err := a.store.ObterAtividade(context.Background(), u.ID, at.ID)
 	if err != nil || salva.AlvoDia != 200000 || salva.ValoresRapidos.Serializar() != "25000,50000,100000" {
@@ -427,6 +428,7 @@ func TestCriar_ValoresInvalidos422(t *testing.T) {
 		contem string
 	}{
 		{"quantidade com 3 casas", func(f url.Values) { f.Set("alvo_dia", "5,255") }, "Use no máximo 2 casas decimais."},
+		{"quantidade 1.000", func(f url.Values) { f.Set("alvo_dia", "1.000") }, "Use no máximo 2 casas decimais."},
 		{"quantidade zero", func(f url.Values) { f.Set("alvo_dia", "0") }, "0,01 a 99.999,99"},
 		{"quantidade sem unidade", func(f url.Values) { f.Set("unidade", "") }, "Informe a unidade."},
 		{"valores repetidos", func(f url.Values) { f["valor_rapido"] = []string{"5", "5", ""} }, "Valores repetidos."},
