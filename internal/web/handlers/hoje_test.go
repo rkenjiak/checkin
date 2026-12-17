@@ -135,7 +135,7 @@ func TestCheckin_SemJS(t *testing.T) {
 		`aria-pressed="false"`, "Pendente", "0 de 1 feitas")
 
 	for range 2 {
-		esperarRedirect(t, a.req("POST", urlCheckin(at), formCheckin("1", dia15), opcoes{}), false, "/")
+		esperarRedirect(t, a.req("POST", urlCheckin(at), formCheckin("1", dia15), opcoes{}), false, avisoDe(at, "definir", 1_00, dia15))
 		if v := a.valorEm(u, at, dia15); v != domain.ValorFeito {
 			t.Fatalf("valor = %d, quero 100", v)
 		}
@@ -145,7 +145,7 @@ func TestCheckin_SemJS(t *testing.T) {
 		`aria-label="Academia feita hoje"`) // rótulo estável
 
 	for range 2 {
-		esperarRedirect(t, a.req("POST", urlCheckin(at), formCheckin("0", dia15), opcoes{}), false, "/")
+		esperarRedirect(t, a.req("POST", urlCheckin(at), formCheckin("0", dia15), opcoes{}), false, avisoDe(at, "definir", 0, dia15))
 	}
 	if v := a.valorEm(u, at, dia15); v != 0 {
 		t.Errorf("depois de desmarcar, valor = %d", v)
@@ -169,36 +169,30 @@ func TestCheckin_HTMX_TrocaSoOCard(t *testing.T) {
 	}
 	contem(t, corpo, `id="checkin-`+itoa(at.ID)+`"`, `aria-pressed="true"`, "1 de 1 nesta semana", "Feito hoje",
 		`<span id="resumo-hoje" hx-swap-oob="innerHTML">1 de 2 feitas</span>`)
-	naoContem(t, corpo, "<!doctype", "<html", "Ler", "hx-swap-oob=\"beforeend") // nenhum aviso em hoje
+	naoContem(t, corpo, "<!doctype", "<html", "Ler")
 
 	// A semana ficou cumprida hoje: o card continua em "Para hoje" (RN-16).
 	pagina = esperarStatus(t, a.req("GET", "/", nil, opcoes{}), http.StatusOK)
 	naoContem(t, pagina, "<details")
 }
 
-// RF-08: data ≠ hoje confirma "Registrado em 14/12 (ontem)" (htmx por OOB;
-// sem JS no topo da Hoje, depois do 303).
+// RF-08: data ≠ hoje confirma "… em 14/12 (ontem)" (htmx por OOB; sem JS no
+// topo da Hoje, depois do 303).
 func TestCheckin_OutroDia(t *testing.T) {
 	a, u := novoApp(t, true)
 	at := a.diaria(u, "Academia")
 
 	corpo := esperarStatus(t, a.req("POST", urlCheckin(at), formCheckin("1", dia14), opcoes{htmx: true}), http.StatusOK)
-	contem(t, corpo, `hx-swap-oob="beforeend:#avisos"`, "Registrado em 14/12 (ontem)",
+	contem(t, corpo, `hx-swap-oob="beforeend:#avisos"`, "Academia · feito em 14/12 (ontem) · Meta do dia fechada",
 		`aria-label="Academia feita em 14/12"`, `name="data" value="2026-12-14"`)
 	if v := a.valorEm(u, at, dia14); v != domain.ValorFeito {
 		t.Errorf("valor em 14/12 = %d", v)
 	}
 
 	res := a.req("POST", urlCheckin(at), formCheckin("1", domain.NovaData(2026, 12, 12)), opcoes{})
-	esperarRedirect(t, res, false, "/?aviso=registrado-2026-12-12")
+	esperarRedirect(t, res, false, avisoDe(at, "definir", 1_00, domain.NovaData(2026, 12, 12)))
 	corpo = esperarStatus(t, a.req("GET", res.Header.Get("Location"), nil, opcoes{}), http.StatusOK)
-	contem(t, corpo, "Registrado em 12/12 (sáb)")
-
-	// A mensagem vem da data validada, não da URL.
-	for _, aviso := range []string{"registrado-2026-12-16", "registrado-xpto", "registrado-2026-12-15"} {
-		corpo = esperarStatus(t, a.req("GET", "/?aviso="+aviso, nil, opcoes{}), http.StatusOK)
-		naoContem(t, corpo, "Registrado em")
-	}
+	contem(t, corpo, `<p role="status" class="faixa-registro">Academia · feito em 12/12 (sáb)</p>`)
 }
 
 // E2: às 23h59 de 16/12 em São Paulo (02h59 de 17/12 em UTC), hoje é 16/12:
@@ -210,7 +204,7 @@ func TestCheckin_ViradaDoDiaEmSaoPaulo(t *testing.T) {
 
 	corpo := esperarStatus(t, a.req("GET", "/", nil, opcoes{}), http.StatusOK)
 	contem(t, corpo, "Quarta, 16 de dezembro", `name="data" value="2026-12-16"`)
-	esperarRedirect(t, a.req("POST", urlCheckin(at), formCheckin("1", dia16), opcoes{}), false, "/")
+	esperarRedirect(t, a.req("POST", urlCheckin(at), formCheckin("1", dia16), opcoes{}), false, avisoDe(at, "definir", 1_00, dia16))
 	if v := a.valorEm(u, at, dia16); v != domain.ValorFeito {
 		t.Errorf("valor em 16/12 = %d", v)
 	}
@@ -282,12 +276,12 @@ func TestCheckin_Voltar(t *testing.T) {
 	a, u := novoApp(t, true)
 	at := a.diaria(u, "Academia")
 	casos := map[string]string{
-		"/atividades/" + itoa(at.ID): "/atividades/" + itoa(at.ID),
-		"/?data=2026-12-14":          "/?data=2026-12-14",
-		"//evil.example/x":           "/",
-		"https://evil.example/":      "/",
-		`/\evil.example`:             "/",
-		"atividades":                 "/",
+		"/atividades/" + itoa(at.ID): "/atividades/" + itoa(at.ID), // só a Hoje mostra a confirmação
+		"/?data=2026-12-14":          "/?aviso=checkin." + itoa(at.ID) + ".definir.100.2026-12-15&data=2026-12-14",
+		"//evil.example/x":           avisoDe(at, "definir", 1_00, dia15),
+		"https://evil.example/":      avisoDe(at, "definir", 1_00, dia15),
+		`/\evil.example`:             avisoDe(at, "definir", 1_00, dia15),
+		"atividades":                 avisoDe(at, "definir", 1_00, dia15),
 	}
 	for voltar, quero := range casos {
 		form := formCheckin("1", dia15)

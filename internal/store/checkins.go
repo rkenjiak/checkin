@@ -33,8 +33,8 @@ func (s *Store) DefinirCheckin(ctx context.Context, usuarioID, atividadeID int64
 	return domain.Centesimos(v), nil
 }
 
-// SomarCheckin soma delta ao total do dia (Contagem e Quantidade), com teto
-// domain.ValorMaximoDia. Um comando só, como DefinirCheckin; delta já vem
+// SomarCheckin soma delta ao total do dia (Contagem e Quantidade), com o
+// teto do tipo (domain.TetoDia, repetido no SQL). Um comando só, como DefinirCheckin; delta já vem
 // validado pelo domínio. Devolve o total novo. Mesmos erros de DefinirCheckin.
 func (s *Store) SomarCheckin(ctx context.Context, usuarioID, atividadeID int64, data domain.Data, delta domain.Centesimos) (domain.Centesimos, error) {
 	v, err := s.q.SomarCheckin(ctx, db.SomarCheckinParams{

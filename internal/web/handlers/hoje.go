@@ -3,18 +3,21 @@ package handlers
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"checkin/internal/domain"
 	"checkin/internal/web/views"
 )
 
-// avisoRegistrado é o prefixo do ?aviso= de um check-in sem JS fora de hoje:
-// "registrado-AAAA-MM-DD". A mensagem é montada da data validada, nunca do
-// texto da URL.
-const avisoRegistrado = "registrado-"
+// avisoCheckin é o prefixo do ?aviso= de um check-in sem JS:
+// "checkin.<id>.<acao>.<valor em centésimos>.<AAAA-MM-DD>". A mensagem é
+// montada da atividade do usuário e dos campos validados, nunca do texto da
+// URL.
+const avisoCheckin = "checkin."
 
 // Hoje: GET / — aba Hoje (RF-07). Duas consultas (atividades ativas e os
 // registros da janela), sem N+1 (RNF-04); seções e resumo em Go puro.
@@ -26,44 +29,92 @@ func (h *Handlers) Hoje(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := h.paginaComAviso(r, "Hoje")
-	if msg := mensagemRegistrado(r.URL.Query().Get("aviso"), hoje); msg != "" {
-		p.Aviso = views.OpAviso{Tipo: views.AvisoSucesso, Mensagem: msg}
+	h.render(w, r, http.StatusOK, views.PaginaHoje(p, v, hoje, mensagemCheckin(r.URL.Query().Get("aviso"), v, hoje)))
+}
+
+// dadosHoje são as duas leituras da Hoje: atividades ativas e os registros
+// da janela do dia.
+type dadosHoje struct {
+	atividades []domain.Atividade
+	registros  map[int64]domain.Registros
+}
+
+func (h *Handlers) lerHoje(ctx context.Context, usuarioID int64, dia domain.Data) (dadosHoje, error) {
+	atividades, err := h.store.ListarAtividades(ctx, usuarioID)
+	if err != nil {
+		return dadosHoje{}, err
 	}
-	h.render(w, r, http.StatusOK, views.PaginaHoje(p, v, hoje))
+	registros, err := h.store.ListarCheckinsDesde(ctx, usuarioID, domain.InicioJanelaHoje(dia))
+	if err != nil {
+		return dadosHoje{}, err
+	}
+	return dadosHoje{atividades: atividades, registros: registros}, nil
 }
 
 // montarHoje lê o necessário para a Hoje do dia e monta as seções.
 func (h *Handlers) montarHoje(ctx context.Context, usuarioID int64, dia domain.Data) (domain.Hoje, error) {
-	atividades, err := h.store.ListarAtividades(ctx, usuarioID)
+	d, err := h.lerHoje(ctx, usuarioID, dia)
 	if err != nil {
 		return domain.Hoje{}, err
 	}
-	registros, err := h.store.ListarCheckinsDesde(ctx, usuarioID, domain.InicioJanelaHoje(dia))
-	if err != nil {
-		return domain.Hoje{}, err
-	}
-	return domain.MontarHoje(atividades, registros, dia), nil
+	return domain.MontarHoje(d.atividades, d.registros, dia), nil
 }
 
-// mensagemRegistrado traduz ?aviso=registrado-AAAA-MM-DD em "Registrado em
-// 15/12 (ontem)". Data inválida ou futura: nenhum aviso.
-func mensagemRegistrado(aviso string, hoje domain.Data) string {
-	s, ok := strings.CutPrefix(aviso, avisoRegistrado)
+// chaveAvisoCheckin é o ?aviso= do 303 de um check-in sem JS.
+func chaveAvisoCheckin(id int64, acao string, valor domain.Centesimos, data domain.Data) string {
+	return fmt.Sprintf("%s%d.%s.%d.%s", avisoCheckin, id, acao, int64(valor), data)
+}
+
+// mensagemCheckin traduz o ?aviso= de um check-in sem JS na confirmação
+// ("Beber água +250 ml", "Academia · feito em 15/12 (ontem)"). Qualquer
+// parte inválida (atividade que não está na Hoje do usuário, ação que não
+// é do tipo, valor fora da faixa, data inválida ou futura): nenhum aviso.
+func mensagemCheckin(aviso string, v domain.Hoje, hoje domain.Data) string {
+	s, ok := strings.CutPrefix(aviso, avisoCheckin)
 	if !ok {
 		return ""
 	}
-	d, err := domain.ValidarDataCheckin(s, hoje)
-	if err != nil || d == hoje {
+	partes := strings.Split(s, ".")
+	if len(partes) != 4 {
 		return ""
 	}
-	return views.MensagemRegistrado(d, hoje)
+	id, err1 := strconv.ParseInt(partes[0], 10, 64)
+	valor, err2 := strconv.ParseInt(partes[2], 10, 64)
+	data, err3 := domain.ValidarDataCheckin(partes[3], hoje)
+	if err1 != nil || err2 != nil || err3 != nil {
+		return ""
+	}
+	c, ok := v.Card(id)
+	if !ok {
+		return ""
+	}
+	acao, tipo := partes[1], c.Atividade.Tipo
+	switch {
+	case acao == views.AcaoDefinir && tipo == domain.TipoSimNao && (valor == 0 || valor == int64(domain.ValorFeito)):
+	case (acao == views.AcaoSomar || acao == views.AcaoSubtrair) && valorDoTipo(tipo, domain.Centesimos(valor)):
+	default:
+		return ""
+	}
+	return views.OpRegistro{Atividade: c.Atividade, Acao: acao, Valor: domain.Centesimos(valor), Dia: data, Hoje: hoje}.Mensagem()
+}
+
+// valorDoTipo: o valor de um somar/subtrair cabe nas regras do tipo
+// (RF-03): Contagem, inteiro de 1 a 999; Quantidade, de 0,01 a 99.999,99.
+func valorDoTipo(t domain.TipoRegistro, v domain.Centesimos) bool {
+	switch t {
+	case domain.TipoContagem:
+		return v >= domain.ContagemMin && v <= domain.ContagemMax && v%1_00 == 0
+	case domain.TipoQuantidade:
+		return v >= domain.QuantidadeMin && v <= domain.QuantidadeMax
+	}
+	return false
 }
 
 // Checkin: POST /atividades/{id}/checkin (RF-08). Campos: acao, data (a
 // data exibida) e, conforme a ação, feito ou valor:
 //   - definir, feito=1|0 (Sim/não; o estado desejado: idempotente);
-//   - somar/subtrair, valor (Contagem e Quantidade; piso 0, teto
-//     99.999.999 centésimos).
+//   - somar/subtrair, valor (Contagem e Quantidade; piso 0, teto do tipo,
+//     domain.TetoDia).
 //
 // Data futura, arquivada ou dados inválidos → 422; outro usuário → 404.
 // Com htmx: o card (Sim/não) ou o corpo do card (Contagem e Quantidade) +
@@ -89,27 +140,52 @@ func (h *Handlers) Checkin(w http.ResponseWriter, r *http.Request) {
 
 	u := usuario(r)
 	acao := f.Get("acao")
+	// Lê a Hoje ANTES de gravar (com htmx, sempre; sem JS, só para somar e
+	// subtrair). O total gravado é aplicado nela para montar o depois; o
+	// total lido diz quanto somar ou subtrair de fato mudou quando bate no
+	// teto ou no piso (o aviso e o Desfazer). Com htmx, mesmo número de
+	// consultas que ler depois.
+	var antes dadosHoje
+	lerAntes := func() bool {
+		if !ehHTMX(r) && acao == views.AcaoDefinir {
+			return true
+		}
+		var err error
+		antes, err = h.lerHoje(r.Context(), u.ID, data)
+		if err != nil {
+			h.erroInterno(w, r, err)
+			return false
+		}
+		return true
+	}
+	var valor, total domain.Centesimos
 	switch {
 	case acao == views.AcaoDefinir && a.Tipo == domain.TipoSimNao:
-		valor, err := domain.LerFeito(f.Get("feito"))
+		valor, err = domain.LerFeito(f.Get("feito"))
 		if err != nil {
 			h.checkinInvalido(w, r, err)
 			return
 		}
-		_, err = h.store.DefinirCheckin(r.Context(), u.ID, a.ID, data, valor)
+		if !lerAntes() {
+			return
+		}
+		total, err = h.store.DefinirCheckin(r.Context(), u.ID, a.ID, data, valor)
 		if !h.gravou(w, r, err) {
 			return
 		}
 	case (acao == views.AcaoSomar || acao == views.AcaoSubtrair) && a.Tipo != domain.TipoSimNao:
-		valor, err := domain.LerValorCheckin(a.Tipo, f.Get("valor"))
+		valor, err = domain.LerValorCheckin(a.Tipo, f.Get("valor"))
 		if err != nil {
 			h.valorInvalido(w, r, a.ID, data, hoje, err)
 			return
 		}
+		if !lerAntes() {
+			return
+		}
 		if acao == views.AcaoSomar {
-			_, err = h.store.SomarCheckin(r.Context(), u.ID, a.ID, data, valor)
+			total, err = h.store.SomarCheckin(r.Context(), u.ID, a.ID, data, valor)
 		} else {
-			_, err = h.store.SubtrairCheckin(r.Context(), u.ID, a.ID, data, valor)
+			total, err = h.store.SubtrairCheckin(r.Context(), u.ID, a.ID, data, valor)
 		}
 		if !h.gravou(w, r, err) {
 			return
@@ -119,25 +195,55 @@ func (h *Handlers) Checkin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// O que este comando de fato mudou: valor, exceto no teto ou no piso,
+	// onde só o que cabia (somar) ou o que havia (subtrair). O total lido
+	// antes é o desta data; registros de outra requisição no meio só
+	// importam no teto/piso, e aí o delta nunca passa de valor nem fica
+	// negativo.
+	lido := antes.registros[a.ID][data]
+	switch acao {
+	case views.AcaoSomar:
+		valor = domain.DeltaSomado(a.Tipo, valor, lido, total)
+		lido = total - valor // o total logo antes deste comando
+	case views.AcaoSubtrair:
+		valor = domain.DeltaSubtraido(a.Tipo, valor, lido, total)
+		lido = total + valor
+	}
+	mudou := acao == views.AcaoDefinir || valor > 0
+
 	if !ehHTMX(r) {
+		// A confirmação só aparece na Hoje (fixa no topo); outra página de
+		// volta não a mostra, então não leva o ?aviso=. Nada mudou (já no
+		// teto ou no piso): nenhum aviso.
 		destino := destinoVoltar(f.Get("voltar"))
-		if data != hoje {
-			destino = comAviso(destino, avisoRegistrado+data.String())
+		if u, err := url.Parse(destino); err == nil && u.Path == views.URLHoje && mudou {
+			destino = comAviso(destino, chaveAvisoCheckin(a.ID, acao, valor, data))
 		}
 		http.Redirect(w, r, destino, http.StatusSeeOther) //nolint:gosec // destinoVoltar só aceita caminho local
 		return
 	}
-	// O card é recalculado no dia exibido: fica na mesma seção e no mesmo lugar.
-	v, err := h.montarHoje(r.Context(), u.ID, data)
-	if err != nil {
-		h.erroInterno(w, r, err)
-		return
+	// O card é recalculado no dia exibido: fica na mesma seção e no mesmo
+	// lugar. O antes do card é o total logo antes DESTE comando (o devolvido
+	// menos o que ele mudou), não o lido: com outro registro no meio, só o
+	// comando que de fato cruzou a meta celebra. O depois é o total
+	// devolvido.
+	if antes.registros[a.ID] == nil {
+		antes.registros[a.ID] = domain.Registros{}
 	}
-	var aviso views.OpAviso
-	if data != hoje {
-		aviso = views.OpAviso{Tipo: views.AvisoSucesso, Mensagem: views.MensagemRegistrado(data, hoje)}
+	resumoAntes := domain.MontarHoje(antes.atividades, antes.registros, data).Resumo
+	if acao != views.AcaoDefinir {
+		antes.registros[a.ID][data] = lido
 	}
-	h.render(w, r, http.StatusOK, views.RespostaCheckin(v, hoje, a.ID, aviso))
+	vAntes := domain.MontarHoje(antes.atividades, antes.registros, data)
+	antes.registros[a.ID][data] = total
+	v := domain.MontarHoje(antes.atividades, antes.registros, data)
+	reg := views.OpRegistro{Atividade: a, Acao: acao, Valor: valor, Dia: data, Hoje: hoje}
+	cAntes, ok1 := vAntes.Card(a.ID)
+	cDepois, ok2 := v.Card(a.ID)
+	if ok1 && ok2 {
+		reg.Fechou = domain.Fechou(cAntes, cDepois)
+	}
+	h.render(w, r, http.StatusOK, views.RespostaCheckin(v, hoje, a.ID, reg, resumoAntes != v.Resumo))
 }
 
 // gravou trata o erro de um comando de check-in; false = já respondeu.

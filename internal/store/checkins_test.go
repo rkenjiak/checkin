@@ -176,6 +176,22 @@ func testarSomarSubtrair(t *testing.T, st *store.Store) {
 	somar(dia(14), 1, domain.ValorMaximoDia)
 	subtrair(dia(14), 99_999_99, domain.ValorMaximoDia-99_999_99)
 
+	// Contagem: teto inteiro (999.999), para o total nunca ficar fracionário.
+	copos, err := st.CriarAtividade(ctx, u.ID, dados(t, domain.EntradaAtividade{
+		Nome: "Copos", Tipo: "CONTAGEM", ModoMeta: "DIARIA", AlvoDia: "8",
+	}), dia(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ v, quero domain.Centesimos }{{999_998_00, 999_998_00}, {5_00, 999_999_00}, {1_00, 999_999_00}} {
+		if got, err := st.SomarCheckin(ctx, u.ID, copos.ID, dia(13), c.v); err != nil || got != c.quero {
+			t.Fatalf("contagem: somar %d = %d (%v), quero %d", c.v, got, err, c.quero)
+		}
+	}
+	if got, err := st.SomarCheckin(ctx, u.ID, copos.ID, dia(12), 999_999_99); err != nil || got != domain.TetoDia(domain.TipoContagem) {
+		t.Fatalf("contagem: 1º registro acima do teto = %d (%v)", got, err)
+	}
+
 	regs, err := st.ListarCheckinsDesde(ctx, u.ID, dia(1))
 	if err != nil {
 		t.Fatal(err)

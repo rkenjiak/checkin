@@ -46,22 +46,25 @@ func TestCheckin_ContagemSemValoresRapidos(t *testing.T) {
 	naoContem(t, pagina, `name="acao" value="subtrair"`, "/registrar") // sem [−] com 0; sem [⋯] sem valores rápidos
 
 	for range 3 {
-		esperarRedirect(t, a.req("POST", urlCheckin(at), formValor("somar", "1", dia15), opcoes{}), false, "/")
+		esperarRedirect(t, a.req("POST", urlCheckin(at), formValor("somar", "1", dia15), opcoes{}), false, avisoDe(at, "somar", 1_00, dia15))
 	}
 	corpo := esperarStatus(t, a.req("POST", urlCheckin(at), formValor("somar", "1", dia15), opcoes{htmx: true}), http.StatusOK)
 	if !strings.HasPrefix(strings.TrimSpace(corpo), `<a id="corpo-`+id+`"`) {
 		t.Errorf("a resposta deveria começar pelo corpo do card (os botões ficam no lugar):\n%s", corpo)
 	}
 	contem(t, corpo, "4 de 8 copos", `<span id="menos-`+id+`" class="contents" hx-swap-oob="true">`,
-		`name="acao" value="subtrair"`, `aria-label="Remover 1 de Copos"`, `hx-sync="this:drop"`, `hx-disabled-elt="this"`,
-		`<span id="resumo-hoje" hx-swap-oob="innerHTML">0 de 1 feitas</span>`)
-	naoContem(t, corpo, "<article", "<html")
+		`name="acao" value="subtrair"`, `aria-label="Remover 1 de Copos"`, `hx-sync="this:drop"`, `hx-disabled-elt="this"`)
+	// "0 de 1 feitas" antes e depois: o resumo não vai (o aria-live não repete).
+	naoContem(t, corpo, "<article", "<html", `id="resumo-hoje"`)
 
 	esperarStatus(t, a.req("POST", urlCheckin(at), formValor("subtrair", "1", dia15), opcoes{htmx: true}), http.StatusOK)
 	if v := a.valorEm(u, at, dia15); v != 3_00 {
 		t.Errorf("depois do [−], valor = %d, quero 300", v)
 	}
-	for range 5 {
+	for range 3 {
+		esperarRedirect(t, a.req("POST", urlCheckin(at), formValor("subtrair", "1", dia15), opcoes{}), false, avisoDe(at, "subtrair", 1_00, dia15))
+	}
+	for range 2 { // já em 0: nada tirado, nenhum aviso ("−1" seria mentira)
 		esperarRedirect(t, a.req("POST", urlCheckin(at), formValor("subtrair", "1", dia15), opcoes{}), false, "/")
 	}
 	if v := a.valorEm(u, at, dia15); v != 0 {
@@ -69,6 +72,7 @@ func TestCheckin_ContagemSemValoresRapidos(t *testing.T) {
 	}
 	corpo = esperarStatus(t, a.req("POST", urlCheckin(at), formValor("subtrair", "1", dia15), opcoes{htmx: true}), http.StatusOK)
 	contem(t, corpo, `<span id="menos-`+id+`" class="contents" hx-swap-oob="true"></span>`) // [−] some com 0
+	naoContem(t, corpo, `hx-swap-oob="beforeend:#avisos"`, "−1", "Desfazer")                // nada tirado: nenhum aviso
 }
 
 // RF-03: Contagem "Questões" com valores rápidos 5 e 10 → [−] [+5] [⋯]; o
@@ -103,7 +107,7 @@ func TestCheckin_ContagemComValoresRapidos(t *testing.T) {
 	menos := pagina[ini : ini+strings.Index(pagina[ini:], "</span>")]
 	contem(t, menos, `name="acao" value="subtrair"`, `name="valor" value="1"`)
 	naoContem(t, menos, `name="valor" value="5"`)
-	esperarRedirect(t, a.req("POST", urlCheckin(at), formValor("subtrair", "1", dia15), opcoes{}), false, "/")
+	esperarRedirect(t, a.req("POST", urlCheckin(at), formValor("subtrair", "1", dia15), opcoes{}), false, avisoDe(at, "subtrair", 1_00, dia15))
 	if v := a.valorEm(u, at, dia15); v != 19_00 {
 		t.Errorf("valor = %d, quero 1900", v)
 	}
@@ -139,7 +143,7 @@ func TestCheckin_QuantidadeCard(t *testing.T) {
 	f.Set("origem", "card")
 	esperarStatus(t, a.req("POST", urlCheckin(corrida), f, opcoes{htmx: true}), http.StatusOK)
 	f.Set("valor", "5.2")
-	esperarRedirect(t, a.req("POST", urlCheckin(corrida), f, opcoes{}), false, "/")
+	esperarRedirect(t, a.req("POST", urlCheckin(corrida), f, opcoes{}), false, avisoDe(corrida, "somar", 5_20, dia15))
 	if v := a.valorEm(u, corrida, dia15); v != 10_40 {
 		t.Errorf("corrida = %d, quero 1040", v)
 	}
@@ -271,7 +275,7 @@ func TestRegistrar_Folha(t *testing.T) {
 	// Sem JS: página com o mesmo formulário; ontem também.
 	pagina := esperarStatus(t, a.req("GET", urlRegistrar(agua, dia14), nil, opcoes{}), http.StatusOK)
 	contem(t, pagina, "<html", "Beber água · em 14/12", `name="data" value="2026-12-14"`, `>+250 ml</button>`)
-	esperarRedirect(t, a.req("POST", urlCheckin(agua), formValor("somar", "500", dia14), opcoes{}), false, "/?aviso=registrado-2026-12-14")
+	esperarRedirect(t, a.req("POST", urlCheckin(agua), formValor("somar", "500", dia14), opcoes{}), false, avisoDe(agua, "somar", 500_00, dia14))
 
 	// Recusas. Com htmx, a folha não abre (HX-Reswap: none) e o erro chega
 	// como aviso por OOB, nunca text/plain no conteúdo da folha; sem JS, a

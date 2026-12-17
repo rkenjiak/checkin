@@ -164,3 +164,41 @@ func novoCard(a Atividade, r Registros, dia Data) CardHoje {
 	}
 	return c
 }
+
+// Fechamento é o período que um registro acabou de cumprir: a celebração
+// serena só aparece no fragmento do registro que fechou o dia ou a semana
+// (docs/UX.md §5.3).
+type Fechamento int
+
+const (
+	FechouNada Fechamento = iota
+	FechouDia
+	FechouSemana
+)
+
+// Fechou compara o card da mesma atividade no mesmo dia antes e depois de um
+// registro. Sem meta não tem período a fechar; Dias fixos fora do dia
+// programado também não; X por semana fecha quando a semana passa a ter as X
+// vezes (e não estava batida antes do dia); Diária e Dias fixos fecham quando
+// o dia passa a cumprir o alvo. Repetir o registro (ex.: duplo toque no
+// sim/não, que envia o estado desejado) não fecha de novo.
+func Fechou(antes, depois CardHoje) Fechamento {
+	a := depois.Atividade
+	switch a.ModoMeta {
+	case MetaSemMeta:
+		return FechouNada
+	case MetaSemanal:
+		if !depois.BatidaAntes && antes.NaSemana < a.VezesSemana && depois.NaSemana >= a.VezesSemana {
+			return FechouSemana
+		}
+		return FechouNada
+	case MetaDiasFixos:
+		if !depois.Programado {
+			return FechouNada
+		}
+	}
+	if !antes.Feito && depois.Feito {
+		return FechouDia
+	}
+	return FechouNada
+}

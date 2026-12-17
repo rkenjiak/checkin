@@ -104,14 +104,14 @@ func TestNavegacao_FormularioSemBarraInferior(t *testing.T) {
 func TestPaginaHoje(t *testing.T) {
 	p := Pagina{Usuario: usuarioTeste(), Aba: AbaHoje}
 	dia := domain.NovaData(2026, 12, 16)
-	vazia := renderizar(t, PaginaHoje(p, domain.MontarHoje(nil, nil, dia), dia))
+	vazia := renderizar(t, PaginaHoje(p, domain.MontarHoje(nil, nil, dia), dia, ""))
 	contemTodos(t, vazia, "Hoje", "Quarta, 16 de dezembro", "Você ainda não acompanha nada.")
 
 	atividades := []domain.Atividade{
 		{ID: 9, Nome: "Ler", Tipo: domain.TipoSimNao, ModoMeta: domain.MetaDiaria, AlvoDia: 100},
 		{ID: 10, Nome: "Nadar", Tipo: domain.TipoSimNao, ModoMeta: domain.MetaDiasFixos, AlvoDia: 100, DiasSemana: domain.BitDia(time.Friday)},
 	}
-	html := renderizar(t, PaginaHoje(p, domain.MontarHoje(atividades, map[int64]domain.Registros{9: {dia: 100}}, dia), dia))
+	html := renderizar(t, PaginaHoje(p, domain.MontarHoje(atividades, map[int64]domain.Registros{9: {dia: 100}}, dia), dia, ""))
 	contemTodos(t, html, `href="/atividades/9"`, "Ler", "Para hoje", "<details", "Fora de hoje (1)", "Próxima: sex",
 		"Tudo feito hoje ✓", `id="atividade-9"`, `id="checkin-9"`, `aria-pressed="true"`, `aria-label="Ler feita hoje"`,
 		`action="/atividades/9/checkin"`, `hx-sync="this:drop"`, `name="feito" value="0"`, `name="data" value="2026-12-16"`)

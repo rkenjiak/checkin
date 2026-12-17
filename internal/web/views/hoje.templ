@@ -5,9 +5,10 @@ import "checkin/internal/domain"
 // PaginaHoje é a aba Hoje (/, RF-07): data por extenso, o resumo "X de Y
 // feitas" (RN-22), "Para hoje" em ordem alfabética e "Fora de hoje" num
 // <details> recolhido (RN-16). hoje é a data de São Paulo calculada pelo
-// handler; h.Dia é o dia exibido.
+// handler; h.Dia é o dia exibido. aviso é a confirmação de um check-in sem
+// JS (303 com ?aviso=): fixa no topo, sem Desfazer e sem celebração.
 // Estados vazios (primeiro uso, dia livre) e a virada do dia: CI-17.
-templ PaginaHoje(p Pagina, h domain.Hoje, hoje domain.Data) {
+templ PaginaHoje(p Pagina, h domain.Hoje, hoje domain.Data, aviso string) {
 	@Base(p) {
 		<div class="space-y-6">
 			<div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
@@ -16,9 +17,12 @@ templ PaginaHoje(p Pagina, h domain.Hoje, hoje domain.Data) {
 					<p class="mt-1 text-texto-secundario">{ dataPorExtenso(h.Dia) }</p>
 				</div>
 				<p class="text-sm font-medium tabular-nums text-texto-secundario" aria-live="polite" aria-atomic="true">
-					<span id={ idResumoHoje }>{ textoResumo(h.Resumo) }</span>
+					<span id={ idResumoHoje }>{ textoResumo(h, hoje) }</span>
 				</p>
 			</div>
+			if aviso != "" {
+				<p role="status" class="faixa-registro">{ aviso }</p>
+			}
 			if h.Vazia() {
 				@EstadoVazio(OpEstadoVazio{Icone: IconeCircleCheck("size-6"), Titulo: "Você ainda não acompanha nada."}) {
 					@Botao(OpBotao{Variante: BotaoPrimario, Href: URLNova, Classe: "mt-4"}) {
@@ -67,7 +71,13 @@ templ listaCards(cards []cardHoje) {
 // mesma seção; Contagem e Quantidade trocam só o corpo e o [−].
 templ CardHoje(c cardHoje) {
 	if c.simNao() {
-		<article id={ idCard(c.Atividade.ID) } class="cartao card-hoje">
+		<article
+			id={ idCard(c.Atividade.ID) }
+			class="cartao card-hoje"
+			if c.Celebrar {
+				data-celebrar
+			}
+		>
 			@corpoCard(c)
 			<form method="post" action={ templ.SafeURL(URLCheckin(c.Atividade.ID)) } { c.atributosFormCheckin()... }>
 				<input type="hidden" name="acao" value={ AcaoDefinir }/>
@@ -121,9 +131,16 @@ templ CardHoje(c cardHoje) {
 
 // corpoCard: nome, progresso, detalhe e barra; é um link para a atividade.
 templ corpoCard(c cardHoje) {
-	<a id={ idCorpo(c.Atividade.ID) } href={ templ.SafeURL(urlAtividade(c.Atividade.ID)) } class="card-hoje-corpo">
+	<a
+		id={ idCorpo(c.Atividade.ID) }
+		href={ templ.SafeURL(urlAtividade(c.Atividade.ID)) }
+		class="card-hoje-corpo"
+		if c.Celebrar && !c.simNao() {
+			data-celebrar
+		}
+	>
 		<span class="block font-semibold break-words">{ c.Atividade.Nome }</span>
-		<span id={ idProgresso(c.Atividade.ID) } class="block text-sm font-medium text-texto-secundario tabular-nums">{ c.progresso() }</span>
+		<span id={ idProgresso(c.Atividade.ID) } class="progresso-card block w-fit max-w-full text-sm font-medium text-texto-secundario tabular-nums">{ c.progresso() }</span>
 		// Sempre presente (vazio sem detalhe): é alvo do aria-describedby dos
 		// botões, que ficam no lugar quando o corpo é trocado.
 		<span id={ idDetalhe(c.Atividade.ID) } class="block text-sm text-texto-suave tabular-nums">{ c.detalhe() }</span>
@@ -213,10 +230,13 @@ templ CampoValorCard(c cardHoje, op OpValor, oob bool) {
 
 // RespostaCheckin é a resposta htmx do check-in: o card novo (Sim/não) ou o
 // corpo e o [−] (Contagem e Quantidade) e, por OOB, o resumo do cabeçalho e o
-// aviso (quando houver).
-templ RespostaCheckin(h domain.Hoje, hoje domain.Data, id int64, aviso OpAviso) {
+// aviso com Desfazer (docs/UX.md §5.1–5.3). O resumo só vai quando o texto
+// mudou (resumoMudou): o aria-live dele não repete o que já foi dito. Só o
+// fragmento do registro que fechou o dia ou a semana leva data-celebrar;
+// nada é inserido acima dos cards (o aviso é fixo, fora do fluxo).
+templ RespostaCheckin(h domain.Hoje, hoje domain.Data, id int64, reg OpRegistro, resumoMudou bool) {
 	if c, ok := h.Card(id); ok {
-		{{ card := cardHoje{CardHoje: c, Dia: h.Dia, EhHoje: h.Dia == hoje} }}
+		{{ card := cardHoje{CardHoje: c, Dia: h.Dia, EhHoje: h.Dia == hoje, Celebrar: reg.Fechou != domain.FechouNada} }}
 		if card.simNao() {
 			@CardHoje(card)
 		} else {
@@ -229,8 +249,35 @@ templ RespostaCheckin(h domain.Hoje, hoje domain.Data, id int64, aviso OpAviso) 
 			}
 		}
 	}
-	<span id={ idResumoHoje } hx-swap-oob="innerHTML">{ textoResumo(h.Resumo) }</span>
-	@AvisoOOB(aviso)
+	if resumoMudou {
+		<span id={ idResumoHoje } hx-swap-oob="innerHTML">{ textoResumo(h, hoje) }</span>
+	}
+	@AvisoRegistroOOB(reg)
+}
+
+// AvisoRegistroOOB é o aviso de um check-in por OOB em #avisos, com o
+// Desfazer quando cabe (RF-08). O formulário funciona sem JS, mas o aviso só
+// chega por htmx: sem JS a confirmação é fixa e sem Desfazer. O Desfazer
+// se descreve pela mensagem (aria-describedby), sem repeti-la no rótulo:
+// a região role="status" já a anuncia uma vez. Subtrair que não mudou nada
+// (já em 0) não tem aviso.
+templ AvisoRegistroOOB(reg OpRegistro) {
+	if reg.temAviso() {
+		{{ idMsg := novoIDMensagemAviso() }}
+		<div hx-swap-oob="beforeend:#avisos">
+		@Aviso(OpAviso{Tipo: reg.tipoAviso(), Mensagem: reg.Mensagem(), IDMensagem: idMsg}) {
+			if reg.podeDesfazer() {
+				{{ acao, campo, valor := reg.acaoDesfazer() }}
+				<form method="post" action={ templ.SafeURL(URLCheckin(reg.Atividade.ID)) } class="contents">
+					<input type="hidden" name="acao" value={ acao }/>
+					<input type="hidden" name={ campo } value={ valor }/>
+					<input type="hidden" name="data" value={ reg.Dia.String() }/>
+					<button type="submit" class="aviso-acao" data-acao-aviso aria-describedby={ idMsg } { reg.atributosDesfazer()... }>Desfazer</button>
+				</form>
+			}
+		}
+		</div>
+	}
 }
 
 // RespostaCampoValor é o campo livre do card com o erro (422, htmx).

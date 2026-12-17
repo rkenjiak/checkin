@@ -291,6 +291,16 @@
   .aviso[data-tipo="erro"] { @apply bg-perigo text-sobre-marca; }
   .aviso :focus-visible { outline-color: currentColor; }
   .aviso-fechar { @apply grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg; }
+  /* Ação do aviso (Desfazer): alvo de 44 px, na cor do texto do aviso. */
+  .aviso-acao {
+    @apply min-h-11 shrink-0 cursor-pointer rounded-lg px-3 font-semibold underline underline-offset-4
+      disabled:cursor-default disabled:opacity-60;
+  }
+  /* Confirmação de um check-in sem JS (303 com ?aviso=): fixa no topo da Hoje. */
+  .faixa-registro {
+    @apply rounded-xl border border-sucesso-borda bg-sucesso-suave px-4 py-2 text-sm font-medium
+      text-sucesso-texto;
+  }
 
   .estado-vazio {
     @apply flex flex-col items-center gap-1 rounded-2xl border border-dashed border-borda-forte px-6 py-10
@@ -416,6 +426,9 @@
 /* 6. Celebração serena: só no fragmento marcado pelo servidor */
 [data-celebrar] .botao-checkin,
 [data-celebrar] .chip-rapido-primario { animation: var(--animate-carimbo); }
+/* Contagem e Quantidade: o corpo do card é o fragmento trocado; o progresso
+   carimba a partir da borda esquerda. scale não mexe no layout. */
+.card-hoje-corpo[data-celebrar] .progresso-card { transform-origin: left center; animation: var(--animate-carimbo); }
 .pulso-numero { display: inline-block; animation: var(--animate-pulso); }
 .aviso-entrar { animation: var(--animate-entrar); }
 

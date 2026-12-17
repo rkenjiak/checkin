@@ -193,3 +193,81 @@ func TestDataDe_ViradaDoDiaEmSaoPaulo(t *testing.T) {
 		t.Errorf("00h30 em SP = %s, quero 17/12", got)
 	}
 }
+
+// docs/UX.md §5.3: só o registro que fecha o dia ou a semana celebra.
+func TestFechou(t *testing.T) {
+	quarta := dez(16)
+	card := func(a Atividade, r Registros) CardHoje { return novoCard(a, r, quarta) }
+	diaria := Atividade{ID: 1, Tipo: TipoContagem, ModoMeta: MetaDiaria, AlvoDia: 800}
+	semanal := Atividade{ID: 2, Tipo: TipoSimNao, ModoMeta: MetaSemanal, AlvoDia: 100, VezesSemana: 2}
+	fixos := Atividade{ID: 3, Tipo: TipoSimNao, ModoMeta: MetaDiasFixos, AlvoDia: 100, DiasSemana: BitDia(time.Wednesday)}
+	foraDoDia := Atividade{ID: 4, Tipo: TipoSimNao, ModoMeta: MetaDiasFixos, AlvoDia: 100, DiasSemana: BitDia(time.Friday)}
+	semMeta := Atividade{ID: 5, Tipo: TipoSimNao, ModoMeta: MetaSemMeta}
+	semanal1 := Atividade{ID: 6, Tipo: TipoSimNao, ModoMeta: MetaSemanal, AlvoDia: 100, VezesSemana: 1}
+
+	casos := []struct {
+		nome          string
+		a             Atividade
+		antes, depois Registros
+		quero         Fechamento
+	}{
+		{"diária abaixo do alvo", diaria, registros(500, quarta), registros(700, quarta), FechouNada},
+		{"diária chega no alvo", diaria, registros(700, quarta), registros(800, quarta), FechouDia},
+		{"diária já cumprida", diaria, registros(800, quarta), registros(900, quarta), FechouNada},
+		{"diária desfeita", diaria, registros(800, quarta), registros(700, quarta), FechouNada},
+		{"semanal 1 de 2", semanal, Registros{}, registros(100, quarta), FechouNada},
+		{"semanal 2 de 2", semanal, registros(100, dez(14)), registros(100, dez(14), quarta), FechouSemana},
+		{"semanal repetida", semanal, registros(100, dez(14), quarta), registros(100, dez(14), quarta), FechouNada},
+		{"semanal batida antes", semanal1, registros(100, dez(14)), registros(100, dez(14), quarta), FechouNada},
+		{"dias fixos no dia", fixos, Registros{}, registros(100, quarta), FechouDia},
+		{"dias fixos fora do dia", foraDoDia, Registros{}, registros(100, quarta), FechouNada},
+		{"sem meta", semMeta, Registros{}, registros(100, quarta), FechouNada},
+	}
+	for _, c := range casos {
+		if got := Fechou(card(c.a, c.antes), card(c.a, c.depois)); got != c.quero {
+			t.Errorf("%s: Fechou = %d, quero %d", c.nome, got, c.quero)
+		}
+	}
+}
+
+// RN-05 / RN-06: o teto do dia é do tipo (Contagem inteiro) e o que somar e
+// subtrair de fato mudaram só difere de valor no teto e no piso.
+func TestDeltaAplicado(t *testing.T) {
+	if got := TetoDia(TipoContagem); got != 999_999_00 {
+		t.Errorf("TetoDia(Contagem) = %d", got)
+	}
+	if got := TetoDia(TipoQuantidade); got != ValorMaximoDia {
+		t.Errorf("TetoDia(Quantidade) = %d", got)
+	}
+	q, c := TipoQuantidade, TipoContagem
+	casos := []struct {
+		nome                       string
+		somar                      bool
+		tipo                       TipoRegistro
+		valor, antes, total, quero Centesimos
+	}{
+		{"somar abaixo do teto", true, q, 250_00, 1000_00, 1250_00, 250_00},
+		{"somar com outro registro no meio", true, q, 250_00, 0, 1250_00, 250_00},
+		{"somar truncado no teto", true, q, 250_00, ValorMaximoDia - 1, ValorMaximoDia, 1},
+		{"somar já no teto", true, q, 250_00, ValorMaximoDia, ValorMaximoDia, 0},
+		{"somar no teto, lido antigo", true, q, 250_00, ValorMaximoDia - 1000_00, ValorMaximoDia, 250_00},
+		{"somar no teto, lido acima (corrida)", true, q, 250_00, ValorMaximoDia + 5, ValorMaximoDia, 0},
+		{"contagem truncada no teto", true, c, 5_00, 999_997_00, 999_999_00, 2_00},
+		{"contagem nunca fracionária", true, c, 5_00, 999_997_50, 999_999_00, 1_00},
+		{"subtrair acima do piso", false, q, 250_00, 1000_00, 750_00, 250_00},
+		{"subtrair até o piso", false, q, 1000_00, 250_00, 0, 250_00},
+		{"subtrair já zerado", false, q, 250_00, 0, 0, 0},
+		{"subtrair contagem com fração", false, c, 5_00, 2_50, 0, 2_00},
+	}
+	for _, k := range casos {
+		var got Centesimos
+		if k.somar {
+			got = DeltaSomado(k.tipo, k.valor, k.antes, k.total)
+		} else {
+			got = DeltaSubtraido(k.tipo, k.valor, k.antes, k.total)
+		}
+		if got != k.quero {
+			t.Errorf("%s: %d, quero %d", k.nome, got, k.quero)
+		}
+	}
+}

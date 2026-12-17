@@ -51,6 +51,47 @@ func LerFeito(s string) (Centesimos, error) {
 // somar além disso fica no teto.
 const ValorMaximoDia Centesimos = 99_999_999
 
+// TetoDia é o teto do total do dia do tipo: Quantidade, 999.999,99 (RN-06);
+// Contagem, 999.999 — inteiro, para o total, o aviso e o Desfazer nunca
+// ficarem fracionários.
+func TetoDia(t TipoRegistro) Centesimos {
+	if t == TipoContagem {
+		return ValorMaximoDia - ValorMaximoDia%1_00
+	}
+	return ValorMaximoDia
+}
+
+// DeltaSomado é quanto um somar de fato acrescentou, sabendo o total que o
+// comando devolveu (atômico) e o total lido antes dele. Abaixo do teto, o
+// comando somou exatamente valor (vale mesmo com outro registro no meio);
+// no teto, só o que cabia: min(valor, total − antes), nunca negativo. Na
+// Contagem, arredonda para baixo a um inteiro. 0 = nada mudou.
+func DeltaSomado(t TipoRegistro, valor, antes, total Centesimos) Centesimos {
+	d := valor
+	if total >= TetoDia(t) {
+		d = max(min(valor, total-antes), 0)
+	}
+	return inteiroNaContagem(t, d)
+}
+
+// DeltaSubtraido é quanto um subtrair de fato tirou: acima do piso,
+// exatamente valor; no piso 0, só o que havia: min(valor, antes), nunca
+// negativo. Na Contagem, arredonda para baixo a um inteiro.
+func DeltaSubtraido(t TipoRegistro, valor, antes, total Centesimos) Centesimos {
+	d := valor
+	if total <= 0 {
+		d = max(min(valor, antes), 0)
+	}
+	return inteiroNaContagem(t, d)
+}
+
+func inteiroNaContagem(t TipoRegistro, d Centesimos) Centesimos {
+	if t == TipoContagem {
+		return d - d%1_00
+	}
+	return d
+}
+
 // CampoValorCheckin é o campo do formulário com o valor a somar ou subtrair.
 const CampoValorCheckin = "valor"
 
