@@ -78,7 +78,7 @@ templ cabecalho(p Pagina) {
 // largura, ícone + rótulo, 56 px + safe area (docs/UX.md §2.2). Some no PC.
 templ barraInferior(p Pagina) {
 	<nav class="barra-inferior" aria-label="Navegação principal">
-		<ul class="grid h-14 grid-cols-3">
+		<ul class="grid min-h-14 grid-cols-3">
 			for _, a := range itensAba {
 				<li class="flex">
 					<a href={ a.Href } class="aba-inferior" { p.atributosAba(a.Aba)... }>

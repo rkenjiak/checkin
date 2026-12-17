@@ -154,8 +154,10 @@ func (h *Handlers) paginaErro(w http.ResponseWriter, r *http.Request, status int
 		http.Error(w, msg, status)
 		return
 	}
+	p := h.pagina(r, "Erro")
+	p.Aba = views.AbaNenhuma // erro não é nenhuma das abas
 	var buf bytes.Buffer
-	if err := views.PaginaErro(h.pagina(r, "Erro"), status, msg).Render(r.Context(), &buf); err != nil {
+	if err := views.PaginaErro(p, status, msg).Render(r.Context(), &buf); err != nil {
 		http.Error(w, msg, status)
 		return
 	}

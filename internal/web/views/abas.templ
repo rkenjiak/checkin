@@ -20,7 +20,7 @@ templ PaginaHoje(p Pagina, hoje domain.Data, atividades []domain.Atividade) {
 				}
 			} else {
 				@listaAtividades(atividades)
-				@Botao(OpBotao{Variante: BotaoFantasma, Href: URLNova, Classe: "w-full"}) {
+				@Botao(OpBotao{Variante: BotaoFantasma, Href: URLNova, Classe: "w-full md:hidden"}) {
 					@IconePlus("size-5")
 					Nova atividade
 				}

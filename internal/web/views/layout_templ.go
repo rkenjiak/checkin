@@ -352,7 +352,7 @@ func barraInferior(p Pagina) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "<nav class=\"barra-inferior\" aria-label=\"Navegação principal\"><ul class=\"grid h-14 grid-cols-3\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "<nav class=\"barra-inferior\" aria-label=\"Navegação principal\"><ul class=\"grid min-h-14 grid-cols-3\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

@@ -64,3 +64,12 @@ func TestConta(t *testing.T) {
 		t.Errorf("/conta sem sessão = %d, quero 303 para o login", res.StatusCode)
 	}
 }
+
+// Página de erro não pertence a nenhuma aba, mesmo numa rota de aba.
+func TestNavegacao_ErroSemAbaAtiva(t *testing.T) {
+	a, _ := novoApp(t, true)
+	corpo := esperarStatus(t, a.req("GET", "/atividades/999999", nil, opcoes{}), http.StatusNotFound)
+	if atuais := reAbaAtual.FindAllString(corpo, -1); len(atuais) != 0 {
+		t.Errorf("404 marcou aba ativa: %v", atuais)
+	}
+}

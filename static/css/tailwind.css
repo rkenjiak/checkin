@@ -225,6 +225,7 @@
      da safe area lateral. */
   .conteudo {
     @apply mx-auto max-w-3xl py-8;
+    padding-bottom: calc(2rem + env(safe-area-inset-bottom));
     padding-left: max(1rem, env(safe-area-inset-left));
     padding-right: max(1rem, env(safe-area-inset-right));
   }
@@ -245,6 +246,10 @@
     @apply flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-semibold
       text-texto-secundario aria-[current=page]:text-marca-texto;
   }
+  /* Aba ativa não só por cor (RNF-08): pill marca-suave atrás do ícone. */
+  .aba-inferior[aria-current="page"] svg { @apply rounded-full bg-marca-suave px-3 py-0.5 box-content; }
+  /* A barra encosta na borda da tela: o anel de foco vai para dentro. */
+  .aba-inferior:focus-visible { outline-offset: -2px; }
   /* O conteúdo e os avisos ficam acima da barra inferior. */
   @media (width < 48rem) {
     [data-barra-inferior] .conteudo { padding-bottom: calc(3.5rem + env(safe-area-inset-bottom) + 2rem); }

@@ -18,7 +18,7 @@ templ PaginaAtividades(p Pagina, atividades []domain.Atividade, arquivadas int) 
 			<div class="flex flex-wrap items-center justify-between gap-3">
 				<h1 class="text-2xl font-semibold">Atividades</h1>
 				if len(atividades) > 0 {
-					@Botao(OpBotao{Variante: BotaoPrimario, Href: "/atividades/nova"}) {
+					@Botao(OpBotao{Variante: BotaoPrimario, Href: "/atividades/nova", Classe: "md:hidden"}) {
 						@IconePlus("size-5")
 						Nova atividade
 					}
