@@ -3,18 +3,30 @@
 
 // Respostas de erro do servidor (4xx/5xx não tratadas) não são trocadas na
 // página pelo htmx; mostramos um aviso para o usuário não ficar sem retorno.
+// Com a folha aberta, o aviso vai para dentro dela (#folha-erro): o resto da
+// página fica inerte e atrás do top layer do <dialog>.
 document.addEventListener("htmx:responseError", (evento) => {
   const status = evento.detail.xhr.status;
   const mensagem =
     status === 404
       ? "Não encontrado. Talvez já tenha sido excluído — recarregue a página."
       : "Algo deu errado. Tente de novo em instantes.";
-  mostrarAviso(mensagem, "erro");
+  mostrarErro(mensagem);
 });
 
 document.addEventListener("htmx:sendError", () => {
-  mostrarAviso("Sem conexão com o servidor.", "erro");
+  mostrarErro("Sem conexão com o servidor.");
 });
+
+function mostrarErro(mensagem) {
+  const folha = document.getElementById("folha");
+  const erroFolha = document.getElementById("folha-erro");
+  if (folha && folha.open && erroFolha) {
+    erroFolha.textContent = mensagem;
+    return;
+  }
+  mostrarAviso(mensagem, "erro");
+}
 
 // Avisos (docs/UX.md §5.2): região única #avisos (role="status"); erros no
 // filho #avisos-erro (role="alert"). Um aviso por vez; info/sucesso somem em
@@ -163,35 +175,99 @@ function sugerirValores(form, sugestoes) {
     });
 }
 
-// Folha / modal (docs/UX.md §5.4): um <dialog id="folha"> por página. Um
-// link com hx-get → #folha-conteudo carrega o conteúdo; depois da troca,
-// showModal(). Fecha com ✕/[Cancelar] (data-fechar-folha), Esc (nativo do
-// <dialog>) ou toque no fundo; o foco volta a quem abriu. Sem JS, o href do
-// link abre a mesma tela como página.
+// Folha / modal (docs/UX.md §5.4). Contrato (ver internal/web/views/folha.go):
+// - Abrir: elemento FORA da folha com hx-get e hx-target="#folha-conteudo"
+//   (views.AlvoFolha). Depois da troca, showModal(); se já estava aberta, o
+//   foco vai para o [autofocus] do conteúdo novo.
+// - Fechar: [data-fechar-folha], Esc, toque no fundo (começado e terminado
+//   fora da caixa), evento "fechar-folha" (HX-Trigger do servidor) ou um
+//   hx-post/put/patch/delete de dentro dela com 2xx, sem HX-Redirect/
+//   HX-Location/HX-Refresh e cujo alvo não esteja dentro da folha.
+// - Erro com a folha aberta: em #folha-erro (role="alert"), ver mostrarErro.
+// - Ao fechar: limpa conteúdo e erro; o foco volta ao gatilho, ou ao elemento
+//   com o mesmo id se o gatilho foi trocado (ex.: OOB de um card).
+// Sem JS, o href do gatilho abre a mesma tela como página.
 let gatilhoFolha = null;
+let idGatilhoFolha = "";
+
+function folhaAberta() {
+  const folha = document.getElementById("folha");
+  return folha && folha.open ? folha : null;
+}
+
+function fecharFolha() {
+  const folha = folhaAberta();
+  if (folha) folha.close();
+}
+
+function limparErroFolha() {
+  const erro = document.getElementById("folha-erro");
+  if (erro) erro.replaceChildren();
+}
 
 document.addEventListener("htmx:beforeRequest", (evento) => {
   const alvo = evento.detail.target;
-  if (alvo && alvo.id === "folha-conteudo") gatilhoFolha = evento.detail.elt;
+  const elt = evento.detail.elt;
+  if (!alvo || alvo.id !== "folha-conteudo") return;
+  // Navegação dentro da folha (ex.: um passo seguinte) não troca o gatilho.
+  if (elt.closest && elt.closest("#folha")) return;
+  gatilhoFolha = elt;
+  idGatilhoFolha = elt.id || "";
 });
 
 document.addEventListener("htmx:afterSwap", (evento) => {
   const alvo = evento.detail.target;
-  if (!alvo || alvo.id !== "folha-conteudo") return;
-  const folha = alvo.closest("dialog");
-  if (folha && !folha.open) folha.showModal();
+  if (!alvo || !alvo.closest || !alvo.closest("#folha")) return;
+  limparErroFolha();
+  const folha = document.getElementById("folha");
+  if (!folha) return;
+  if (!folha.open) {
+    if (alvo.id !== "folha-conteudo") return;
+    folha.showModal(); // já foca o [autofocus]
+    return;
+  }
+  const foco = folha.querySelector("#folha-conteudo [autofocus]");
+  if (foco) foco.focus();
+});
+
+document.addEventListener("htmx:afterRequest", (evento) => {
+  const { elt, xhr, target, requestConfig, successful } = evento.detail;
+  if (!successful || !xhr || xhr.status < 200 || xhr.status >= 300) return;
+  if (!elt.closest || !elt.closest("#folha")) return;
+  if (!requestConfig || requestConfig.verb === "get") return;
+  if (["HX-Redirect", "HX-Location", "HX-Refresh"].some((h) => xhr.getResponseHeader(h))) return;
+  if (target && target.closest && target.closest("#folha")) return;
+  fecharFolha();
+});
+
+// HX-Trigger: fechar-folha (o htmx dispara o evento no elemento da requisição).
+document.addEventListener("fechar-folha", fecharFolha);
+
+// Toque no fundo: o alvo é o próprio <dialog> (o ::backdrop), fora da caixa.
+// Só fecha se o toque também COMEÇOU fora: arrastar uma seleção de dentro
+// para fora não fecha a folha.
+let toqueComecouFora = false;
+
+function foraDaCaixa(folha, evento) {
+  if (evento.target !== folha) return false;
+  const caixa = folha.getBoundingClientRect();
+  return (
+    evento.clientX < caixa.left || evento.clientX > caixa.right ||
+    evento.clientY < caixa.top || evento.clientY > caixa.bottom
+  );
+}
+
+document.addEventListener("pointerdown", (evento) => {
+  const folha = folhaAberta();
+  toqueComecouFora = Boolean(folha && foraDaCaixa(folha, evento));
 });
 
 document.addEventListener("click", (evento) => {
-  const folha = document.getElementById("folha");
-  if (!folha || !folha.open) return;
-  // Toque no fundo: o alvo é o próprio <dialog> (o ::backdrop), fora da caixa.
+  const folha = folhaAberta();
+  if (!folha) return;
   if (evento.target === folha) {
-    const caixa = folha.getBoundingClientRect();
-    const dentro =
-      evento.clientX >= caixa.left && evento.clientX <= caixa.right &&
-      evento.clientY >= caixa.top && evento.clientY <= caixa.bottom;
-    if (!dentro) folha.close();
+    if (toqueComecouFora && foraDaCaixa(folha, evento)) folha.close();
+    toqueComecouFora = false;
     return;
   }
   if (evento.target.closest("[data-fechar-folha]")) folha.close();
@@ -204,8 +280,12 @@ document.addEventListener(
     if (!(folha instanceof HTMLDialogElement) || folha.id !== "folha") return;
     const conteudo = document.getElementById("folha-conteudo");
     if (conteudo) conteudo.replaceChildren();
-    if (gatilhoFolha && gatilhoFolha.isConnected) gatilhoFolha.focus();
+    limparErroFolha();
+    let foco = gatilhoFolha;
+    if (!foco || !foco.isConnected) foco = idGatilhoFolha ? document.getElementById(idGatilhoFolha) : null;
+    if (foco) foco.focus();
     gatilhoFolha = null;
+    idGatilhoFolha = "";
   },
   true, // "close" não borbulha: captura no document
 );

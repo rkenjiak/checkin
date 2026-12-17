@@ -12,15 +12,11 @@ templ linkExcluir(url string, rotulo string) {
 }
 
 // FolhaExclusao é a confirmação dentro do <dialog> (htmx): ✕ e [Cancelar]
-// só fecham a folha. Nada de hx-confirm/window.confirm (UX §3.8).
+// só fecham a folha; o foco começa em [Cancelar], a opção segura. Nada de hx-confirm/window.confirm (UX §3.8).
 templ FolhaExclusao(c ConfirmarExclusao) {
-	<div class="folha-cabecalho">
-		<h2 id="folha-titulo" class="text-base font-semibold">Excluir atividade</h2>
-		<button type="button" class="folha-fechar" data-fechar-folha aria-label="Fechar">
-			@IconeX("size-5")
-		</button>
-	</div>
-	@corpoExclusao(c, true)
+	@ConteudoFolha("Excluir atividade") {
+		@corpoExclusao(c, true)
+	}
 }
 
 // PaginaExclusao é a mesma confirmação como página inteira (sem JS).
@@ -46,14 +42,18 @@ templ PaginaExclusao(p Pagina, c ConfirmarExclusao) {
 templ corpoExclusao(c ConfirmarExclusao, emFolha bool) {
 	<div class="space-y-3">
 		<p class="text-lg font-semibold break-words">{ c.pergunta() }</p>
-		<p>{ c.perda() }</p>
+		if emFolha {
+			<p id={ IDFolhaDescricao }>{ c.perda() }</p>
+		} else {
+			<p>{ c.perda() }</p>
+		}
 		if !c.Atividade.Arquivada() {
 			<p class="text-sm text-texto-secundario">Se quiser só tirar da Hoje, arquive.</p>
 		}
 	</div>
 	<div class="mt-6 flex flex-wrap items-center justify-between gap-3">
 		if emFolha {
-			@Botao(OpBotao{Variante: BotaoSecundario, Tipo: "button", Atributos: templ.Attributes{"data-fechar-folha": true}}) {
+			@Botao(OpBotao{Variante: BotaoSecundario, Tipo: "button", Atributos: templ.Attributes{"data-fechar-folha": true, "autofocus": true}}) {
 				Cancelar
 			}
 		} else {
@@ -61,19 +61,11 @@ templ corpoExclusao(c ConfirmarExclusao, emFolha bool) {
 				Cancelar
 			}
 		}
-		<form method="post" action={ templ.SafeURL(URLExcluir(c.Atividade.ID)) } hx-post={ URLExcluir(c.Atividade.ID) } hx-swap="none">
-			@Botao(OpBotao{Variante: BotaoPerigo}) {
+		<form method="post" action={ templ.SafeURL(URLExcluir(c.Atividade.ID)) } hx-post={ URLExcluir(c.Atividade.ID) } hx-swap="none" hx-sync="this:drop" hx-disabled-elt="find button">
+			@Botao(OpBotao{Variante: BotaoPerigo, Atributos: atributosExcluirDeVez(emFolha)}) {
 				@IconeTrash2("size-5")
 				Excluir de vez
 			}
 		</form>
 	</div>
-}
-
-// folha é o <dialog> único da página (docs/UX.md §5.4): o htmx troca
-// #folha-conteudo e o app.js chama showModal(). Vazio até alguém abrir.
-templ folha() {
-	<dialog id="folha" class="folha" aria-labelledby="folha-titulo">
-		<div id={ IDFolhaConteudo }></div>
-	</dialog>
 }

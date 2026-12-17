@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 
 	"checkin/internal/domain"
@@ -40,7 +41,9 @@ func TestExcluir_Confirmacao(t *testing.T) {
 	// Com htmx: só o conteúdo da folha, com ✕ e Cancelar que fecham.
 	corpo = esperarStatus(t, a.req("GET", base+"/excluir", nil, opcoes{htmx: true}), http.StatusOK)
 	contem(t, corpo, `id="folha-titulo"`, "Excluir “Academia”?", "Isso apaga 2 dias de registro.",
-		"data-fechar-folha", `hx-post="`+base+`/excluir"`, "Excluir de vez")
+		"data-fechar-folha", `hx-post="`+base+`/excluir"`, "Excluir de vez",
+		`id="folha-descricao"`, `aria-describedby="folha-descricao"`, "autofocus",
+		`hx-sync="this:drop"`, `hx-disabled-elt="find button"`)
 	naoContem(t, corpo, "<!doctype html>", "<dialog", "hx-confirm", "confirm(")
 }
 
@@ -149,7 +152,7 @@ func TestExcluir_OndeAparece(t *testing.T) {
 	base := "/atividades/" + itoa(academia.ID)
 
 	corpo := esperarStatus(t, a.req("GET", base+"/editar", nil, opcoes{}), http.StatusOK)
-	contem(t, corpo, "Zona de perigo", `href="`+base+`/excluir"`, `hx-get="`+base+`/excluir"`,
+	contem(t, corpo, "Zona de perigo", `href="`+base+`/excluir"`, `hx-get="`+base+`/excluir"`, `hx-sync="#folha-conteudo:abort"`,
 		`hx-target="#folha-conteudo"`, "Excluir…", `<dialog id="folha"`, `id="folha-conteudo"`)
 
 	corpo = esperarStatus(t, a.req("GET", "/atividades/arquivadas", nil, opcoes{}), http.StatusOK)
@@ -158,5 +161,54 @@ func TestExcluir_OndeAparece(t *testing.T) {
 	for _, caminho := range []string{"/atividades", base, "/"} {
 		corpo = esperarStatus(t, a.req("GET", caminho, nil, opcoes{}), http.StatusOK)
 		naoContem(t, corpo, "/excluir", "Excluir…")
+	}
+}
+
+// ?voltar= só aceita "arquivadas": uma URL externa é ignorada (sem open
+// redirect no Cancelar).
+func TestExcluir_VoltarExternoIgnorado(t *testing.T) {
+	a, u := novoApp(t, true)
+	ler := a.criar(u, "Ler")
+	base := "/atividades/" + itoa(ler.ID)
+
+	corpo := esperarStatus(t, a.req("GET", base+"/excluir?voltar="+url.QueryEscape("https://exemplo.com"), nil, opcoes{}), http.StatusOK)
+	contem(t, corpo, `href="`+base+`/editar"`)
+	naoContem(t, corpo, "exemplo.com", `href="/atividades/arquivadas"`)
+}
+
+// POST de outra origem (CSRF) é barrado e nada é apagado.
+func TestExcluir_CrossSite403(t *testing.T) {
+	a, u := novoApp(t, true)
+	ler := a.criar(u, "Ler")
+	a.registrar(u, ler, 1)
+	res := a.req("POST", "/atividades/"+itoa(ler.ID)+"/excluir", url.Values{}, opcoes{
+		cabec: map[string]string{"Sec-Fetch-Site": "cross-site", "Origin": "https://malicioso.exemplo"},
+	})
+	esperarStatus(t, res, http.StatusForbidden)
+	if _, err := a.store.ObterAtividade(context.Background(), u.ID, ler.ID); err != nil {
+		t.Errorf("a atividade deveria continuar: %v", err)
+	}
+}
+
+// Sem sessão: a confirmação vai para o login (303) e o POST htmx responde
+// 401 com HX-Redirect; nada é apagado.
+func TestExcluir_SemSessao(t *testing.T) {
+	a, u := novoApp(t, false)
+	ler := a.criar(u, "Ler")
+	base := "/atividades/" + itoa(ler.ID)
+
+	res := a.req("GET", base+"/excluir", nil, opcoes{})
+	esperarStatus(t, res, http.StatusSeeOther)
+	if loc := res.Header.Get("Location"); !strings.HasPrefix(loc, "/entrar") {
+		t.Errorf("Location = %q, quero o login", loc)
+	}
+	esperarStatus(t, a.req("POST", base+"/excluir", url.Values{}, opcoes{}), http.StatusSeeOther)
+	res = a.req("POST", base+"/excluir", url.Values{}, opcoes{htmx: true})
+	esperarStatus(t, res, http.StatusUnauthorized)
+	if h := res.Header.Get("HX-Redirect"); !strings.HasPrefix(h, "/entrar") {
+		t.Errorf("HX-Redirect = %q, quero o login", h)
+	}
+	if _, err := a.store.ObterAtividade(context.Background(), u.ID, ler.ID); err != nil {
+		t.Errorf("a atividade deveria continuar: %v", err)
 	}
 }

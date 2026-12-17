@@ -154,6 +154,8 @@
 /* 3. Base */
 @layer base {
   html { -webkit-tap-highlight-color: transparent; }
+  /* Folha aberta: o fundo não rola (UX §5.4). */
+  html:has(#folha[open]) { overflow: hidden; }
   /* App instalado: sem "puxar para atualizar" nem rebote do fundo (UX §8). */
   @media (display-mode: standalone) {
     html, body { overscroll-behavior-y: contain; }
@@ -315,9 +317,16 @@
       text-texto shadow-flutuante md:m-auto md:max-w-[420px] md:rounded-3xl md:border-b md:p-5;
     padding-bottom: calc(1rem + env(safe-area-inset-bottom));
     max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+    overscroll-behavior: contain; /* a rolagem não vaza para a página */
   }
   .folha[open] { animation: folha-subir 200ms ease-out; }
   .folha::backdrop { background: oklch(0% 0 0 / 0.4); }
+  /* Erro com a folha aberta (o #avisos fica atrás do top layer). */
+  .folha-erro {
+    @apply mb-3 rounded-xl border border-perigo-borda bg-perigo-suave p-3 text-sm text-perigo-texto;
+  }
+  .folha-erro:empty { display: none; }
   .folha-cabecalho { @apply mb-3 flex items-center justify-between gap-3; }
   .folha-fechar {
     @apply -mr-2 grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg text-texto-secundario
