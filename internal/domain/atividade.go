@@ -77,11 +77,10 @@ func (a Atividade) DescricaoMeta() string {
 		}
 		return meta
 	case MetaDiasFixos:
-		meta := a.DiasSemana.Lista()
-		if a.Tipo != TipoSimNao {
-			meta = alvo + " em " + meta
+		if a.Tipo == TipoSimNao {
+			return a.DiasSemana.Resumo()
 		}
-		return meta
+		return alvo + " " + a.DiasSemana.ResumoComPreposicao()
 	default:
 		return "sem meta"
 	}

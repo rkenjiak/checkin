@@ -106,6 +106,52 @@ func NomeCurtoDia(d time.Weekday) string { return nomesDia[d][0] }
 // NomeDia: "segunda-feira", "terça-feira"...
 func NomeDia(d time.Weekday) string { return nomesDia[d][1] }
 
+// Conjuntos com nome próprio no resumo.
+const (
+	DiasUteis   DiasSemana = 0b0011111 // seg a sex
+	FimDeSemana DiasSemana = 0b1100000 // sáb e dom
+)
+
+// LetraDia é a letra do chip do formulário: S T Q Q S S D.
+func LetraDia(d time.Weekday) string { return letrasDia[d] }
+
+var letrasDia = map[time.Weekday]string{
+	time.Monday: "S", time.Tuesday: "T", time.Wednesday: "Q", time.Thursday: "Q",
+	time.Friday: "S", time.Saturday: "S", time.Sunday: "D",
+}
+
+// Resumo descreve o conjunto em texto: "todos os dias", "dias úteis",
+// "fim de semana" ou a lista ("seg, qua, sex"). Vazio para nenhum dia.
+func (s DiasSemana) Resumo() string {
+	switch s & TodosOsDias {
+	case TodosOsDias:
+		return "todos os dias"
+	case DiasUteis:
+		return "dias úteis"
+	case FimDeSemana:
+		return "fim de semana"
+	default:
+		return s.Lista()
+	}
+}
+
+// ResumoComPreposicao é o Resumo para depois de um alvo ("5 km …"):
+// "todos os dias", "nos dias úteis", "no fim de semana", "em seg, qua, sex".
+func (s DiasSemana) ResumoComPreposicao() string {
+	switch s & TodosOsDias {
+	case 0:
+		return ""
+	case TodosOsDias:
+		return "todos os dias"
+	case DiasUteis:
+		return "nos dias úteis"
+	case FimDeSemana:
+		return "no fim de semana"
+	default:
+		return "em " + s.Lista()
+	}
+}
+
 // Lista devolve os dias marcados por extenso curto: "seg, qua, sex".
 func (s DiasSemana) Lista() string {
 	var nomes []string
