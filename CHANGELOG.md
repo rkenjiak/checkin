@@ -13,6 +13,8 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ## [Não lançado]
 
+## [0.2.0] - 2026-12-16
+
 ### Adicionado
 
 - Mudar a meta não reescreve o passado: a nova meta vale a partir de hoje ("A nova meta vale a partir de hoje.") e as metas anteriores ficam guardadas para avaliar os dias e semanas já passados com a meta da época. Mudar a meta mais de uma vez no mesmo dia guarda só a anterior a hoje. Ao escolher outro tipo de meta na edição, o formulário avisa que a sequência e o recorde recomeçam (os registros continuam).
@@ -50,5 +52,6 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 - Banco Turso/libSQL remoto (`TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`); o SQLite em arquivo continua para dev e Docker/VPS. Como o Turso por HTTP não guarda sessão, não há transações interativas: as do goose vão num lote atômico e a criação de atividade com limite é um comando SQL só.
 - Deploy na Vercel como Container: só `main` (produção) e `develop` (preview) fazem deploy. Na produção o app recusa subir sem Turso; no preview sem Turso usa um SQLite descartável e roda sem login. A `BASE_URL` e o commit vêm do ambiente da Vercel.
 
-[Não lançado]: https://github.com/rkenjiak/checkin/compare/v0.1.0...develop
+[Não lançado]: https://github.com/rkenjiak/checkin/compare/v0.2.0...develop
+[0.2.0]: https://github.com/rkenjiak/checkin/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/rkenjiak/checkin/releases/tag/v0.1.0
