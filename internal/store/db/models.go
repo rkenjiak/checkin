@@ -28,6 +28,17 @@ type Atividade struct {
 	AtualizadoEm   int64
 }
 
+type MetaAnterior struct {
+	ID          int64
+	AtividadeID int64
+	Desde       string
+	Ate         string
+	ModoMeta    string
+	AlvoDia     sql.NullInt64
+	VezesSemana sql.NullInt64
+	DiasSemana  sql.NullInt64
+}
+
 type Usuario struct {
 	ID           int64
 	Email        string

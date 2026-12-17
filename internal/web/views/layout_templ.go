@@ -215,7 +215,7 @@ func Base(p Pagina) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = regiaoAvisos().Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = regiaoAvisos(p.Aviso).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -340,8 +340,9 @@ func PaginaErro(p Pagina, status int, mensagem string) templ.Component {
 // comuns entram em #avisos (role="status", polido); erros no filho
 // role="alert". Ambos existem desde o carregamento, para o leitor de tela
 // anunciar o que for inserido depois. O <template> é o molde que o app.js
-// clona para avisos criados no navegador (sem HTML montado em JS).
-func regiaoAvisos() templ.Component {
+// clona para avisos criados no navegador (sem HTML montado em JS). Um aviso
+// vindo do servidor (Pagina.Aviso) já nasce dentro dela.
+func regiaoAvisos(aviso OpAviso) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -358,7 +359,27 @@ func regiaoAvisos() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 25, "<div id=\"avisos\" role=\"status\" aria-live=\"polite\" class=\"avisos\"><div id=\"avisos-erro\" role=\"alert\" class=\"avisos-erro\"></div></div><template id=\"modelo-aviso\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 25, "<div id=\"avisos\" role=\"status\" aria-live=\"polite\" class=\"avisos\"><div id=\"avisos-erro\" role=\"alert\" class=\"avisos-erro\">")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		if aviso.Mensagem != "" && aviso.tipoOuInfo() == AvisoErro {
+			templ_7745c5c3_Err = Aviso(aviso).Render(ctx, templ_7745c5c3_Buffer)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 26, "</div>")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		if aviso.Mensagem != "" && aviso.tipoOuInfo() != AvisoErro {
+			templ_7745c5c3_Err = Aviso(aviso).Render(ctx, templ_7745c5c3_Buffer)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 27, "</div><template id=\"modelo-aviso\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -366,7 +387,7 @@ func regiaoAvisos() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 26, "</template>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 28, "</template>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

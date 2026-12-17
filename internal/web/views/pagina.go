@@ -19,6 +19,9 @@ type Pagina struct {
 	Usuario *domain.Usuario // nil na tela de login
 	// PodeSair é falso no modo sem autenticação (não há sessão para encerrar).
 	PodeSair bool
+	// Aviso já vem renderizado na região #avisos (ex.: depois de um 303 com
+	// ?aviso=, que funciona sem JS). Mensagem vazia = nenhum.
+	Aviso OpAviso
 }
 
 // htmxConfig: por padrão o htmx 2 não troca o conteúdo em respostas 4xx;
@@ -47,6 +50,9 @@ type FormAtividade struct {
 	DiasSemana     []string // índices marcados: "0" = segunda … "6" = domingo
 	// MetaAtual é a descrição da meta salva ("2.000 ml por dia"), só na edição.
 	MetaAtual string
+	// ModoSalvo é o modo da meta salva, só na edição: escolher outro mostra o
+	// aviso de que a sequência recomeça (RN-18), por CSS :has().
+	ModoSalvo string
 	Erros     domain.ErrosValidacao
 }
 
@@ -108,6 +114,7 @@ func FormDeAtividade(a domain.Atividade) FormAtividade {
 		Unidade:   a.Unidade,
 		ModoMeta:  string(a.ModoMeta),
 		MetaAtual: a.DescricaoMeta(),
+		ModoSalvo: string(a.ModoMeta),
 	}
 	for i, v := range a.ValoresRapidos {
 		if i < len(f.ValoresRapidos) {
@@ -272,6 +279,20 @@ var opcoesMeta = []opcaoMeta{
 	{domain.MetaSemanal, "meta-semanal", "X por semana"},
 	{domain.MetaDiasFixos, "meta-dias", "Dias fixos"},
 	{domain.MetaSemMeta, "meta-sem", "Sem meta"},
+}
+
+// AvisoTrocaModo aparece na edição quando o usuário escolhe outro modo de meta.
+const AvisoTrocaModo = "Trocar o tipo de meta recomeça a sequência e o recorde. Os registros continuam."
+
+// atributosModo são os do i-ésimo segmento de meta: erro/foco e, no modo que
+// está salvo, data-modo-salvo (o CSS esconde o AvisoTrocaModo enquanto ele
+// estiver marcado).
+func atributosModo(grupo OpCampo, i int, modo domain.ModoMeta, salvo string) templ.Attributes {
+	attrs := grupo.AtributosItem(i)
+	if salvo != "" && string(modo) == salvo {
+		attrs["data-modo-salvo"] = true
+	}
+	return attrs
 }
 
 // atributosTipo são os do i-ésimo cartão de tipo: erro/foco, o inputmode que

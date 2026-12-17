@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -140,6 +141,9 @@ func formAtividade(nome, modo, x string) url.Values {
 	}
 }
 
+// criadaEm é o meta_desde das atividades criadas por app.criar.
+var criadaEm = domain.NovaData(2026, 12, 1)
+
 func (a *app) criar(u domain.Usuario, nome string) domain.Atividade {
 	a.t.Helper()
 	d, erros := domain.ValidarAtividade(domain.EntradaAtividade{
@@ -148,7 +152,8 @@ func (a *app) criar(u domain.Usuario, nome string) domain.Atividade {
 	if erros != nil {
 		a.t.Fatal(erros)
 	}
-	at, err := a.store.CriarAtividade(context.Background(), u.ID, d, domain.NovaData(2026, 12, 16))
+	// Antes do relógio do teste (15/12 em São Paulo): mudar a meta versiona.
+	at, err := a.store.CriarAtividade(context.Background(), u.ID, d, criadaEm)
 	if err != nil {
 		a.t.Fatal(err)
 	}
@@ -332,7 +337,7 @@ func TestAtualizar(t *testing.T) {
 		caminho := "/atividades/" + itoa(at.ID) + "/editar"
 
 		res := a.req("POST", caminho, formAtividade("Estudar para o concurso", "DIARIA", ""), opcoes{htmx: htmx})
-		destino := "/atividades/" + itoa(at.ID)
+		destino := "/atividades/" + itoa(at.ID) + "?aviso=meta-nova" // a meta mudou
 		if htmx {
 			esperarStatus(t, res, http.StatusOK)
 			if h := res.Header.Get("HX-Redirect"); h != destino {
@@ -374,6 +379,104 @@ func TestAtualizar_Invalido(t *testing.T) {
 	salva, _ := a.store.ObterAtividade(context.Background(), u.ID, at.ID)
 	if salva.Nome != "Yoga" {
 		t.Errorf("nada deveria mudar: %+v", salva)
+	}
+}
+
+// RN-13: salvar uma meta nova leva à página com o aviso; mudar só o nome, não.
+func TestAtualizar_AvisoDeMetaNova(t *testing.T) {
+	for _, htmx := range []bool{false, true} {
+		a, u := novoApp(t, true)
+		at := a.criar(u, "Estudar") // 3x por semana
+		caminho := "/atividades/" + itoa(at.ID) + "/editar"
+		destino := "/atividades/" + itoa(at.ID)
+		local := func(res *http.Response) string {
+			t.Helper()
+			if htmx {
+				esperarStatus(t, res, http.StatusOK)
+				return res.Header.Get("HX-Redirect")
+			}
+			esperarStatus(t, res, http.StatusSeeOther)
+			return res.Header.Get("Location")
+		}
+
+		if d := local(a.req("POST", caminho, formAtividade("Estudar mais", "SEMANAL", "3"), opcoes{htmx: htmx})); d != destino {
+			t.Errorf("htmx=%v: só o nome mudou, destino = %q, quero %q", htmx, d, destino)
+		}
+		if d := local(a.req("POST", caminho, formAtividade("Estudar mais", "SEMANAL", "4"), opcoes{htmx: htmx})); d != destino+"?aviso=meta-nova" {
+			t.Errorf("htmx=%v: meta mudou, destino = %q", htmx, d)
+		}
+	}
+
+	a, u := novoApp(t, true)
+	at := a.criar(u, "Estudar")
+	corpo := esperarStatus(t, a.req("GET", "/atividades/"+itoa(at.ID)+"?aviso=meta-nova", nil, opcoes{}), http.StatusOK)
+	contem(t, corpo, `data-tipo="sucesso"`, "A nova meta vale a partir de hoje.")
+	// Só chaves conhecidas: texto da URL nunca vira aviso.
+	corpo = esperarStatus(t, a.req("GET", "/atividades/"+itoa(at.ID)+"?aviso=Pague+agora", nil, opcoes{}), http.StatusOK)
+	naoContem(t, corpo, "Pague agora")
+	if n := strings.Count(corpo, "data-aviso "); n != 1 { // só o molde do <template>
+		t.Errorf("chave desconhecida não deveria renderizar aviso (data-aviso × %d)", n)
+	}
+	// Páginas de erro e /entrar nunca mostram o aviso.
+	for _, c := range []struct {
+		caminho string
+		status  int
+	}{
+		{"/atividades/999?aviso=meta-nova", http.StatusNotFound},
+		{"/atividades/abc?aviso=meta-nova", http.StatusNotFound},
+	} {
+		corpo = esperarStatus(t, a.req("GET", c.caminho, nil, opcoes{}), c.status)
+		naoContem(t, corpo, "A nova meta vale a partir de hoje.")
+	}
+	semSessao, _ := novoApp(t, false)
+	corpo = esperarStatus(t, semSessao.req("GET", "/entrar?aviso=meta-nova", nil, opcoes{}), http.StatusOK)
+	naoContem(t, corpo, "A nova meta vale a partir de hoje.")
+}
+
+// RN-18: trocar o modo recomeça a sequência; a edição avisa (por CSS :has(),
+// escondido enquanto o modo salvo estiver marcado) e o store grava sequencia_desde.
+func TestAtualizar_TrocaDeModo(t *testing.T) {
+	a, u := novoApp(t, true)
+	at := a.criar(u, "Yoga") // 3x por semana
+	caminho := "/atividades/" + itoa(at.ID) + "/editar"
+
+	corpo := esperarStatus(t, a.req("GET", caminho, nil, opcoes{}), http.StatusOK)
+	contem(t, corpo, `class="so-troca-modo`, "Trocar o tipo de meta recomeça a sequência e o recorde. Os registros continuam.")
+	if n := strings.Count(corpo, "data-modo-salvo"); n != 1 {
+		t.Errorf("data-modo-salvo aparece %d vezes, quero 1", n)
+	}
+	if !regexp.MustCompile(`id="meta-semanal"[^>]*data-modo-salvo`).MatchString(corpo) {
+		t.Error("data-modo-salvo deveria estar no segmento X por semana")
+	}
+	// Com erro de validação, o modo salvo continua sendo o do banco.
+	corpo = esperarStatus(t, a.req("POST", caminho, formAtividade("", "DIARIA", ""), opcoes{htmx: true}), http.StatusUnprocessableEntity)
+	if !regexp.MustCompile(`id="meta-semanal"[^>]*data-modo-salvo`).MatchString(corpo) {
+		t.Error("422: data-modo-salvo deveria continuar no X por semana")
+	}
+	// Na criação não há modo salvo nem aviso.
+	corpo = esperarStatus(t, a.req("GET", "/atividades/nova", nil, opcoes{}), http.StatusOK)
+	naoContem(t, corpo, "so-troca-modo", "data-modo-salvo")
+
+	esperarStatus(t, a.req("POST", caminho, formAtividade("Yoga", "DIARIA", ""), opcoes{}), http.StatusSeeOther)
+	salva, err := a.store.ObterAtividade(context.Background(), u.ID, at.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hoje := domain.NovaData(2026, 12, 15) // relógio do teste, em São Paulo
+	if salva.SequenciaDesde != hoje || salva.MetaDesde != hoje {
+		t.Errorf("sequencia_desde = %s, meta_desde = %s; quero %s (São Paulo)", salva.SequenciaDesde, salva.MetaDesde, hoje)
+	}
+	// O trigger guardou a meta de antes (3x por semana, de criadaEm até hoje).
+	versoes, err := a.store.ListarMetasAnteriores(context.Background(), u.ID, at.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quero := []domain.VersaoMeta{{
+		Meta:  domain.Meta{Modo: domain.MetaSemanal, AlvoDia: 100, VezesSemana: 3},
+		Desde: criadaEm, Ate: hoje,
+	}}
+	if !reflect.DeepEqual(versoes, quero) {
+		t.Errorf("metas anteriores = %+v, quero %+v", versoes, quero)
 	}
 }
 

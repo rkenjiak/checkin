@@ -79,12 +79,12 @@ func (h *Handlers) ListarAtividades(w http.ResponseWriter, r *http.Request) {
 		h.erroInterno(w, r, err)
 		return
 	}
-	h.render(w, r, http.StatusOK, views.PaginaAtividades(h.pagina(r, "Atividades"), atividades))
+	h.render(w, r, http.StatusOK, views.PaginaAtividades(h.paginaComAviso(r, "Atividades"), atividades))
 }
 
 // NovaAtividade: GET /atividades/nova
 func (h *Handlers) NovaAtividade(w http.ResponseWriter, r *http.Request) {
-	h.render(w, r, http.StatusOK, views.PaginaFormAtividade(h.pagina(r, "Nova atividade"), views.FormVazio()))
+	h.render(w, r, http.StatusOK, views.PaginaFormAtividade(h.paginaComAviso(r, "Nova atividade"), views.FormVazio()))
 }
 
 // CriarAtividade: POST /atividades/nova
@@ -115,7 +115,7 @@ func (h *Handlers) VerAtividade(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	h.render(w, r, http.StatusOK, views.PaginaAtividade(h.pagina(r, a.Nome), a))
+	h.render(w, r, http.StatusOK, views.PaginaAtividade(h.paginaComAviso(r, a.Nome), a))
 }
 
 // EditarAtividade: GET /atividades/{id}/editar
@@ -124,7 +124,7 @@ func (h *Handlers) EditarAtividade(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	h.render(w, r, http.StatusOK, views.PaginaFormAtividade(h.pagina(r, "Editar "+a.Nome), views.FormDeAtividade(a)))
+	h.render(w, r, http.StatusOK, views.PaginaFormAtividade(h.paginaComAviso(r, "Editar "+a.Nome), views.FormDeAtividade(a)))
 }
 
 // AtualizarAtividade: POST /atividades/{id}/editar
@@ -139,7 +139,7 @@ func (h *Handlers) AtualizarAtividade(w http.ResponseWriter, r *http.Request) {
 
 	dados, erros := domain.ValidarAtividade(entrada)
 	if erros == nil {
-		_, err := h.store.AtualizarAtividade(r.Context(), usuario(r).ID, a.ID, dados)
+		_, err := h.store.AtualizarAtividade(r.Context(), usuario(r).ID, a.ID, dados, h.hoje())
 		if ev, ok := domain.ComoErrosValidacao(err); ok {
 			erros = ev
 		} else if err != nil {
@@ -150,8 +150,14 @@ func (h *Handlers) AtualizarAtividade(w http.ResponseWriter, r *http.Request) {
 	if erros != nil {
 		form := views.FormDeEntrada(a.ID, entrada, outra, erros)
 		form.MetaAtual = a.DescricaoMeta()
+		form.ModoSalvo = string(a.ModoMeta)
 		h.formInvalido(w, r, "Editar "+a.Nome, form)
 		return
 	}
-	redirecionar(w, r, views.URLAtividade(a.ID))
+	destino := views.URLAtividade(a.ID)
+	if dados.Meta() != a.Meta() {
+		// RN-13: a meta nova vale a partir de hoje; o passado segue com a da época.
+		destino = comAviso(destino, avisoMetaNova)
+	}
+	redirecionar(w, r, destino)
 }

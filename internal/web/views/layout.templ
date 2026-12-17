@@ -48,7 +48,7 @@ templ Base(p Pagina) {
 			<main id="conteudo" class="mx-auto max-w-3xl px-4 py-8">
 				{ children... }
 			</main>
-			@regiaoAvisos()
+			@regiaoAvisos(p.Aviso)
 		</body>
 	</html>
 }
@@ -69,10 +69,18 @@ templ PaginaErro(p Pagina, status int, mensagem string) {
 // comuns entram em #avisos (role="status", polido); erros no filho
 // role="alert". Ambos existem desde o carregamento, para o leitor de tela
 // anunciar o que for inserido depois. O <template> é o molde que o app.js
-// clona para avisos criados no navegador (sem HTML montado em JS).
-templ regiaoAvisos() {
+// clona para avisos criados no navegador (sem HTML montado em JS). Um aviso
+// vindo do servidor (Pagina.Aviso) já nasce dentro dela.
+templ regiaoAvisos(aviso OpAviso) {
 	<div id="avisos" role="status" aria-live="polite" class="avisos">
-		<div id="avisos-erro" role="alert" class="avisos-erro"></div>
+		<div id="avisos-erro" role="alert" class="avisos-erro">
+			if aviso.Mensagem != "" && aviso.tipoOuInfo() == AvisoErro {
+				@Aviso(aviso)
+			}
+		</div>
+		if aviso.Mensagem != "" && aviso.tipoOuInfo() != AvisoErro {
+			@Aviso(aviso)
+		}
 	</div>
 	<template id="modelo-aviso">
 		@Aviso(OpAviso{})

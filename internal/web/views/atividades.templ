@@ -302,10 +302,13 @@ templ campoMeta(form FormAtividade) {
 					Valor:     string(o.Modo),
 					Rotulo:    o.Rotulo,
 					Marcado:   form.ModoMeta == string(o.Modo),
-					Atributos: modo.AtributosItem(i),
+					Atributos: atributosModo(modo, i, o.Modo, form.ModoSalvo),
 				})
 			}
 		</div>
+		if form.ModoSalvo != "" {
+			<p class="so-troca-modo nota-aviso mt-3">{ AvisoTrocaModo }</p>
+		}
 	}
 	{{ alvo := form.campo("alvo_dia", "Por dia") }}
 	{{ alvo.NotaCondicional = "Contagem e Quantidade com meta" }}

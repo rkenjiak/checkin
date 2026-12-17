@@ -13,6 +13,10 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ## [Não lançado]
 
+### Adicionado
+
+- Mudar a meta não reescreve o passado: a nova meta vale a partir de hoje ("A nova meta vale a partir de hoje.") e as metas anteriores ficam guardadas para avaliar os dias e semanas já passados com a meta da época. Mudar a meta mais de uma vez no mesmo dia guarda só a anterior a hoje. Ao escolher outro tipo de meta na edição, o formulário avisa que a sequência e o recorde recomeçam (os registros continuam).
+
 ### Modificado
 
 - Novo visual "Caderno Vivo": fundo de papel creme, tinta carvão e laranja terracota, com textos e botões mais legíveis (contraste mínimo de 4,5:1). O app passa a ficar escuro sozinho quando o celular ou computador está no modo escuro.

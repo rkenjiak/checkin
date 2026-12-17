@@ -128,7 +128,7 @@ func testarAtividades(t *testing.T, sqlDB *sql.DB, st *store.Store) {
 		Nome: "Corrida", Tipo: "CONTAGEM", Unidade: "voltas", ValoresRapidos: []string{"5"},
 		ModoMeta: "DIAS_FIXOS", AlvoDia: "10", DiasSemana: []string{"0", "2", "4"},
 	})
-	corrida, err := st.AtualizarAtividade(ctx, u.ID, academia.ID, fixos)
+	corrida, err := st.AtualizarAtividade(ctx, u.ID, academia.ID, fixos, hoje)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,7 @@ func testarAtividades(t *testing.T, sqlDB *sql.DB, st *store.Store) {
 		corrida.DiasSemana != 0b0010101 || corrida.AlvoDia != 1000 || corrida.MetaDesde != hoje {
 		t.Errorf("corrida = %+v", corrida)
 	}
-	if _, err := st.AtualizarAtividade(ctx, u.ID, academia.ID, simNao(t, "AGUA")); !errors.Is(err, domain.ErrNomeDuplicado) {
+	if _, err := st.AtualizarAtividade(ctx, u.ID, academia.ID, simNao(t, "AGUA"), hoje); !errors.Is(err, domain.ErrNomeDuplicado) {
 		t.Errorf("renomear para AGUA: esperava ErrNomeDuplicado, veio %v", err)
 	}
 
@@ -197,6 +197,147 @@ func testarAtividades(t *testing.T, sqlDB *sql.DB, st *store.Store) {
 func TestAtividades(t *testing.T) {
 	sqlDB, st := abrirMemoria(t)
 	testarAtividades(t, sqlDB, st)
+}
+
+func TestVersionamentoMeta(t *testing.T) {
+	_, st := abrirMemoria(t)
+	testarVersionamentoMeta(t, st)
+}
+
+// testarVersionamentoMeta roda nos dois drivers (local e libSQL): o UPDATE com
+// CASE e o trigger guarda_meta_anterior (RN-13, RN-18, E6).
+func testarVersionamentoMeta(t *testing.T, st *store.Store) {
+	t.Helper()
+	ctx := context.Background()
+	u, err := st.SalvarUsuario(ctx, "versoes@exemplo.com", "Versões")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dia := func(d int) domain.Data { return domain.NovaData(2026, time.December, d) }
+	contagem := func(nome, alvo string, valores ...string) domain.DadosAtividade {
+		return dados(t, domain.EntradaAtividade{
+			Nome: nome, Tipo: "CONTAGEM", Unidade: "copos", ValoresRapidos: valores, ModoMeta: "DIARIA", AlvoDia: alvo,
+		})
+	}
+	atualizar := func(id int64, d domain.DadosAtividade, hoje domain.Data) domain.Atividade {
+		t.Helper()
+		a, err := st.AtualizarAtividade(ctx, u.ID, id, d, hoje)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	versoes := func(id int64) []domain.VersaoMeta {
+		t.Helper()
+		v, err := st.ListarMetasAnteriores(ctx, u.ID, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	seis := domain.Meta{Modo: domain.MetaDiaria, AlvoDia: 600}
+
+	// E6: alvo 6 desde 01/12.
+	agua, err := st.CriarAtividade(ctx, u.ID, contagem("Água", "6", "1"), dia(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Mudar só nome, descrição, unidade e valores rápidos não versiona.
+	outra := contagem("Beber água", "6", "2", "3")
+	outra.Descricao, outra.Unidade = "copo grande", "copinhos"
+	a := atualizar(agua.ID, outra, dia(10))
+	if a.MetaDesde != dia(1) || !a.SequenciaDesde.Zero() || len(versoes(agua.ID)) != 0 {
+		t.Fatalf("sem mudança de meta: meta_desde %s, sequencia_desde %q, versões %v", a.MetaDesde, a.SequenciaDesde, versoes(agua.ID))
+	}
+
+	// Em 14/12 muda para 8: meta_desde = 14/12 e uma versão (01/12 → 14/12, 6).
+	a = atualizar(agua.ID, contagem("Beber água", "8"), dia(14))
+	quero := []domain.VersaoMeta{{Meta: seis, Desde: dia(1), Ate: dia(14)}}
+	if a.MetaDesde != dia(14) || a.AlvoDia != 800 || !reflect.DeepEqual(versoes(agua.ID), quero) {
+		t.Fatalf("depois de 6 → 8: meta_desde %s, alvo %d, versões %+v", a.MetaDesde, a.AlvoDia, versoes(agua.ID))
+	}
+	// Trocar só o alvo não recomeça a sequência (RN-18).
+	if !a.SequenciaDesde.Zero() {
+		t.Errorf("trocar só o alvo não deveria mexer em sequencia_desde: %s", a.SequenciaDesde)
+	}
+
+	// No mesmo dia, 8 → 7: só sobrescreve; o histórico guarda UMA versão (E6).
+	a = atualizar(agua.ID, contagem("Beber água", "7"), dia(14))
+	if a.MetaDesde != dia(14) || a.AlvoDia != 700 || !reflect.DeepEqual(versoes(agua.ID), quero) {
+		t.Fatalf("depois de 8 → 7 no mesmo dia: meta_desde %s, alvo %d, versões %+v", a.MetaDesde, a.AlvoDia, versoes(agua.ID))
+	}
+	if got := domain.MetaVigente(a.Meta(), a.MetaDesde, versoes(agua.ID), dia(13)); got != seis {
+		t.Errorf("meta vigente em 13/12 = %+v, quero 6", got)
+	}
+
+	// Em 16/12 troca o modo (Diária → X por semana): nova versão e a sequência recomeça.
+	semanal := dados(t, domain.EntradaAtividade{
+		Nome: "Beber água", Tipo: "CONTAGEM", Unidade: "copos", ModoMeta: "SEMANAL", AlvoDia: "7", VezesSemana: "5",
+	})
+	a = atualizar(agua.ID, semanal, dia(16))
+	quero = append(quero, domain.VersaoMeta{Meta: domain.Meta{Modo: domain.MetaDiaria, AlvoDia: 700}, Desde: dia(14), Ate: dia(16)})
+	if a.MetaDesde != dia(16) || a.SequenciaDesde != dia(16) || !reflect.DeepEqual(versoes(agua.ID), quero) {
+		t.Fatalf("troca de modo: meta_desde %s, sequencia_desde %s, versões %+v", a.MetaDesde, a.SequenciaDesde, versoes(agua.ID))
+	}
+
+	// Em 20/12 muda só o X: versiona, mas a sequência continua desde 16/12.
+	semanal.VezesSemana = 3
+	a = atualizar(agua.ID, semanal, dia(20))
+	if a.MetaDesde != dia(20) || a.SequenciaDesde != dia(16) || len(versoes(agua.ID)) != 3 {
+		t.Fatalf("troca de X: meta_desde %s, sequencia_desde %s, versões %+v", a.MetaDesde, a.SequenciaDesde, versoes(agua.ID))
+	}
+	if v := versoes(agua.ID)[2]; v.Modo != domain.MetaSemanal || v.VezesSemana != 5 || v.Desde != dia(16) || v.Ate != dia(20) {
+		t.Errorf("3ª versão = %+v", v)
+	}
+
+	// Dias fixos: trocar os dias versiona (NULL × valor também conta, por IS NOT).
+	fixos := func(dias ...string) domain.DadosAtividade {
+		return dados(t, domain.EntradaAtividade{
+			Nome: "Beber água", Tipo: "CONTAGEM", Unidade: "copos", ModoMeta: "DIAS_FIXOS", AlvoDia: "7", DiasSemana: dias,
+		})
+	}
+	a = atualizar(agua.ID, fixos("0", "2"), dia(21))
+	a = atualizar(agua.ID, fixos("0", "2", "4"), dia(22))
+	if a.MetaDesde != dia(22) || a.SequenciaDesde != dia(21) || len(versoes(agua.ID)) != 5 {
+		t.Fatalf("dias fixos: meta_desde %s, sequencia_desde %s, versões %+v", a.MetaDesde, a.SequenciaDesde, versoes(agua.ID))
+	}
+	if v := versoes(agua.ID)[4]; v.DiasSemana != 0b101 || v.Desde != dia(21) || v.Ate != dia(22) {
+		t.Errorf("5ª versão = %+v", v)
+	}
+
+	// Para Sem meta (alvo, X e dias NULL): versiona; a meta anterior (dias fixos) fica guardada.
+	semMeta := dados(t, domain.EntradaAtividade{Nome: "Beber água", Tipo: "CONTAGEM", Unidade: "copos", ModoMeta: "SEM_META"})
+	a = atualizar(agua.ID, semMeta, dia(23))
+	if a.ModoMeta != domain.MetaSemMeta || a.AlvoDia != 0 || a.MetaDesde != dia(23) || a.SequenciaDesde != dia(23) || len(versoes(agua.ID)) != 6 {
+		t.Fatalf("sem meta: %+v, versões %+v", a, versoes(agua.ID))
+	}
+	if v := versoes(agua.ID)[5]; v.Modo != domain.MetaDiasFixos || v.DiasSemana != 0b10101 || v.Desde != dia(22) || v.Ate != dia(23) {
+		t.Errorf("6ª versão = %+v", v)
+	}
+	// Em Sem meta, mudar só o nome não versiona (NULL IS NOT NULL é falso).
+	semMeta.Nome, semMeta.NomeChave = "Água do dia", domain.ChaveNome("Água do dia")
+	a = atualizar(agua.ID, semMeta, dia(24))
+	if a.Nome != "Água do dia" || a.MetaDesde != dia(23) || a.SequenciaDesde != dia(23) || len(versoes(agua.ID)) != 6 {
+		t.Fatalf("sem meta, só o nome: %+v, versões %+v", a, versoes(agua.ID))
+	}
+
+	// As versões são do dono: outro usuário não vê nada.
+	bia, err := st.SalvarUsuario(ctx, "bia-versoes@exemplo.com", "Bia")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, err := st.ListarMetasAnteriores(ctx, bia.ID, agua.ID); err != nil || len(v) != 0 {
+		t.Errorf("versões de outro usuário: %v (%v)", v, err)
+	}
+
+	// Excluir a atividade leva as versões junto (ON DELETE CASCADE).
+	if err := st.ExcluirAtividade(ctx, u.ID, agua.ID); err != nil {
+		t.Fatal(err)
+	}
+	if v := versoes(agua.ID); len(v) != 0 {
+		t.Errorf("versões depois de excluir: %+v", v)
+	}
 }
 
 // Os CHECK do schema seguram dados incoerentes mesmo que o domínio falhe.
@@ -267,12 +408,17 @@ func TestMigracaoAtividades_Down(t *testing.T) {
 	if c := colunas(); !slices.Contains(c, "valores_rapidos") || !slices.Contains(c, "nome_chave") {
 		t.Fatalf("colunas depois do up = %v", c)
 	}
-	if _, err := provider.Down(ctx); err != nil {
+	// Desce até a migração inicial (desfaz as da 0.2.0, inclusive metas_anteriores).
+	if _, err := provider.DownTo(ctx, 20261215120000); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{"id", "usuario_id", "nome", "descricao", "frequencia", "meta", "criado_em", "atualizado_em"}
 	if c := colunas(); !slices.Equal(c, want) {
 		t.Fatalf("colunas depois do down = %v, quero %v", c, want)
+	}
+	var sobras int
+	if err := sqlDB.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE name IN ('metas_anteriores', 'guarda_meta_anterior')").Scan(&sobras); err != nil || sobras != 0 {
+		t.Fatalf("metas_anteriores/trigger depois do down: %d (%v)", sobras, err)
 	}
 	if _, err := provider.Up(ctx); err != nil {
 		t.Fatal(err)

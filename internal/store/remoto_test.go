@@ -33,7 +33,7 @@ func TestBancoRemoto(t *testing.T) {
 	}
 
 	// Começa do zero e confere que as migrações são idempotentes.
-	for _, ddl := range []string{"DROP TABLE IF EXISTS atividades", "DROP TABLE IF EXISTS usuarios", "DROP TABLE IF EXISTS goose_db_version"} {
+	for _, ddl := range []string{"DROP TABLE IF EXISTS metas_anteriores", "DROP TABLE IF EXISTS atividades", "DROP TABLE IF EXISTS usuarios", "DROP TABLE IF EXISTS goose_db_version"} {
 		if _, err := sqlDB.ExecContext(ctx, ddl); err != nil {
 			t.Fatal(err)
 		}
@@ -56,6 +56,13 @@ func TestBancoRemoto(t *testing.T) {
 
 	// Mesmo roteiro do driver local: CHECKs, nome_chave (ÁGUA × água), NULLs.
 	testarAtividades(t, sqlDB, st)
+
+	// Versionamento da meta: o trigger criado pelo goose em lote funciona aqui.
+	var gatilhos int
+	if err := sqlDB.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE type = 'trigger' AND name = 'guarda_meta_anterior'").Scan(&gatilhos); err != nil || gatilhos != 1 {
+		t.Fatalf("trigger guarda_meta_anterior: %d (%v)", gatilhos, err)
+	}
+	testarVersionamentoMeta(t, st)
 
 	// Transação em lote: um comando que falha desfaz os anteriores.
 	tx, err := sqlDB.BeginTx(ctx, nil)
@@ -88,7 +95,7 @@ func TestBancoRemoto(t *testing.T) {
 	}
 
 	// Limpa, para não deixar nada num banco de verdade.
-	for _, ddl := range []string{"DROP TABLE atividades", "DROP TABLE usuarios", "DROP TABLE goose_db_version"} {
+	for _, ddl := range []string{"DROP TABLE metas_anteriores", "DROP TABLE atividades", "DROP TABLE usuarios", "DROP TABLE goose_db_version"} {
 		if _, err := sqlDB.ExecContext(ctx, ddl); err != nil {
 			t.Fatal(err)
 		}

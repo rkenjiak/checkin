@@ -26,6 +26,14 @@ SET nome = @nome,
     tipo = @tipo,
     unidade = @unidade,
     valores_rapidos = @valores_rapidos,
+    meta_desde = CASE
+        WHEN modo_meta IS NOT @modo_meta
+          OR alvo_dia IS NOT sqlc.narg(alvo_dia)
+          OR vezes_semana IS NOT sqlc.narg(vezes_semana)
+          OR dias_semana IS NOT sqlc.narg(dias_semana)
+        THEN CAST(@hoje AS TEXT) ELSE meta_desde END,
+    sequencia_desde = CASE
+        WHEN modo_meta IS NOT @modo_meta THEN CAST(@hoje AS TEXT) ELSE sequencia_desde END,
     modo_meta = @modo_meta,
     alvo_dia = sqlc.narg(alvo_dia),
     vezes_semana = sqlc.narg(vezes_semana),
@@ -33,6 +41,12 @@ SET nome = @nome,
     atualizado_em = @agora
 WHERE id = @id AND usuario_id = @usuario_id
 RETURNING *;
+
+-- name: ListarMetasAnteriores :many
+SELECT m.* FROM metas_anteriores AS m
+JOIN atividades AS a ON a.id = m.atividade_id
+WHERE m.atividade_id = @atividade_id AND a.usuario_id = @usuario_id
+ORDER BY m.desde, m.id;
 
 -- name: ExcluirAtividade :execrows
 DELETE FROM atividades

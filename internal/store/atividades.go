@@ -117,10 +117,18 @@ func (s *Store) CriarAtividade(ctx context.Context, usuarioID int64, d domain.Da
 	return paraAtividade(criada)
 }
 
-// AtualizarAtividade substitui os dados de uma atividade do usuário.
-// meta_desde e sequencia_desde ainda não mudam aqui: o versionamento da meta
-// (UPDATE com CASE + metas_anteriores) vem na CI-07.
-func (s *Store) AtualizarAtividade(ctx context.Context, usuarioID, id int64, d domain.DadosAtividade) (domain.Atividade, error) {
+// AtualizarAtividade substitui os dados de uma atividade do usuário num
+// UPDATE só, sem transação (funciona no Turso por HTTP). O próprio SQL compara
+// com os valores antigos (RN-13, RN-18):
+//   - se modo, alvo, X ou dias mudaram, meta_desde = hoje e o trigger
+//     guarda_meta_anterior grava a meta anterior em metas_anteriores (se
+//     meta_desde já era hoje, só sobrescreve: nenhuma versão nova);
+//   - se o modo mudou, sequencia_desde = hoje (a sequência recomeça);
+//   - nome, descrição, tipo, unidade e valores rápidos não mexem em nenhuma das
+//     duas.
+//
+// hoje é a data de São Paulo, calculada pelo handler.
+func (s *Store) AtualizarAtividade(ctx context.Context, usuarioID, id int64, d domain.DadosAtividade, hoje domain.Data) (domain.Atividade, error) {
 	a, err := s.q.AtualizarAtividade(ctx, db.AtualizarAtividadeParams{
 		ID:             id,
 		UsuarioID:      usuarioID,
@@ -134,6 +142,7 @@ func (s *Store) AtualizarAtividade(ctx context.Context, usuarioID, id int64, d d
 		AlvoDia:        nulo(d.AlvoDia),
 		VezesSemana:    nulo(d.VezesSemana),
 		DiasSemana:     nulo(d.DiasSemana),
+		Hoje:           hoje.String(),
 		Agora:          s.agoraMs(),
 	})
 	switch {
@@ -145,6 +154,44 @@ func (s *Store) AtualizarAtividade(ctx context.Context, usuarioID, id int64, d d
 		return domain.Atividade{}, fmt.Errorf("atualizar atividade %d: %w", id, err)
 	}
 	return paraAtividade(a)
+}
+
+// ListarMetasAnteriores devolve as versões anteriores da meta de uma
+// atividade do usuário (vazio se nunca mudou ou se for de outro usuário), da
+// mais antiga à mais recente, no formato que domain.MetaVigente espera.
+func (s *Store) ListarMetasAnteriores(ctx context.Context, usuarioID, atividadeID int64) ([]domain.VersaoMeta, error) {
+	linhas, err := s.q.ListarMetasAnteriores(ctx, db.ListarMetasAnterioresParams{AtividadeID: atividadeID, UsuarioID: usuarioID})
+	if err != nil {
+		return nil, fmt.Errorf("listar metas anteriores da atividade %d: %w", atividadeID, err)
+	}
+	out := make([]domain.VersaoMeta, len(linhas))
+	for i, l := range linhas {
+		if out[i], err = paraVersaoMeta(l); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+func paraVersaoMeta(m db.MetaAnterior) (domain.VersaoMeta, error) {
+	desde, err := domain.ParseData(m.Desde)
+	if err != nil {
+		return domain.VersaoMeta{}, fmt.Errorf("meta anterior %d: desde: %w", m.ID, err)
+	}
+	ate, err := domain.ParseData(m.Ate)
+	if err != nil {
+		return domain.VersaoMeta{}, fmt.Errorf("meta anterior %d: ate: %w", m.ID, err)
+	}
+	return domain.VersaoMeta{
+		Meta: domain.Meta{
+			Modo:        domain.ModoMeta(m.ModoMeta),
+			AlvoDia:     domain.Centesimos(m.AlvoDia.Int64),
+			VezesSemana: int(m.VezesSemana.Int64),
+			DiasSemana:  domain.DiasSemana(m.DiasSemana.Int64), //nolint:gosec // CHECK da atividade garante 1..127
+		},
+		Desde: desde,
+		Ate:   ate,
+	}, nil
 }
 
 // ExcluirAtividade remove a atividade; domain.ErrNaoEncontrado se não existir.
