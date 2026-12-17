@@ -87,8 +87,8 @@ func TestCheckin_SeloCorrecaoDiaAnterior(t *testing.T) {
 // Q7 de ponta a ponta (CI-20): aumentar a meta não apaga a sequência. Copos
 // com alvo 6 desde 01/12 e 6 copos em 10–14/12; hoje (15/12) o alvo sobe
 // para 8 pelo formulário. A Hoje continua com "5 dias" (os dias passados são
-// avaliados com o alvo 6 da época, lido de metas_anteriores numa 3ª
-// consulta), e o check-in com htmx que chega a 8 hoje leva a 6 dias, dentro
+// avaliados com o alvo 6 da época, que chega na coluna JSON de
+// ListarAtividadesComMetas), e o check-in com htmx que chega a 8 hoje leva a 6 dias, dentro
 // do orçamento de consultas (≤ 3 na Hoje, ≤ 4 no check-in).
 func TestHoje_AumentarMetaMantemSequencia(t *testing.T) {
 	a, u := novoApp(t, true)
