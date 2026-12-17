@@ -36,11 +36,21 @@ type Deps struct {
 // Handler devolve o http.Handler completo do app.
 func Handler(d Deps) http.Handler {
 	h := handlers.Novo(handlers.Deps{
-		Store: d.Store, Sessoes: d.Sessoes, SemAuth: d.UsuarioLocal != nil,
+		Store: d.Store, Sessoes: d.Sessoes, Acesso: d.Acesso, SemAuth: d.UsuarioLocal != nil,
 		Log: d.Log, Versao: d.Versao, Commit: d.Commit, Agora: d.Agora,
 	})
 	protegido := mw.RequerUsuario(d.Sessoes, d.Acesso, d.UsuarioLocal, d.Log)
 	p := func(f http.HandlerFunc) http.Handler { return protegido(f) }
+	admin := func(f http.HandlerFunc) http.Handler {
+		return protegido(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			u, ok := auth.UsuarioDe(r.Context())
+			if !ok || !u.Admin {
+				h.NaoEncontrado(w, r)
+				return
+			}
+			f(w, r)
+		}))
+	}
 
 	mux := http.NewServeMux()
 
@@ -74,6 +84,12 @@ func Handler(d Deps) http.Handler {
 	mux.Handle("POST /atividades/{id}/excluir", p(h.ExcluirAtividade))
 	mux.Handle("POST /atividades/{id}/checkin", p(h.Checkin))
 	mux.Handle("GET /atividades/{id}/registrar", p(h.Registrar))
+
+	// Administração (só admin; não admin recebe 404)
+	mux.Handle("GET /admin", admin(h.Admin))
+	mux.Handle("POST /admin", admin(h.AdicionarEmailAutorizado))
+	mux.Handle("GET /admin/emails/{id}/remover", admin(h.ConfirmarRemoverEmail))
+	mux.Handle("POST /admin/emails/{id}/remover", admin(h.RemoverEmailAutorizado))
 
 	mux.HandleFunc("/", h.NaoEncontrado)
 

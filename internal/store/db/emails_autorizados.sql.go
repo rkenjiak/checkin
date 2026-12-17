@@ -118,6 +118,25 @@ func (q *Queries) ListarEmailsLiberados(ctx context.Context) ([]string, error) {
 	return items, nil
 }
 
+const obterEmailAutorizado = `-- name: ObterEmailAutorizado :one
+SELECT id, email, adicionado_por, criado_em
+FROM emails_autorizados
+WHERE id = ?1
+`
+
+// Para a confirmacao de remover na tela de administracao.
+func (q *Queries) ObterEmailAutorizado(ctx context.Context, id int64) (EmailAutorizado, error) {
+	row := q.db.QueryRowContext(ctx, obterEmailAutorizado, id)
+	var i EmailAutorizado
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.AdicionadoPor,
+		&i.CriadoEm,
+	)
+	return i, err
+}
+
 const removerEmailAutorizado = `-- name: RemoverEmailAutorizado :execrows
 DELETE FROM emails_autorizados WHERE id = ?1
 `

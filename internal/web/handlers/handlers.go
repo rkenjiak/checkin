@@ -29,6 +29,7 @@ import (
 type Handlers struct {
 	store   *store.Store
 	sessoes *auth.Sessoes
+	acesso  *auth.Acesso
 	semAuth bool
 	log     *slog.Logger
 	versao  string
@@ -40,6 +41,7 @@ type Handlers struct {
 type Deps struct {
 	Store   *store.Store
 	Sessoes *auth.Sessoes
+	Acesso  *auth.Acesso
 	SemAuth bool
 	Log     *slog.Logger
 	Versao  string
@@ -55,7 +57,7 @@ func Novo(d Deps) *Handlers {
 		agora = time.Now
 	}
 	return &Handlers{
-		store: d.Store, sessoes: d.Sessoes, semAuth: d.SemAuth,
+		store: d.Store, sessoes: d.Sessoes, acesso: d.Acesso, semAuth: d.SemAuth,
 		log: d.Log, versao: d.Versao, commit: d.Commit, agora: agora,
 	}
 }
@@ -82,13 +84,17 @@ func usuario(r *http.Request) domain.Usuario {
 // avisos são as mensagens que um redirect pode pedir com ?aviso=<chave>
 // (docs/UX.md §5.1): só chaves conhecidas, nunca texto vindo da URL.
 var avisos = map[string]views.OpAviso{
-	avisoMetaNova: {Tipo: views.AvisoSucesso, Mensagem: "A nova meta vale a partir de hoje."},
-	avisoExcluida: {Tipo: views.AvisoSucesso, Mensagem: "Atividade excluída."},
+	avisoMetaNova:        {Tipo: views.AvisoSucesso, Mensagem: "A nova meta vale a partir de hoje."},
+	avisoExcluida:        {Tipo: views.AvisoSucesso, Mensagem: "Atividade excluída."},
+	avisoEmailAdicionado: {Tipo: views.AvisoSucesso, Mensagem: "E-mail adicionado."},
+	avisoEmailRemovido:   {Tipo: views.AvisoSucesso, Mensagem: "E-mail removido."},
 }
 
 const (
-	avisoMetaNova = "meta-nova"
-	avisoExcluida = "excluida"
+	avisoMetaNova        = "meta-nova"
+	avisoExcluida        = "excluida"
+	avisoEmailAdicionado = "email-adicionado"
+	avisoEmailRemovido   = "email-removido"
 )
 
 // comAviso acrescenta aviso=<chave> à query do destino de um redirect.
@@ -127,7 +133,8 @@ func abaDoCaminho(caminho string) views.Aba {
 		return views.AbaHoje
 	case caminho == views.URLAtividades || strings.HasPrefix(caminho, views.URLAtividades+"/"):
 		return views.AbaAtividades
-	case caminho == views.URLConta || caminho == views.URLNovidades:
+	case caminho == views.URLConta || caminho == views.URLNovidades ||
+		caminho == views.URLAdmin || strings.HasPrefix(caminho, views.URLAdmin+"/"):
 		return views.AbaConta
 	}
 	return views.AbaNenhuma

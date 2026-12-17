@@ -1,0 +1,190 @@
+package views
+
+import "checkin/internal/domain"
+
+// PaginaAdmin é /admin: gestão de e-mails autorizados, acessível só para
+// administradores (RF-15, docs/UX.md §3.9.1).
+templ PaginaAdmin(p Pagina, d DadosAdmin) {
+	@Base(p) {
+		<div class="mx-auto max-w-xl space-y-6">
+			@Botao(OpBotao{Variante: BotaoFantasma, Href: URLConta, Classe: "-ml-2 px-2"}) {
+				@IconeChevronLeft("size-5")
+				Conta
+			}
+			<h1 class="text-2xl font-semibold">Administração</h1>
+			@FormularioAdminEmail(d.Form)
+			@ListaEmailsAdmin(d, false)
+		</div>
+	}
+}
+
+// FormularioAdminEmail adiciona um e-mail à allow list. Com htmx, um 422 troca
+// só o formulário (com o erro no campo); um 200 devolve o formulário limpo +
+// a lista atualizada e o aviso por OOB.
+templ FormularioAdminEmail(form FormAdminEmail) {
+	<form
+		id={ idFormAdminEmail }
+		method="post"
+		action={ templ.SafeURL(URLAdmin) }
+		hx-post={ URLAdmin }
+		hx-target="this"
+		hx-swap="outerHTML"
+		hx-sync="this:drop"
+		hx-disabled-elt="find button"
+		novalidate
+	>
+		{{ c := form.campo() }}
+		<label for={ c.ID } class="rotulo">{ c.Rotulo }</label>
+		<div class="flex flex-wrap items-start gap-2">
+			<div class="min-w-0 flex-1">
+				<input
+					{ c.Controle()... }
+					type="email"
+					inputmode="email"
+					autocomplete="off"
+					autocapitalize="none"
+					spellcheck="false"
+					value={ form.Email }
+					placeholder="nome@exemplo.com"
+				/>
+				@mensagensCampo(c)
+			</div>
+			@Botao(OpBotao{Variante: BotaoPrimario, Classe: "shrink-0"}) {
+				Adicionar
+			}
+		</div>
+	</form>
+}
+
+// ListaEmailsAdmin lista admins (sem Remover), e-mails de ALLOWED_EMAILS (sem
+// Remover) e os da tabela em ordem alfabética (RF-15). Nunca mostra atividades.
+templ ListaEmailsAdmin(d DadosAdmin, oob bool) {
+	<section id={ idListaEmails } aria-labelledby="admin-lista-titulo" class="space-y-3" { atributosListaEmails(oob)... }>
+		<h2 id="admin-lista-titulo" class="titulo-secao">Quem pode entrar</h2>
+		if d.vazio() {
+			@EstadoVazio(OpEstadoVazio{Titulo: "Nenhum e-mail autorizado."})
+		} else {
+			<ul class="divide-y divide-borda overflow-hidden rounded-2xl border border-borda bg-superficie shadow-cartao">
+				for _, email := range d.Admins {
+					<li class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 lg:px-5">
+						<div class="min-w-0 flex-1">
+							<p class="font-medium break-all">{ email }</p>
+							<p class="text-xs text-texto-suave">{ d.origemAdmin() }</p>
+						</div>
+						@Selo(SeloMarca) {
+							Administrador
+						}
+					</li>
+				}
+				for _, email := range d.Legado {
+					<li class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 lg:px-5">
+						<div class="min-w-0 flex-1">
+							<p class="font-medium break-all">{ email }</p>
+							<p class="text-xs text-texto-suave">ALLOWED_EMAILS</p>
+						</div>
+						@Selo(SeloPendente) {
+							Da variável
+						}
+					</li>
+				}
+				for _, e := range d.Autorizados {
+					<li class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 lg:px-5">
+						<div class="min-w-0 flex-1 space-y-0.5">
+							<p class="font-medium break-all">{ e.Email }</p>
+							<p class="text-sm text-texto-secundario tabular-nums">{ statusAcessoEmail(e) }</p>
+							<p class="text-xs break-words text-texto-suave tabular-nums">{ origemEmail(e) }</p>
+						</div>
+						<a
+							href={ templ.SafeURL(URLRemoverEmail(e.ID)) }
+							class="botao botao-secundario shrink-0"
+							{ atributosRemoverEmail(e)... }
+						>
+							Remover
+						</a>
+					</li>
+				}
+			</ul>
+		}
+		if len(d.Autorizados) == 0 && !d.vazio() {
+			<p class="text-sm text-texto-secundario">Nenhum outro e-mail cadastrado ainda.</p>
+		}
+	</section>
+}
+
+// RespostaAdminAdicionar é a resposta htmx de POST /admin com sucesso: limpa o
+// formulário, troca a lista e mostra o aviso por OOB.
+templ RespostaAdminAdicionar(d DadosAdmin, aviso OpAviso) {
+	@FormularioAdminEmail(FormAdminEmail{})
+	@ListaEmailsAdmin(d, true)
+	@AvisoOOB(aviso)
+}
+
+// RespostaAdminLista é a resposta htmx de POST /admin/emails/{id}/remover:
+// troca só a lista e mostra o aviso por OOB (a folha fecha por hx-swap="none"
+// e HX-Trigger: fechar-folha).
+templ RespostaAdminLista(d DadosAdmin, aviso OpAviso) {
+	@ListaEmailsAdmin(d, true)
+	@AvisoOOB(aviso)
+}
+
+// FolhaRemoverEmail é a confirmação de remover dentro do <dialog> (htmx):
+// ✕ e [Cancelar] fecham a folha; foco inicial em [Cancelar].
+templ FolhaRemoverEmail(e domain.EmailAutorizado) {
+	@ConteudoFolha("Remover e-mail") {
+		@corpoRemoverEmail(e, true)
+	}
+}
+
+// PaginaRemoverEmail é a mesma confirmação como página inteira (sem JS).
+templ PaginaRemoverEmail(p Pagina, e domain.EmailAutorizado) {
+	@Base(semBarra(p)) {
+		<div class="mx-auto max-w-xl">
+			<div class="mb-4 flex flex-col items-start gap-1">
+				@Botao(OpBotao{Variante: BotaoFantasma, Href: templ.SafeURL(URLAdmin), Classe: "-ml-2 px-2"}) {
+					@IconeX("size-5")
+					Cancelar
+				}
+				<h1 class="text-xl font-semibold">Remover e-mail</h1>
+			</div>
+			@Cartao("") {
+				@corpoRemoverEmail(e, false)
+			}
+		</div>
+	}
+}
+
+templ corpoRemoverEmail(e domain.EmailAutorizado, emFolha bool) {
+	<div class="space-y-3">
+		<p class="text-lg font-semibold break-all">{ perguntaRemoverEmail(e.Email) }</p>
+		if emFolha {
+			<p id={ IDFolhaDescricao } class="break-words">{ avisoRemoverEmail(e.Email) }</p>
+		} else {
+			<p class="break-words">{ avisoRemoverEmail(e.Email) }</p>
+		}
+		<p class="text-sm text-texto-secundario">Se o e-mail voltar à lista, a pessoa reencontra tudo.</p>
+	</div>
+	<div class="mt-6 flex flex-wrap items-center justify-between gap-3">
+		if emFolha {
+			@Botao(OpBotao{Variante: BotaoSecundario, Tipo: "button", Atributos: templ.Attributes{"data-fechar-folha": true, "autofocus": true}}) {
+				Cancelar
+			}
+		} else {
+			@Botao(OpBotao{Variante: BotaoSecundario, Href: templ.SafeURL(URLAdmin)}) {
+				Cancelar
+			}
+		}
+		<form
+			method="post"
+			action={ templ.SafeURL(URLRemoverEmail(e.ID)) }
+			hx-post={ URLRemoverEmail(e.ID) }
+			hx-swap="none"
+			hx-sync="this:drop"
+			hx-disabled-elt="find button"
+		>
+			@Botao(OpBotao{Variante: BotaoPerigo, Atributos: atributosRemoverConfirmar(emFolha)}) {
+				@IconeTrash2("size-5")
+				Remover acesso
+			}
+		</form>
+	</div>
+}

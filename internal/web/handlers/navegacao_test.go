@@ -22,6 +22,7 @@ func TestNavegacao_AbaAtivaPorRota(t *testing.T) {
 		"/atividades/" + id + "/editar": "/atividades",
 		"/conta":                        "/conta",
 		"/novidades":                    "/conta",
+		"/admin":                        "/conta",
 	}
 	for caminho, quero := range casos {
 		corpo := esperarStatus(t, a.req("GET", caminho, nil, opcoes{}), http.StatusOK)
@@ -47,10 +48,11 @@ func TestConta(t *testing.T) {
 		"Semana de segunda a domingo", "Horário de Brasília",
 		"Para apagar sua conta e seus dados, fale com o administrador.",
 		"Instale o CheckIn", "Android:", "iPhone:", "[@media(display-mode:standalone)]:hidden")
-	naoContem(t, corpo, "<select")
+	naoContem(t, corpo, "<select", `href="/admin"`, "Administração")
 
 	semAuth, _ := novoApp(t, true)
 	corpo = esperarStatus(t, semAuth.req("GET", "/conta", nil, opcoes{}), http.StatusOK)
+	contem(t, corpo, `href="/admin"`, "Administração")
 	naoContem(t, corpo, `action="/sair"`)
 
 	res := a.req("GET", "/conta", nil, opcoes{})

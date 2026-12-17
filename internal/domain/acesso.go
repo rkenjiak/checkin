@@ -2,13 +2,18 @@ package domain
 
 import (
 	"fmt"
+	"net/mail"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // MaxEmailsAutorizados limita a tabela emails_autorizados (RN-27, proteção
 // contra abuso).
 const MaxEmailsAutorizados = 500
+
+// TamanhoMaxEmail é o limite técnico de um endereço de e-mail (RFC 5321).
+const TamanhoMaxEmail = 254
 
 // ErrLimiteEmailsAutorizados: a lista de e-mails autorizados está cheia (RN-27).
 var ErrLimiteEmailsAutorizados = &ErroRegra{
@@ -20,6 +25,9 @@ var ErrLimiteEmailsAutorizados = &ErroRegra{
 // normalizado (RF-15).
 var ErrEmailAutorizadoVazio = &ErroRegra{Campo: "email", Mensagem: "Informe um e-mail."}
 
+// ErrEmailAutorizadoInvalido: o texto não tem formato de e-mail (RF-15).
+var ErrEmailAutorizadoInvalido = &ErroRegra{Campo: "email", Mensagem: "Informe um e-mail válido."}
+
 // ErrEmailJaAutorizado: o e-mail já está na lista (RF-15).
 var ErrEmailJaAutorizado = &ErroRegra{Campo: "email", Mensagem: "Esse e-mail já está na lista."}
 
@@ -27,6 +35,45 @@ var ErrEmailJaAutorizado = &ErroRegra{Campo: "email", Mensagem: "Esse e-mail já
 // middleware, tabela): sem espaços nas pontas e em minúsculas (RN-23).
 func NormalizarEmail(email string) string {
 	return strings.ToLower(strings.TrimSpace(email))
+}
+
+// ValidarEmailAutorizado normaliza e valida um e-mail antes de gravar na allow
+// list (RF-15). Aceita só endereço puro ("nome@dominio.tld"): recusa vazio,
+// espaços internos, nome de exibição e domínio sem ponto.
+func ValidarEmailAutorizado(bruto string) (string, ErrosValidacao) {
+	email := NormalizarEmail(bruto)
+	if email == "" {
+		return "", ErrosValidacao{"email": ErrEmailAutorizadoVazio.Mensagem}
+	}
+	if !emailValido(email) {
+		return "", ErrosValidacao{"email": ErrEmailAutorizadoInvalido.Mensagem}
+	}
+	return email, nil
+}
+
+func emailValido(email string) bool {
+	if len(email) > TamanhoMaxEmail {
+		return false
+	}
+	for _, r := range email {
+		if unicode.IsSpace(r) || unicode.IsControl(r) {
+			return false
+		}
+	}
+	local, dominio, ok := strings.Cut(email, "@")
+	if !ok || local == "" || len(local) > 64 || dominio == "" || strings.Contains(dominio, "@") {
+		return false
+	}
+	if !strings.Contains(dominio, ".") || strings.HasPrefix(dominio, ".") || strings.HasSuffix(dominio, ".") || strings.Contains(dominio, "..") {
+		return false
+	}
+	for parte := range strings.SplitSeq(dominio, ".") {
+		if parte == "" || strings.HasPrefix(parte, "-") || strings.HasSuffix(parte, "-") {
+			return false
+		}
+	}
+	addr, err := mail.ParseAddress(email)
+	return err == nil && addr.Address == email
 }
 
 // PodeEntrar aplica a RN-23: entra quem está em admins (ADMIN_EMAILS), em
