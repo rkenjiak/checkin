@@ -109,7 +109,8 @@ func paginas() map[string]templ.Component {
 		"erro":                 PaginaErro(p, 404, "Página não encontrada."),
 		"hoje vazia":           PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, domain.NovaData(2026, 12, 16), nil),
 		"hoje":                 PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, domain.NovaData(2026, 12, 16), atividades),
-		"conta":                PaginaConta(Pagina{Titulo: "Conta", Usuario: usuario, PodeSair: true, Aba: AbaConta}),
+		"conta":                PaginaConta(Pagina{Titulo: "Conta", Usuario: usuario, PodeSair: true, Aba: AbaConta}, OpConta{Versao: "0.3.0", Commit: "abc1234"}),
+		"novidades":            PaginaNovidades(Pagina{Titulo: "Novidades", Usuario: usuario, Aba: AbaConta}, LerChangelog(changelogTeste)),
 		"vitrine":              vitrine(),
 	}
 }

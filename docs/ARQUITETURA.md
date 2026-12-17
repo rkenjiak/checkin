@@ -120,6 +120,7 @@ A coluna "Desde" diz em que versão cada rota passa a existir com esse papel.
 | GET | `/atividades/{id}/registrar` | Folha `[⋯]`: valores rápidos + campo livre | 0.3.0 |
 | GET/POST | `/atividades/{id}/dias/{data}` | Editor do dia: define o total | 0.5.0 |
 | GET | `/conta` | Conta, versão, Sobre, sair | 0.3.0 |
+| GET | `/novidades` | CHANGELOG embutido no binário (link da Conta) | 0.3.0 |
 | GET/POST | `/admin` | E-mails autorizados: lista / adiciona (só admin; senão 404) | 0.3.0 |
 | POST | `/admin/emails/{id}/remover` | Remove um e-mail autorizado (com confirmação) | 0.3.0 |
 | GET | `/manifest.webmanifest` | Manifest do PWA (`application/manifest+json`) | 0.3.0 |
