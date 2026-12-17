@@ -13,6 +13,8 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ## [Não lançado]
 
+## [0.4.0] - 2026-12-17
+
 ### Adicionado
 
 - **Sequência** no card da Hoje, com a chama e o período da meta: "12 dias" (diária), "3 semanas" (X por semana) ou "5 seguidos" (dias fixos), e uma coroa quando a sequência atual é o seu recorde. O dia ou a semana em andamento nunca quebra a sequência: enquanto falta cumprir, o selo fica neutro com "faça hoje para manter" ou "faltam 2 até domingo", sem alarme; dias fora dos dias fixos não contam nem quebram. Sem sequência, o card diz só "Comece hoje"; atividades sem meta continuam sem sequência, com "N dias neste mês". A contagem começa no primeiro dia registrado (inclusive um registro feito depois, para um dia passado).
@@ -84,7 +86,8 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 - Banco Turso/libSQL remoto (`TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`); o SQLite em arquivo continua para dev e Docker/VPS. Como o Turso por HTTP não guarda sessão, não há transações interativas: as do goose vão num lote atômico e a criação de atividade com limite é um comando SQL só.
 - Deploy na Vercel como Container: só `main` (produção) e `develop` (preview) fazem deploy. Na produção o app recusa subir sem Turso; no preview sem Turso usa um SQLite descartável e roda sem login. A `BASE_URL` e o commit vêm do ambiente da Vercel.
 
-[Não lançado]: https://github.com/rkenjiak/checkin/compare/v0.3.0...develop
+[Não lançado]: https://github.com/rkenjiak/checkin/compare/v0.4.0...develop
+[0.4.0]: https://github.com/rkenjiak/checkin/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/rkenjiak/checkin/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/rkenjiak/checkin/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/rkenjiak/checkin/releases/tag/v0.1.0
