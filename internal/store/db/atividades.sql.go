@@ -171,7 +171,7 @@ func (q *Queries) ExcluirAtividade(ctx context.Context, arg ExcluirAtividadePara
 
 const listarAtividades = `-- name: ListarAtividades :many
 SELECT id, usuario_id, nome, nome_chave, descricao, tipo, unidade, valores_rapidos, modo_meta, alvo_dia, vezes_semana, dias_semana, meta_desde, sequencia_desde, arquivada_em, criado_em, atualizado_em FROM atividades
-WHERE usuario_id = ?1
+WHERE usuario_id = ?1 AND arquivada_em IS NULL
 ORDER BY nome_chave, id
 `
 

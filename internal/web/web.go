@@ -54,11 +54,11 @@ func Handler(d Deps) http.Handler {
 	// Protegidas
 	mux.Handle("GET /{$}", p(h.Inicio))
 	mux.Handle("GET /atividades", p(h.ListarAtividades))
-	mux.Handle("POST /atividades", p(h.CriarAtividade))
-	mux.Handle("GET /atividades/{id}", p(h.LinhaAtividade))
+	mux.Handle("GET /atividades/nova", p(h.NovaAtividade))
+	mux.Handle("POST /atividades/nova", p(h.CriarAtividade))
+	mux.Handle("GET /atividades/{id}", p(h.VerAtividade))
 	mux.Handle("GET /atividades/{id}/editar", p(h.EditarAtividade))
-	mux.Handle("POST /atividades/{id}", p(h.AtualizarAtividade))
-	mux.Handle("POST /atividades/{id}/excluir", p(h.ExcluirAtividade))
+	mux.Handle("POST /atividades/{id}/editar", p(h.AtualizarAtividade))
 
 	mux.HandleFunc("/", h.NaoEncontrado)
 

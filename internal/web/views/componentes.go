@@ -1,6 +1,7 @@
 package views
 
 import (
+	"maps"
 	"strconv"
 	"strings"
 
@@ -48,6 +49,12 @@ type OpCampo struct {
 	Dica   string // texto de ajuda sob o controle
 	Erro   string // mensagem de erro; liga aria-invalid
 	Classe string // classe do contêiner (ex.: colunas da grade)
+	// NotaCondicional diz quando o campo vale ("Contagem e Quantidade"). Só
+	// aparece sem suporte a :has(), quando os campos condicionais não somem.
+	NotaCondicional string
+	// Foco põe autofocus no controle (o primeiro campo com erro): o navegador
+	// foca sem JS e o htmx foca depois de trocar o formulário.
+	Foco bool
 }
 
 func (o OpCampo) idErro() string { return o.ID + "-erro" }
@@ -59,6 +66,9 @@ func (o OpCampo) Controle() templ.Attributes {
 	attrs := templ.Attributes{"id": o.ID, "class": "campo"}
 	if o.Nome != "" {
 		attrs["name"] = o.Nome
+	}
+	if o.Foco {
+		attrs["autofocus"] = true
 	}
 	var descritores []string
 	if o.Erro != "" {
@@ -74,6 +84,14 @@ func (o OpCampo) Controle() templ.Attributes {
 	return attrs
 }
 
+// ControleCom é o Controle com classes extras somadas a "campo" (largura,
+// alinhamento), sem repetir o atributo class.
+func (o OpCampo) ControleCom(classe string) templ.Attributes {
+	attrs := o.Controle()
+	attrs["class"] = classeCom("campo", classe)
+	return attrs
+}
+
 // AtributosErro são só os atributos de erro (aria-invalid + aria-describedby),
 // para controles dentro de um Grupo que têm id próprio (ex.: vários inputs
 // do mesmo campo). Sem erro, vazio.
@@ -82,6 +100,17 @@ func (o OpCampo) AtributosErro() templ.Attributes {
 		return nil
 	}
 	return templ.Attributes{"aria-invalid": "true", "aria-describedby": o.idErro()}
+}
+
+// AtributosItem são os atributos de erro do i-ésimo controle de um Grupo; o
+// primeiro (i == 0) também recebe o autofocus quando o.Foco.
+func (o OpCampo) AtributosItem(i int) templ.Attributes {
+	attrs := templ.Attributes{}
+	maps.Copy(attrs, o.AtributosErro())
+	if o.Foco && i == 0 {
+		attrs["autofocus"] = true
+	}
+	return attrs
 }
 
 // atributosGrupo ligam o <fieldset> à dica e ao erro. aria-invalid não vale
@@ -93,6 +122,7 @@ func (o OpCampo) atributosGrupo() templ.Attributes {
 	delete(attrs, "name")
 	delete(attrs, "class")
 	delete(attrs, "aria-invalid")
+	delete(attrs, "autofocus")
 	return attrs
 }
 
@@ -105,6 +135,7 @@ type OpMarcador struct {
 	RotuloAcessivel string // aria-label, quando o visível é abreviado ("S" → "segunda")
 	Marcado         bool
 	Invalido        bool // aria-invalid (o erro fica no Grupo)
+	Foco            bool // autofocus (primeiro controle do primeiro grupo com erro)
 }
 
 func (o OpMarcador) tipo() string {
@@ -112,6 +143,49 @@ func (o OpMarcador) tipo() string {
 		return "checkbox"
 	}
 	return o.Tipo
+}
+
+// VarianteOpcao escolhe a aparência do componente Opcao (classe .opcao-<variante>).
+type VarianteOpcao string
+
+const (
+	// OpcaoCartao: cartão com título e descrição, em grade ("Como você registra?").
+	OpcaoCartao VarianteOpcao = "cartao"
+	// OpcaoSegmento: um segmento de um controle segmentado ("Todo dia · X por semana…").
+	OpcaoSegmento VarianteOpcao = "segmento"
+	// OpcaoChip: chip compacto de sugestão ("km", "ml", "outra").
+	OpcaoChip VarianteOpcao = "chip"
+)
+
+// OpOpcao configura o componente Opcao: um radio (ou checkbox) escondido
+// visualmente e o rótulo todo como alvo de toque (≥ 44 px). O estado marcado
+// e o foco aparecem por CSS no irmão .opcao-corpo, sem depender de :has().
+type OpOpcao struct {
+	Variante   VarianteOpcao // vazio = chip
+	Tipo       string        // "radio" (padrão) ou "checkbox"
+	ID         string        // opcional; alvo de seletores :has() do CSS
+	Nome       string
+	Valor      string
+	Rotulo     string
+	Descricao  string // linha secundária (só no cartão)
+	Marcado    bool
+	Desativado bool
+	Atributos  templ.Attributes // aria-invalid, autofocus, data-*…
+}
+
+func (o OpOpcao) tipo() string {
+	if o.Tipo == "" {
+		return "radio"
+	}
+	return o.Tipo
+}
+
+func (o OpOpcao) classes() string {
+	v := o.Variante
+	if v == "" {
+		v = OpcaoChip
+	}
+	return "opcao opcao-" + string(v)
 }
 
 // VarianteSelo escolhe a classe .selo-<variante>.

@@ -88,3 +88,34 @@ func blocoBalanceado(s string) string {
 	}
 	return s
 }
+
+// Formulário de atividade (docs/UX.md §3.6): os campos condicionais só somem
+// dentro de @supports selector(:has(*)); sem suporte, tudo aparece.
+func TestCSS_FormularioAtividadeCondicionalPorHas(t *testing.T) {
+	css := lerAppCSS(t)
+	i := strings.Index(css, "@supports selector(:has(*))")
+	if i < 0 {
+		t.Fatal("sem @supports selector(:has(*))")
+	}
+	bloco := blocoBalanceado(css[i:])
+	for _, s := range []string{
+		".form-atividade:not(:has(#tipo-contagem:checked,#tipo-quantidade:checked))",
+		".form-atividade:has(#meta-sem:checked) .so-alvo",
+		".form-atividade:not(:has(#meta-semanal:checked)) .so-xsemana",
+		".form-atividade:not(:has(#meta-dias:checked)) .so-dias",
+		".form-atividade:not(:has(#unidade-outra:checked)) .so-outra",
+		".form-atividade .nota-condicional",
+		"display:none",
+	} {
+		if !strings.Contains(bloco, s) {
+			t.Errorf("@supports :has() sem %q", s)
+		}
+	}
+	// Fora do @supports, nada de .so-* escondido (senão some sem :has()).
+	fora := strings.Replace(css, bloco, "", 1)
+	for _, m := range reRegra.FindAllStringSubmatch(fora, -1) {
+		if strings.Contains(m[1], ".so-") && strings.Contains(m[2], "display:none") {
+			t.Errorf("regra esconde campo condicional fora do @supports: %s", m[0])
+		}
+	}
+}

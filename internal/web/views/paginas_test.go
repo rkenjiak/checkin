@@ -45,6 +45,9 @@ func vitrine() templ.Component {
 			Grupo(OpCampo{ID: "g", Rotulo: "G", Nota: "opcional", Erro: "Erro"}),
 			Marcador(OpMarcador{Nome: "m", Valor: "1", Rotulo: "S", RotuloAcessivel: "segunda", Marcado: true, Invalido: true}),
 			Marcador(OpMarcador{Tipo: "radio", Nome: "r", Valor: "a", Rotulo: "A"}),
+			Opcao(OpOpcao{Variante: OpcaoCartao, Nome: "o", Valor: "1", Rotulo: "Um", Descricao: "Primeiro", Marcado: true}),
+			Opcao(OpOpcao{Variante: OpcaoSegmento, Nome: "o", Valor: "2", Rotulo: "Dois", Desativado: true}),
+			Opcao(OpOpcao{Nome: "o", Valor: "3", Rotulo: "Três"}),
 			ErroFormulario("Erro geral"),
 			Cartao(""),
 			Selo(SeloSucesso), Selo(SeloParcial), Selo(SeloPendente), Selo(SeloMarca),
@@ -60,7 +63,7 @@ func vitrine() templ.Component {
 	})
 }
 
-// paginas são todas as telas (e fragmentos htmx) da 0.1.0, em estados variados.
+// paginas são todas as telas (e fragmentos htmx) do app, em estados variados.
 func paginas() map[string]templ.Component {
 	usuario := &domain.Usuario{ID: 1, Nome: "Ana Souza", Email: "ana@exemplo.com"}
 	p := Pagina{Titulo: "Atividades", Usuario: usuario, PodeSair: true}
@@ -77,14 +80,16 @@ func paginas() map[string]templ.Component {
 	}
 	edicao := FormDeAtividade(atividades[1])
 	edicao.Erros = domain.ErrosValidacao{"nome": "Já existe."}
+	pf := Pagina{Titulo: "Nova atividade", Usuario: usuario, PodeSair: true}
 
 	return map[string]templ.Component{
-		"atividades vazia":     PaginaAtividades(p, FormVazio(), nil),
-		"atividades com itens": PaginaAtividades(p, comErros, atividades),
-		"editar (sem JS)":      PaginaEditarAtividade(p, edicao),
-		"linha de edição":      LinhaEdicao(edicao),
-		"lista oob":            ListaAtividades(atividades, true),
-		"form nova":            FormNovaAtividade(comErros),
+		"atividades vazia":     PaginaAtividades(p, nil),
+		"atividades com itens": PaginaAtividades(p, atividades),
+		"atividade":            PaginaAtividade(p, atividades[1]),
+		"nova":                 PaginaFormAtividade(pf, FormVazio()),
+		"nova com erros":       PaginaFormAtividade(pf, comErros),
+		"editar com erro":      PaginaFormAtividade(pf, edicao),
+		"formulário (htmx)":    FormularioAtividade(comErros),
 		"entrar":               PaginaEntrar(Pagina{Titulo: "Entrar"}, ""),
 		"entrar com erro":      PaginaEntrar(Pagina{Titulo: "Entrar"}, "Não foi possível entrar."),
 		"erro":                 PaginaErro(p, 404, "Página não encontrada."),
@@ -99,8 +104,9 @@ var (
 	reInterativo   = regexp.MustCompile(`(?is)<(a|button|select|textarea|input|summary)\b([^>]*)>`)
 	reClasse       = regexp.MustCompile(`\sclass="([^"]*)"`)
 	reTipo         = regexp.MustCompile(`\stype="([^"]*)"`)
-	// O texto antes do checkbox termina num <label class="marcador"> aberto.
-	reDentroDeMarcador = regexp.MustCompile(`<label class="marcador">\s*$`)
+	// O texto antes do checkbox/radio termina num <label class="marcador"> ou
+	// <label class="opcao …"> aberto (o rótulo inteiro é o alvo).
+	reDentroDeMarcador = regexp.MustCompile(`<label class="(?:marcador|opcao opcao-[a-z]+)">\s*$`)
 )
 
 // CSP 'self' (IDENTIDADE_VISUAL §12): nenhum style=""/<style>, nenhum
@@ -123,8 +129,8 @@ func TestPaginas_CompativeisComCSP(t *testing.T) {
 }
 
 // classesAlvo garantem alvo ≥ 44 × 44 px no tailwind.css (min-h-11/size-11+).
-// Checkbox/radio do Marcador não têm classe: o alvo é o <label class="marcador">
-// em volta (TestPaginas_InterativosComAlvoMinimo os pula por isso).
+// Checkbox/radio do Marcador e da Opcao não contam: o alvo é o <label> em
+// volta (TestPaginas_InterativosComAlvoMinimo os pula por isso).
 var classesAlvo = []string{"botao", "chip-rapido", "botao-checkin", "aviso-fechar", "campo", "alvo", "pular-conteudo"}
 
 func TestPaginas_InterativosComAlvoMinimo(t *testing.T) {
@@ -315,10 +321,10 @@ func TestCampo(t *testing.T) {
 func TestFormulario_GruposComErro(t *testing.T) {
 	f := FormVazio()
 	f.Erros = domain.ErrosValidacao{"valores_rapidos": "Inválidos.", "dias_semana": "Escolha um dia."}
-	html := renderizar(t, FormNovaAtividade(f))
+	html := renderizar(t, FormularioAtividade(f))
 	for _, campo := range []string{"valores_rapidos", "dias_semana"} {
 		idErro := "nova-" + campo + "-erro"
-		re := regexp.MustCompile(`<fieldset [^>]*aria-describedby="` + idErro + `"[^>]*>`)
+		re := regexp.MustCompile(`<fieldset [^>]*aria-describedby="` + idErro + `[ "][^>]*>`)
 		fs := re.FindString(html)
 		if fs == "" {
 			t.Errorf("%s: fieldset sem aria-describedby=%q", campo, idErro)
@@ -431,5 +437,27 @@ func TestAvisoESelo(t *testing.T) {
 	}
 	if html := renderizar(t, Selo(SeloParcial)); !strings.Contains(html, `class="selo selo-parcial"`) {
 		t.Errorf("Selo: %s", html)
+	}
+}
+
+var (
+	reTag      = regexp.MustCompile(`<[a-zA-Z][a-zA-Z0-9-]*\b([^>]*)>`)
+	reAtributo = regexp.MustCompile(`\s([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:="[^"]*")?`)
+)
+
+// Atributo repetido (ex.: class do Controle + class no template) faz o
+// navegador ignorar o segundo em silêncio.
+func TestPaginas_SemAtributoRepetido(t *testing.T) {
+	for nome, c := range paginas() {
+		html := renderizar(t, c)
+		for _, tag := range reTag.FindAllStringSubmatch(html, -1) {
+			vistos := map[string]bool{}
+			for _, a := range reAtributo.FindAllStringSubmatch(tag[1], -1) {
+				if vistos[a[1]] {
+					t.Errorf("%s: atributo %q repetido em %s", nome, a[1], tag[0])
+				}
+				vistos[a[1]] = true
+			}
+		}
 	}
 }

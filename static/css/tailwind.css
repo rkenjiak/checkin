@@ -235,6 +235,30 @@
   }
   .estado-vazio-icone { @apply mb-2 grid size-12 place-items-center rounded-full bg-superficie-sutil text-texto-suave; }
 
+  .nota-condicional { @apply font-normal text-texto-suave; }
+
+  /* Opção (radio/checkbox) com cara de cartão, segmento ou chip. O input fica
+     por cima, invisível mas clicável e focável; estado e foco aparecem no irmão
+     .opcao-corpo (seletor +, sem depender de :has()). */
+  .opcao { @apply relative flex min-w-11 cursor-pointer; }
+  .opcao-entrada { @apply absolute inset-0 z-10 m-0 size-full cursor-pointer appearance-none opacity-0 disabled:cursor-not-allowed; }
+  .opcao-corpo {
+    @apply flex min-h-11 w-full flex-col items-center justify-center rounded-xl border border-borda-forte bg-superficie
+      px-3 py-2 text-center text-sm font-semibold text-texto transition-colors duration-150;
+  }
+  .opcao-descricao { @apply text-sm font-normal text-texto-secundario; }
+  .opcao-entrada:checked + .opcao-corpo { @apply border-marca bg-marca-suave text-marca-texto; }
+  .opcao-entrada:checked + .opcao-corpo .opcao-descricao { @apply text-marca-texto; }
+  .opcao-entrada:focus-visible + .opcao-corpo { outline: 2px solid var(--cor-marca); outline-offset: 2px; }
+  .opcao-entrada[aria-invalid="true"] + .opcao-corpo { @apply border-perigo; }
+  .opcao-entrada:disabled + .opcao-corpo { @apply opacity-50; }
+  .opcao-cartao .opcao-corpo { @apply min-h-20 gap-1 border-2 px-2 py-3; }
+  .opcao-chip .opcao-corpo { @apply rounded-full px-4; }
+
+  /* Stepper: [−] n [+]. Os botões nascem hidden e o app.js os mostra; sem JS
+     fica o campo numérico. */
+  .stepper { @apply flex flex-wrap items-center gap-2; }
+
   .selo { @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums; }
   .selo-sucesso  { @apply bg-sucesso-suave text-sucesso-texto; }
   .selo-parcial  { @apply bg-parcial-suave text-parcial-texto; }
@@ -265,7 +289,20 @@
   .dia[aria-current="date"]          { box-shadow: 0 0 0 2px var(--cor-superficie), 0 0 0 4px var(--cor-marca); }
 }
 
-/* 5. Celebração serena: só no fragmento marcado pelo servidor */
+/* 5. Formulário de atividade (docs/UX.md §3.6): campos que não se aplicam somem
+   por :has(), sem JS. Fora de @layer para vencer utilitários de display. Sem
+   suporte a :has(), nada some, as notas "(só para …)" aparecem e o servidor
+   ignora o que não se aplica. */
+@supports selector(:has(*)) {
+  .form-atividade:not(:has(#tipo-contagem:checked, #tipo-quantidade:checked)) :is(.so-medida, .so-alvo) { display: none; }
+  .form-atividade:has(#meta-sem:checked) .so-alvo { display: none; }
+  .form-atividade:not(:has(#meta-semanal:checked)) .so-xsemana { display: none; }
+  .form-atividade:not(:has(#meta-dias:checked)) .so-dias { display: none; }
+  .form-atividade:not(:has(#unidade-outra:checked)) .so-outra { display: none; }
+  .form-atividade .nota-condicional { display: none; }
+}
+
+/* 6. Celebração serena: só no fragmento marcado pelo servidor */
 [data-celebrar] .botao-checkin,
 [data-celebrar] .chip-rapido-primario { animation: var(--animate-carimbo); }
 .pulso-numero { display: inline-block; animation: var(--animate-pulso); }

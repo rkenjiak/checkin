@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -157,37 +158,64 @@ func (a *app) criar(u domain.Usuario, nome string) domain.Atividade {
 func TestListar_Vazia(t *testing.T) {
 	a, _ := novoApp(t, true)
 	corpo := esperarStatus(t, a.req("GET", "/atividades", nil, opcoes{}), http.StatusOK)
-	contem(t, corpo, "<!doctype html>", "Nenhuma atividade ainda", `id="form-nova-atividade"`)
+	contem(t, corpo, "<!doctype html>", "Você ainda não acompanha nada.", `href="/atividades/nova"`)
 }
 
-func TestCriar_SemHTMX_RedirecionaEListaMostra(t *testing.T) {
-	a, _ := novoApp(t, true)
-
-	res := a.req("POST", "/atividades", formAtividade("Academia", "SEMANAL", "4"), opcoes{})
-	esperarStatus(t, res, http.StatusSeeOther)
-	if loc := res.Header.Get("Location"); loc != "/atividades" {
-		t.Errorf("Location = %q", loc)
-	}
-
+// RF-02: lista as ativas em ordem alfabética (sem diferenciar acento), com o
+// resumo da meta e link para a página de cada uma.
+func TestListar_OrdemAlfabeticaComResumo(t *testing.T) {
+	a, u := novoApp(t, true)
+	z := a.criar(u, "Zumba")
+	b := a.criar(u, "água")
 	corpo := esperarStatus(t, a.req("GET", "/atividades", nil, opcoes{}), http.StatusOK)
-	contem(t, corpo, "Academia", "Sim/não · 4x por semana")
+	contem(t, corpo, "Sim/não · 3x por semana", `href="/atividades/`+itoa(b.ID)+`"`, `href="/atividades/`+itoa(z.ID)+`"`)
+	if strings.Index(corpo, "água") > strings.Index(corpo, "Zumba") {
+		t.Error("água deveria vir antes de Zumba")
+	}
 }
 
-func TestCriar_HTMX_DevolveFragmentoComListaOOB(t *testing.T) {
+func TestNova_Formulario(t *testing.T) {
 	a, _ := novoApp(t, true)
+	corpo := esperarStatus(t, a.req("GET", "/atividades/nova", nil, opcoes{}), http.StatusOK)
+	contem(t, corpo, "<!doctype html>", "Nova atividade", `action="/atividades/nova"`, "Criar atividade",
+		`id="tipo-quantidade"`, `name="unidade_opcao"`, `data-sugestoes="250 500 1000"`)
+	// Sem JS os valores rápidos ficam vazios: a sugestão é só do app.js.
+	reValor := regexp.MustCompile(`<input[^>]*name="valor_rapido"[^>]*>`)
+	for _, in := range reValor.FindAllString(corpo, -1) {
+		if !strings.Contains(in, `value=""`) {
+			t.Errorf("valor rápido deveria vir vazio: %s", in)
+		}
+	}
+}
 
-	res := a.req("POST", "/atividades", formAtividade("  Beber   água ", "diaria", ""), opcoes{htmx: true})
+func TestCriar_SemHTMX_303ParaHoje(t *testing.T) {
+	a, u := novoApp(t, true)
+
+	res := a.req("POST", "/atividades/nova", formAtividade("  Beber   água ", "SEMANAL", "4"), opcoes{})
+	esperarStatus(t, res, http.StatusSeeOther)
+	if loc := res.Header.Get("Location"); loc != "/" {
+		t.Errorf("Location = %q, quero / (a Hoje)", loc)
+	}
+	lista, _ := a.store.ListarAtividades(context.Background(), u.ID)
+	if len(lista) != 1 || lista[0].Nome != "Beber água" {
+		t.Fatalf("lista = %+v", lista)
+	}
+	corpo := esperarStatus(t, a.req("GET", "/atividades", nil, opcoes{}), http.StatusOK)
+	contem(t, corpo, "Beber água", "Sim/não · 4x por semana")
+}
+
+func TestCriar_HTMX_HXRedirect(t *testing.T) {
+	a, u := novoApp(t, true)
+	res := a.req("POST", "/atividades/nova", formAtividade("Leitura", "DIARIA", ""), opcoes{htmx: true})
 	corpo := esperarStatus(t, res, http.StatusOK)
-
-	naoContem(t, corpo, "<html", "<!doctype")
-	contem(t, corpo,
-		`id="form-nova-atividade"`, // formulário limpo
-		`id="lista-atividades" hx-swap-oob="true"`,
-		"Beber água", // nome normalizado pelo domínio
-		"Sim/não · todo dia",
-	)
-	if v := res.Header.Get("Vary"); !strings.Contains(v, "HX-Request") {
-		t.Errorf("Vary = %q, deveria incluir HX-Request", v)
+	if h := res.Header.Get("HX-Redirect"); h != "/" {
+		t.Errorf("HX-Redirect = %q", h)
+	}
+	if strings.TrimSpace(corpo) != "" {
+		t.Errorf("corpo deveria vir vazio, veio %q", corpo)
+	}
+	if lista, _ := a.store.ListarAtividades(context.Background(), u.ID); len(lista) != 1 {
+		t.Errorf("deveria ter gravado 1, veio %d", len(lista))
 	}
 }
 
@@ -197,13 +225,21 @@ func TestCriar_Invalido(t *testing.T) {
 	invalido.Set("tipo", "NUMERO")
 
 	t.Run("htmx devolve só o formulário com erros", func(t *testing.T) {
-		corpo := esperarStatus(t, a.req("POST", "/atividades", invalido, opcoes{htmx: true}), http.StatusUnprocessableEntity)
-		naoContem(t, corpo, "<html", "lista-atividades")
-		contem(t, corpo, "Informe o nome da atividade.", "Escolha um tipo.", "Escolha uma meta.", `aria-invalid="true"`)
+		corpo := esperarStatus(t, a.req("POST", "/atividades/nova", invalido, opcoes{htmx: true}), http.StatusUnprocessableEntity)
+		naoContem(t, corpo, "<html", "<!doctype")
+		contem(t, corpo, `id="form-atividade"`, "Informe o nome da atividade.", "Escolha um tipo.", "Escolha uma meta.",
+			`aria-invalid="true"`, `aria-describedby="nova-nome-erro"`)
+		// Foco no primeiro campo inválido (o htmx foca [autofocus] após a troca).
+		if in := regexp.MustCompile(`<input[^>]*name="nome"[^>]*>`).FindString(corpo); !strings.Contains(in, "autofocus") {
+			t.Error("nome deveria ter autofocus")
+		}
+		if strings.Count(corpo, "autofocus") != 1 {
+			t.Errorf("autofocus aparece %d vezes", strings.Count(corpo, "autofocus"))
+		}
 	})
-	t.Run("sem htmx devolve a página inteira", func(t *testing.T) {
-		corpo := esperarStatus(t, a.req("POST", "/atividades", invalido, opcoes{}), http.StatusUnprocessableEntity)
-		contem(t, corpo, "<!doctype html>", "Informe o nome da atividade.", `id="lista-atividades"`)
+	t.Run("sem htmx devolve a página inteira com autofocus", func(t *testing.T) {
+		corpo := esperarStatus(t, a.req("POST", "/atividades/nova", invalido, opcoes{}), http.StatusUnprocessableEntity)
+		contem(t, corpo, "<!doctype html>", "Nova atividade", "Informe o nome da atividade.", "autofocus")
 	})
 
 	atividades, _ := a.store.ListarAtividades(context.Background(), u.ID)
@@ -217,86 +253,160 @@ func TestCriar_NomeDuplicadoIgnoraCaixa(t *testing.T) {
 	a.criar(u, "Corrida")
 
 	corpo := esperarStatus(t,
-		a.req("POST", "/atividades", formAtividade("CORRIDA", "DIARIA", ""), opcoes{htmx: true}),
+		a.req("POST", "/atividades/nova", formAtividade("CORRIDA", "DIARIA", ""), opcoes{htmx: true}),
 		http.StatusUnprocessableEntity)
 	contem(t, corpo, "Você já tem uma atividade com esse nome.", `value="CORRIDA"`)
 }
 
-func TestEditarEAtualizar_HTMX(t *testing.T) {
+// Campos que não se aplicam (sem JS todos aparecem) são ignorados.
+func TestCriar_IgnoraCamposQueNaoSeAplicam(t *testing.T) {
 	a, u := novoApp(t, true)
-	at := a.criar(u, "Estudar")
-	base := "/atividades/" + itoa(at.ID)
-
-	corpo := esperarStatus(t, a.req("GET", base+"/editar", nil, opcoes{htmx: true}), http.StatusOK)
-	contem(t, corpo, `<li id="atividade-`+itoa(at.ID)+`"`, `value="Estudar"`, "Salvar")
-	naoContem(t, corpo, "<html")
-
-	corpo = esperarStatus(t,
-		a.req("POST", base, formAtividade("Estudar para o concurso", "DIARIA", ""), opcoes{htmx: true}),
-		http.StatusOK)
-	contem(t, corpo, "Estudar para o concurso", "Sim/não · todo dia", "Editar")
-	naoContem(t, corpo, "Salvar")
-
-	salva, err := a.store.ObterAtividade(context.Background(), u.ID, at.ID)
-	if err != nil {
-		t.Fatal(err)
+	form := url.Values{
+		"nome": {"Meditar"}, "tipo": {"SIM_NAO"}, "unidade_opcao": {"ml"}, "unidade": {"xícaras"},
+		"valor_rapido": {"abc", "", ""}, "modo_meta": {"DIARIA"}, "alvo_dia": {"zzz"},
+		"vezes_semana": {"99"}, "dias": {"9"},
 	}
-	if salva.Nome != "Estudar para o concurso" || salva.ModoMeta != domain.MetaDiaria || salva.VezesSemana != 0 {
-		t.Errorf("não gravou a atualização: %+v", salva)
+	esperarStatus(t, a.req("POST", "/atividades/nova", form, opcoes{}), http.StatusSeeOther)
+	lista, _ := a.store.ListarAtividades(context.Background(), u.ID)
+	if len(lista) != 1 || lista[0].Unidade != "" || len(lista[0].ValoresRapidos) != 0 || lista[0].VezesSemana != 0 {
+		t.Errorf("gravou %+v", lista)
 	}
 }
 
-func TestEditar_SemHTMX_PaginaInteira(t *testing.T) {
+func TestCriar_UnidadeDoChipOuOutra(t *testing.T) {
+	a, u := novoApp(t, true)
+	base := func(nome string) url.Values {
+		return url.Values{"nome": {nome}, "tipo": {"QUANTIDADE"}, "modo_meta": {"SEM_META"}}
+	}
+
+	chip := base("Água")
+	chip.Set("unidade_opcao", "ml")
+	chip.Set("unidade", "ignorada")
+	esperarStatus(t, a.req("POST", "/atividades/nova", chip, opcoes{}), http.StatusSeeOther)
+
+	outra := base("Questões")
+	outra.Set("unidade_opcao", "outra")
+	outra.Set("unidade", "questões")
+	esperarStatus(t, a.req("POST", "/atividades/nova", outra, opcoes{}), http.StatusSeeOther)
+
+	lista, _ := a.store.ListarAtividades(context.Background(), u.ID)
+	if len(lista) != 2 || lista[0].Unidade != "ml" || lista[1].Unidade != "questões" {
+		t.Errorf("unidades = %+v", lista)
+	}
+
+	// "outra" sem texto: 422 no grupo da unidade, com "outra" ainda marcada.
+	vazia := base("Peso")
+	vazia.Set("unidade_opcao", "outra")
+	corpo := esperarStatus(t, a.req("POST", "/atividades/nova", vazia, opcoes{htmx: true}), http.StatusUnprocessableEntity)
+	contem(t, corpo, "Informe a unidade.", `value="outra" checked`)
+}
+
+func TestPaginaDaAtividade(t *testing.T) {
+	a, u := novoApp(t, true)
+	at := a.criar(u, "Yoga")
+	corpo := esperarStatus(t, a.req("GET", "/atividades/"+itoa(at.ID), nil, opcoes{}), http.StatusOK)
+	contem(t, corpo, "<!doctype html>", "<title>Yoga · CheckIn</title>", "Sim/não · 3x por semana",
+		`href="/atividades/`+itoa(at.ID)+`/editar"`)
+
+	// Com htmx também (o link não é hx-*, mas a rota não pode depender disso).
+	esperarStatus(t, a.req("GET", "/atividades/"+itoa(at.ID), nil, opcoes{htmx: true}), http.StatusOK)
+
+	esperarStatus(t, a.req("GET", "/atividades/999", nil, opcoes{}), http.StatusNotFound)
+	esperarStatus(t, a.req("GET", "/atividades/abc", nil, opcoes{}), http.StatusNotFound)
+}
+
+func TestEditar_Formulario(t *testing.T) {
 	a, u := novoApp(t, true)
 	at := a.criar(u, "Yoga")
 	corpo := esperarStatus(t, a.req("GET", "/atividades/"+itoa(at.ID)+"/editar", nil, opcoes{}), http.StatusOK)
-	contem(t, corpo, "<!doctype html>", "Editar atividade", `value="Yoga"`)
+	contem(t, corpo, "<!doctype html>", "Editar atividade", `value="Yoga"`, "Salvar",
+		`action="/atividades/`+itoa(at.ID)+`/editar"`,
+		"Trocar a unidade não converte os valores já registrados.",
+		"Meta atual: 3x por semana", `name="vezes_semana" type="number" inputmode="numeric" min="1" max="7" value="3"`)
+}
+
+func TestAtualizar(t *testing.T) {
+	for _, htmx := range []bool{false, true} {
+		a, u := novoApp(t, true)
+		at := a.criar(u, "Estudar")
+		caminho := "/atividades/" + itoa(at.ID) + "/editar"
+
+		res := a.req("POST", caminho, formAtividade("Estudar para o concurso", "DIARIA", ""), opcoes{htmx: htmx})
+		destino := "/atividades/" + itoa(at.ID)
+		if htmx {
+			esperarStatus(t, res, http.StatusOK)
+			if h := res.Header.Get("HX-Redirect"); h != destino {
+				t.Errorf("HX-Redirect = %q", h)
+			}
+		} else {
+			esperarStatus(t, res, http.StatusSeeOther)
+			if loc := res.Header.Get("Location"); loc != destino {
+				t.Errorf("Location = %q", loc)
+			}
+		}
+
+		salva, err := a.store.ObterAtividade(context.Background(), u.ID, at.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if salva.Nome != "Estudar para o concurso" || salva.ModoMeta != domain.MetaDiaria || salva.VezesSemana != 0 {
+			t.Errorf("htmx=%v: não gravou a atualização: %+v", htmx, salva)
+		}
+	}
 }
 
 func TestAtualizar_Invalido(t *testing.T) {
 	a, u := novoApp(t, true)
 	at := a.criar(u, "Yoga")
+	caminho := "/atividades/" + itoa(at.ID) + "/editar"
+
 	corpo := esperarStatus(t,
-		a.req("POST", "/atividades/"+itoa(at.ID), formAtividade("Yoga", "SEMANAL", "abc"), opcoes{htmx: true}),
+		a.req("POST", caminho, formAtividade("Yoga", "SEMANAL", "abc"), opcoes{htmx: true}),
 		http.StatusUnprocessableEntity)
-	contem(t, corpo, "Escolha de 1 a 7 vezes por semana.", `value="abc"`)
-}
+	naoContem(t, corpo, "<!doctype")
+	contem(t, corpo, "Escolha de 1 a 7 vezes por semana.", `value="abc"`, "autofocus", "Meta atual: 3x por semana")
 
-func TestExcluir(t *testing.T) {
-	a, u := novoApp(t, true)
-	at1 := a.criar(u, "Academia")
-	at2 := a.criar(u, "Corrida")
+	corpo = esperarStatus(t,
+		a.req("POST", caminho, formAtividade("", "SEMANAL", "3"), opcoes{}),
+		http.StatusUnprocessableEntity)
+	contem(t, corpo, "<!doctype html>", "Editar atividade", "Informe o nome da atividade.")
 
-	// Ainda resta uma: resposta vazia (o htmx remove a linha).
-	corpo := esperarStatus(t, a.req("POST", "/atividades/"+itoa(at1.ID)+"/excluir", url.Values{}, opcoes{htmx: true}), http.StatusOK)
-	if strings.TrimSpace(corpo) != "" {
-		t.Errorf("esperava corpo vazio, veio %q", corpo)
+	salva, _ := a.store.ObterAtividade(context.Background(), u.ID, at.ID)
+	if salva.Nome != "Yoga" {
+		t.Errorf("nada deveria mudar: %+v", salva)
 	}
-
-	// Era a última: devolve a lista vazia via OOB.
-	corpo = esperarStatus(t, a.req("POST", "/atividades/"+itoa(at2.ID)+"/excluir", url.Values{}, opcoes{htmx: true}), http.StatusOK)
-	contem(t, corpo, `hx-swap-oob="true"`, "Nenhuma atividade ainda")
-
-	// Já excluída: 404.
-	esperarStatus(t, a.req("POST", "/atividades/"+itoa(at2.ID)+"/excluir", url.Values{}, opcoes{htmx: true}), http.StatusNotFound)
 }
 
-func TestExcluir_SemHTMX_Redireciona(t *testing.T) {
+// A edição inline e as rotas antigas saíram com a 0.2.0 (ARQUITETURA, Rotas).
+func TestRotasAntigasRemovidas(t *testing.T) {
 	a, u := novoApp(t, true)
-	at := a.criar(u, "Academia")
-	res := a.req("POST", "/atividades/"+itoa(at.ID)+"/excluir", url.Values{}, opcoes{})
-	esperarStatus(t, res, http.StatusSeeOther)
+	at := a.criar(u, "Yoga")
+	id := itoa(at.ID)
+	for _, c := range []struct{ metodo, caminho string }{
+		{"POST", "/atividades"},
+		{"POST", "/atividades/" + id},
+		{"POST", "/atividades/" + id + "/excluir"},
+	} {
+		res := a.req(c.metodo, c.caminho, formAtividade("X", "DIARIA", ""), opcoes{htmx: true})
+		ler(t, res)
+		if res.StatusCode != http.StatusNotFound && res.StatusCode != http.StatusMethodNotAllowed {
+			t.Errorf("%s %s = %d, quero 404/405", c.metodo, c.caminho, res.StatusCode)
+		}
+	}
+	if _, err := a.store.ObterAtividade(context.Background(), u.ID, at.ID); err != nil {
+		t.Errorf("a atividade não deveria ter mudado: %v", err)
+	}
 }
 
 func TestCSRF_BloqueiaPostDeOutraOrigem(t *testing.T) {
 	a, _ := novoApp(t, true)
-	res := a.req("POST", "/atividades", formAtividade("Ataque", "DIARIA", ""), opcoes{
+	res := a.req("POST", "/atividades/nova", formAtividade("Ataque", "DIARIA", ""), opcoes{
 		cabec: map[string]string{"Sec-Fetch-Site": "cross-site", "Origin": "https://malicioso.exemplo"},
 	})
 	esperarStatus(t, res, http.StatusForbidden)
 
 	// Mesma origem passa.
-	res = a.req("POST", "/atividades", formAtividade("Legítima", "DIARIA", ""), opcoes{
+	res = a.req("POST", "/atividades/nova", formAtividade("Legítima", "DIARIA", ""), opcoes{
 		cabec: map[string]string{"Sec-Fetch-Site": "same-origin"},
 	})
 	esperarStatus(t, res, http.StatusSeeOther)
@@ -305,13 +415,13 @@ func TestCSRF_BloqueiaPostDeOutraOrigem(t *testing.T) {
 func TestAuth_SemSessaoVaiParaLogin(t *testing.T) {
 	a, _ := novoApp(t, false)
 
-	res := a.req("GET", "/atividades", nil, opcoes{})
+	res := a.req("GET", "/atividades/nova", nil, opcoes{})
 	esperarStatus(t, res, http.StatusSeeOther)
 	if loc := res.Header.Get("Location"); loc != "/entrar" {
 		t.Errorf("Location = %q", loc)
 	}
 
-	res = a.req("POST", "/atividades", formAtividade("X", "DIARIA", ""), opcoes{htmx: true})
+	res = a.req("POST", "/atividades/nova", formAtividade("X", "DIARIA", ""), opcoes{htmx: true})
 	esperarStatus(t, res, http.StatusUnauthorized)
 	if h := res.Header.Get("HX-Redirect"); h != "/entrar" {
 		t.Errorf("HX-Redirect = %q", h)
@@ -325,13 +435,22 @@ func TestAuth_UsuarioNaoVeAtividadeDeOutro(t *testing.T) {
 		t.Fatal(err)
 	}
 	at := a.criar(ana, "Diário da Ana")
+	base := "/atividades/" + itoa(at.ID)
 
 	corpo := esperarStatus(t, a.req("GET", "/atividades", nil, opcoes{usuario: &bia}), http.StatusOK)
 	naoContem(t, corpo, "Diário da Ana")
 	contem(t, corpo, "Olá, Bia")
 
-	esperarStatus(t, a.req("GET", "/atividades/"+itoa(at.ID)+"/editar", nil, opcoes{usuario: &bia}), http.StatusNotFound)
-	esperarStatus(t, a.req("POST", "/atividades/"+itoa(at.ID)+"/excluir", url.Values{}, opcoes{usuario: &bia}), http.StatusNotFound)
+	esperarStatus(t, a.req("GET", base, nil, opcoes{usuario: &bia}), http.StatusNotFound)
+	esperarStatus(t, a.req("GET", base+"/editar", nil, opcoes{usuario: &bia}), http.StatusNotFound)
+	for _, htmx := range []bool{false, true} {
+		// Válido ou inválido, POST na atividade de outro usuário é 404.
+		esperarStatus(t, a.req("POST", base+"/editar", formAtividade("Roubada", "DIARIA", ""), opcoes{usuario: &bia, htmx: htmx}), http.StatusNotFound)
+		esperarStatus(t, a.req("POST", base+"/editar", formAtividade("", "X", ""), opcoes{usuario: &bia, htmx: htmx}), http.StatusNotFound)
+	}
+	if salva, _ := a.store.ObterAtividade(context.Background(), ana.ID, at.ID); salva.Nome != "Diário da Ana" {
+		t.Errorf("atividade da Ana mudou: %+v", salva)
+	}
 
 	corpo = esperarStatus(t, a.req("GET", "/atividades", nil, opcoes{usuario: &ana}), http.StatusOK)
 	contem(t, corpo, "Diário da Ana", "Sair")
@@ -377,7 +496,7 @@ func TestCriar_NomeDuplicadoIgnoraAcento(t *testing.T) {
 
 	for _, htmx := range []bool{true, false} {
 		corpo := esperarStatus(t,
-			a.req("POST", "/atividades", formAtividade("ÁGUA", "DIARIA", ""), opcoes{htmx: htmx}),
+			a.req("POST", "/atividades/nova", formAtividade("ÁGUA", "DIARIA", ""), opcoes{htmx: htmx}),
 			http.StatusUnprocessableEntity)
 		contem(t, corpo, "Você já tem uma atividade com esse nome.", `value="ÁGUA"`)
 	}
@@ -390,7 +509,7 @@ func TestCriar_QuantidadeComValoresRapidos(t *testing.T) {
 		"valor_rapido": {"250", "500", "1000"}, "modo_meta": {"DIARIA"}, "alvo_dia": {"2000"},
 		"vezes_semana": {""},
 	}
-	res := a.req("POST", "/atividades", form, opcoes{usuario: &u})
+	res := a.req("POST", "/atividades/nova", form, opcoes{usuario: &u})
 	esperarStatus(t, res, http.StatusSeeOther)
 
 	lista, err := a.store.ListarAtividades(context.Background(), u.ID)
@@ -411,9 +530,9 @@ func TestCriar_QuantidadeComValoresRapidos(t *testing.T) {
 
 	// O formulário de edição mostra os números sem milhar, e salvar de novo não muda nada.
 	corpo = esperarStatus(t, a.req("GET", "/atividades/"+itoa(at.ID)+"/editar", nil, opcoes{usuario: &u}), http.StatusOK)
-	contem(t, corpo, `value="2000"`, `value="250"`, `value="1000"`, `value="QUANTIDADE" selected`)
+	contem(t, corpo, `value="2000"`, `value="250"`, `value="1000"`, `value="QUANTIDADE" checked`, `value="ml" checked`)
 	naoContem(t, corpo, `value="2.000"`, `value="1.000"`)
-	esperarStatus(t, a.req("POST", "/atividades/"+itoa(at.ID), form, opcoes{usuario: &u}), http.StatusSeeOther)
+	esperarStatus(t, a.req("POST", "/atividades/"+itoa(at.ID)+"/editar", form, opcoes{usuario: &u}), http.StatusSeeOther)
 	salva, err := a.store.ObterAtividade(context.Background(), u.ID, at.ID)
 	if err != nil || salva.AlvoDia != 200000 || salva.ValoresRapidos.Serializar() != "25000,50000,100000" {
 		t.Errorf("depois de salvar de novo: %+v, %v", salva, err)
@@ -443,7 +562,7 @@ func TestCriar_ValoresInvalidos422(t *testing.T) {
 				"valor_rapido": {"", "", ""}, "modo_meta": {"DIARIA"}, "alvo_dia": {"5"},
 			}
 			c.mudar(form)
-			corpo := esperarStatus(t, a.req("POST", "/atividades", form, opcoes{htmx: true}), http.StatusUnprocessableEntity)
+			corpo := esperarStatus(t, a.req("POST", "/atividades/nova", form, opcoes{htmx: true}), http.StatusUnprocessableEntity)
 			contem(t, corpo, c.contem, `aria-invalid="true"`)
 		})
 	}
@@ -455,10 +574,11 @@ func TestCriar_ValoresInvalidos422(t *testing.T) {
 func TestCriar_DiasFixos(t *testing.T) {
 	a, u := novoApp(t, true)
 	form := url.Values{"nome": {"Academia"}, "tipo": {"SIM_NAO"}, "modo_meta": {"DIAS_FIXOS"}, "dias": {"0", "2", "4"}}
-	corpo := esperarStatus(t, a.req("POST", "/atividades", form, opcoes{htmx: true}), http.StatusOK)
-	contem(t, corpo, "Sim/não · seg, qua, sex")
+	esperarStatus(t, a.req("POST", "/atividades/nova", form, opcoes{htmx: true}), http.StatusOK)
 
 	lista, _ := a.store.ListarAtividades(context.Background(), u.ID)
+	corpo := esperarStatus(t, a.req("GET", "/atividades", nil, opcoes{}), http.StatusOK)
+	contem(t, corpo, "Sim/não · seg, qua, sex")
 	corpo = esperarStatus(t, a.req("GET", "/atividades/"+itoa(lista[0].ID)+"/editar", nil, opcoes{}), http.StatusOK)
 	contem(t, corpo, `value="0" checked`, `value="2" checked`, `value="4" checked`)
 	naoContem(t, corpo, `value="1" checked`)

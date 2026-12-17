@@ -7,54 +7,139 @@ import (
 )
 
 // IDs usados como alvo do htmx.
-const (
-	idFormNova = "form-nova-atividade"
-	idLista    = "lista-atividades"
-)
+const idFormAtividade = "form-atividade"
 
-templ PaginaAtividades(p Pagina, form FormAtividade, atividades []domain.Atividade) {
+// PaginaAtividades é a lista das atividades ativas, em ordem alfabética, com
+// o resumo da meta (docs/UX.md §3.7).
+templ PaginaAtividades(p Pagina, atividades []domain.Atividade) {
 	@Base(p) {
-		<div class="space-y-8">
-			<section aria-labelledby="titulo-nova">
-				@Cartao("p-6") {
-					<h1 id="titulo-nova" class="text-lg font-semibold">Nova atividade</h1>
-					<p class="mt-1 text-sm text-texto-secundario">O que você quer acompanhar? Academia, corrida, beber água, estudar…</p>
-					@FormNovaAtividade(form)
+		<div class="space-y-6">
+			<div class="flex flex-wrap items-center justify-between gap-3">
+				<h1 class="text-2xl font-semibold">Atividades</h1>
+				if len(atividades) > 0 {
+					@Botao(OpBotao{Variante: BotaoPrimario, Href: "/atividades/nova"}) {
+						@IconePlus("size-5")
+						Nova atividade
+					}
 				}
-			</section>
-			<section aria-labelledby="titulo-lista">
-				<h2 id="titulo-lista" class="mb-3 text-lg font-semibold">Suas atividades</h2>
-				@ListaAtividades(atividades, false)
-			</section>
+			</div>
+			if len(atividades) == 0 {
+				@EstadoVazio(OpEstadoVazio{
+					Icone:  IconeList("size-6"),
+					Titulo: "Você ainda não acompanha nada.",
+				}) {
+					@Botao(OpBotao{Variante: BotaoPrimario, Href: "/atividades/nova", Classe: "mt-4"}) {
+						@IconePlus("size-5")
+						Nova atividade
+					}
+				}
+			} else {
+				<ul class="divide-y divide-borda overflow-hidden rounded-2xl border border-borda bg-superficie shadow-cartao">
+					for _, a := range atividades {
+						<li>
+							<a
+								href={ templ.SafeURL(urlAtividade(a.ID)) }
+								class="alvo w-full justify-between gap-3 px-5 py-3 hover:bg-superficie-sutil"
+							>
+								<span class="min-w-0">
+									<span class="block font-medium break-words">{ a.Nome }</span>
+									<span class="block text-sm text-texto-secundario">{ a.ResumoMeta() }</span>
+								</span>
+								@IconeChevronRight("size-5 shrink-0 text-texto-suave")
+							</a>
+						</li>
+					}
+				</ul>
+			}
 		</div>
 	}
 }
 
-// FormNovaAtividade troca a si mesmo (hx-target="this") com a resposta do POST.
-templ FormNovaAtividade(form FormAtividade) {
-	<form
-		id={ idFormNova }
-		method="post"
-		action="/atividades"
-		hx-post="/atividades"
-		hx-target="this"
-		hx-swap="outerHTML"
-		class="mt-5"
-		novalidate
-	>
-		@camposAtividade(form)
-		<div class="mt-5 flex justify-end">
-			@Botao(OpBotao{Variante: BotaoPrimario}) {
-				Adicionar
+// PaginaAtividade é a página da atividade: nome, resumo da meta e [Editar].
+// O calendário entra na 0.5.0 (docs/ARQUITETURA.md, rotas).
+templ PaginaAtividade(p Pagina, a domain.Atividade) {
+	@Base(p) {
+		<div class="space-y-6">
+			@Botao(OpBotao{Variante: BotaoFantasma, Href: "/atividades", Classe: "-ml-2 px-2"}) {
+				@IconeChevronLeft("size-5")
+				Atividades
+			}
+			@Cartao("space-y-4") {
+				<div class="flex flex-wrap items-start justify-between gap-3">
+					<div class="min-w-0 flex-1">
+						<h1 class="text-2xl font-semibold break-words">{ a.Nome }</h1>
+						<p class="mt-1 text-texto-secundario">{ a.ResumoMeta() }</p>
+					</div>
+					@Botao(OpBotao{Variante: BotaoSecundario, Href: templ.SafeURL(urlAtividade(a.ID) + "/editar")}) {
+						@IconePencil("size-5")
+						Editar
+					}
+				</div>
+				if a.Descricao != "" {
+					<p class="break-words">{ a.Descricao }</p>
+				}
+				if len(a.ValoresRapidos) > 0 {
+					<div>
+						<p class="rotulo">Valores rápidos</p>
+						<ul class="flex flex-wrap gap-2">
+							for _, v := range a.ValoresRapidos {
+								<li>
+									@Selo(SeloMarca) {
+										{ v.ComUnidade(a.UnidadeExibida()) }
+									}
+								</li>
+							}
+						</ul>
+					</div>
+				}
 			}
 		</div>
-	</form>
+	}
 }
 
-templ camposAtividade(form FormAtividade) {
-	@ErroFormulario(form.Erros[domain.CampoGeral])
-	<div class="grid gap-4 sm:grid-cols-6">
-		{{ nome := form.campo("nome", "Nome", "", "sm:col-span-6") }}
+// PaginaFormAtividade é a página de criar (/atividades/nova) ou editar
+// (/atividades/{id}/editar) uma atividade (docs/UX.md §3.6).
+templ PaginaFormAtividade(p Pagina, form FormAtividade) {
+	@Base(p) {
+		<div class="mx-auto max-w-xl">
+			<div class="mb-4 flex items-center gap-2">
+				@Botao(OpBotao{
+					Variante:  BotaoFantasma,
+					Href:      templ.SafeURL(form.voltar()),
+					Classe:    "-ml-2 px-2",
+					Atributos: templ.Attributes{"aria-label": "Cancelar"},
+				}) {
+					@IconeX("size-5")
+				}
+				<h1 class="text-xl font-semibold">
+					if form.novo() {
+						Nova atividade
+					} else {
+						Editar atividade
+					}
+				</h1>
+			</div>
+			@FormularioAtividade(form)
+		</div>
+	}
+}
+
+// FormularioAtividade é o formulário em si. Com htmx, o POST troca só o
+// formulário (422 com os erros); sem JS, o servidor devolve a página inteira.
+// Campos que não se aplicam somem por CSS :has() (.so-*, tailwind.css §5).
+templ FormularioAtividade(form FormAtividade) {
+	<form
+		id={ idFormAtividade }
+		method="post"
+		action={ templ.SafeURL(form.acao()) }
+		hx-post={ form.acao() }
+		hx-target="this"
+		hx-swap="outerHTML"
+		class="form-atividade space-y-6"
+		novalidate
+	>
+		@ErroFormulario(form.Erros[domain.CampoGeral])
+		{{ nome := form.campo("nome", "Nome") }}
 		@Campo(nome) {
 			<input
 				{ nome.Controle()... }
@@ -62,216 +147,222 @@ templ camposAtividade(form FormAtividade) {
 				value={ form.Nome }
 				maxlength={ fmt.Sprint(domain.TamanhoMaxNome) }
 				required
-				placeholder="Ex.: Academia"
+				autocomplete="off"
+				placeholder="Ex.: Beber água"
 			/>
 		}
-		{{ tipo := form.campo("tipo", "Tipo", "", "sm:col-span-3") }}
-		@Campo(tipo) {
-			<select { tipo.Controle()... }>
-				for _, t := range domain.TiposRegistro {
-					<option value={ string(t) } selected?={ string(t) == form.Tipo }>{ t.Rotulo() }</option>
-				}
-			</select>
+		@campoTipo(form)
+		<div class="so-medida space-y-6">
+			@campoUnidade(form)
+			@campoValoresRapidos(form)
+		</div>
+		@campoMeta(form)
+		if form.MetaAtual != "" {
+			<p class="text-sm text-texto-secundario">Meta atual: { form.MetaAtual }</p>
 		}
-		{{ unidade := form.campo("unidade", "Unidade", "Contagem e Quantidade", "sm:col-span-3") }}
-		@Campo(unidade) {
+		<details class="group" open?={ form.descricaoAberta() }>
+			<summary class="alvo cursor-pointer gap-1 rounded-lg font-medium text-marca-texto">
+				@IconeChevronRight("size-5 transition-transform group-open:rotate-90")
+				Mais opções
+			</summary>
+			{{ descricao := form.campo("descricao", "Descrição") }}
+			{{ descricao.Nota = "opcional" }}
+			{{ descricao.Classe = "mt-3" }}
+			@Campo(descricao) {
+				<textarea
+					{ descricao.Controle()... }
+					rows="3"
+					maxlength={ fmt.Sprint(domain.TamanhoMaxDescricao) }
+				>{ form.Descricao }</textarea>
+			}
+		</details>
+		@Botao(OpBotao{Variante: BotaoPrimario, Classe: "w-full sm:w-auto"}) {
+			if form.novo() {
+				Criar atividade
+			} else {
+				Salvar
+			}
+		}
+	</form>
+}
+
+// campoTipo: "Como você registra?" em cartões-opção.
+templ campoTipo(form FormAtividade) {
+	{{ tipo := form.campo("tipo", "Como você registra?") }}
+	@Grupo(tipo) {
+		<div class="grid grid-cols-3 gap-2">
+			for i, o := range opcoesTipo {
+				@Opcao(OpOpcao{
+					Variante:  OpcaoCartao,
+					ID:        o.ID,
+					Nome:      "tipo",
+					Valor:     string(o.Tipo),
+					Rotulo:    o.Rotulo,
+					Descricao: o.Descricao,
+					Marcado:   form.Tipo == string(o.Tipo),
+					Atributos: atributosTipo(tipo, i, o.Tipo),
+				})
+			}
+		</div>
+	}
+}
+
+// campoUnidade: chips de unidade (radio) + "outra" com campo livre. Cada chip
+// leva em data-sugestoes os valores rápidos que o app.js sugere.
+templ campoUnidade(form FormAtividade) {
+	{{ unidade := form.campo("unidade", "Unidade") }}
+	{{ unidade.NotaCondicional = "Contagem e Quantidade" }}
+	if !form.novo() {
+		{{ unidade.Dica = "Trocar a unidade não converte os valores já registrados." }}
+	}
+	@Grupo(unidade) {
+		<div class="flex flex-wrap gap-2">
+			for i, s := range unidadesSugeridas {
+				@Opcao(OpOpcao{
+					Nome:      "unidade_opcao",
+					Valor:     s.Unidade,
+					Rotulo:    s.Unidade,
+					Marcado:   form.unidadeMarcada(s.Unidade),
+					Atributos: atributosChipUnidade(unidade, i, s.Sugestoes),
+				})
+			}
+			@Opcao(OpOpcao{
+				ID:        "unidade-outra",
+				Nome:      "unidade_opcao",
+				Valor:     UnidadeOutra,
+				Rotulo:    "outra",
+				Marcado:   form.unidadeOutraMarcada(),
+				Atributos: unidade.AtributosErro(),
+			})
+		</div>
+		<div class="so-outra mt-3">
+			<label for={ unidade.ID } class="rotulo">
+				Outra unidade
+				<span class="nota-condicional">(só para “outra”)</span>
+			</label>
 			<input
-				{ unidade.Controle()... }
+				id={ unidade.ID }
+				name="unidade"
 				type="text"
-				value={ form.Unidade }
+				class="campo"
+				value={ form.unidadeLivre() }
 				maxlength={ fmt.Sprint(domain.TamanhoMaxUnidade) }
-				placeholder="Ex.: km, ml, páginas"
+				autocomplete="off"
+				placeholder="Ex.: questões"
+				data-unidade-livre
+				{ unidade.AtributosErro()... }
 			/>
-		}
-		{{ valores := form.campo("valores_rapidos", "Valores rápidos", fmt.Sprintf("opcional, até %d; Contagem e Quantidade", domain.MaxValoresRapidos), "sm:col-span-6") }}
-		@Grupo(valores) {
-			<div class="grid grid-cols-3 gap-2">
-				for i, v := range form.ValoresRapidos {
-					<input
-						id={ form.idCampo(fmt.Sprintf("valor-rapido-%d", i+1)) }
-						name="valor_rapido"
-						type="text"
-						inputmode="decimal"
-						value={ v }
-						aria-label={ fmt.Sprintf("Valor rápido %d", i+1) }
-						class="campo"
-						{ valores.AtributosErro()... }
-					/>
-				}
-			</div>
-		}
-		{{ modo := form.campo("modo_meta", "Meta", "", "sm:col-span-3") }}
-		@Campo(modo) {
-			<select { modo.Controle()... }>
-				for _, m := range domain.ModosMeta {
-					<option value={ string(m) } selected?={ string(m) == form.ModoMeta }>{ m.Rotulo() }</option>
-				}
-			</select>
-		}
-		{{ alvo := form.campo("alvo_dia", "Alvo do dia", "Contagem e Quantidade", "sm:col-span-3") }}
-		@Campo(alvo) {
+		</div>
+	}
+}
+
+// campoValoresRapidos: até 3 campos opcionais; o 1º vira o botão do card.
+templ campoValoresRapidos(form FormAtividade) {
+	{{ valores := form.campo("valores_rapidos", "Valores rápidos") }}
+	{{ valores.Nota = "opcional" }}
+	{{ valores.NotaCondicional = "Contagem e Quantidade" }}
+	{{ valores.Dica = "O primeiro aparece no card para registrar com 1 toque." }}
+	@Grupo(valores) {
+		<div class="flex flex-wrap items-center gap-2">
+			for i, v := range form.ValoresRapidos {
+				<input
+					id={ form.idCampo(fmt.Sprintf("valor-rapido-%d", i+1)) }
+					name="valor_rapido"
+					type="text"
+					inputmode={ form.modoNumero() }
+					value={ v }
+					aria-label={ fmt.Sprintf("Valor rápido %d", i+1) }
+					class="campo w-24 tabular-nums"
+					autocomplete="off"
+					data-numero
+					data-valor-rapido
+					{ valores.AtributosItem(i)... }
+				/>
+			}
+			<span class="text-texto-secundario" data-eco-unidade>{ form.Unidade }</span>
+		</div>
+	}
+}
+
+// campoMeta: controle segmentado + alvo do dia + stepper de X + dias.
+templ campoMeta(form FormAtividade) {
+	{{ modo := form.campo("modo_meta", "Meta") }}
+	@Grupo(modo) {
+		<div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+			for i, o := range opcoesMeta {
+				@Opcao(OpOpcao{
+					Variante:  OpcaoSegmento,
+					ID:        o.ID,
+					Nome:      "modo_meta",
+					Valor:     string(o.Modo),
+					Rotulo:    o.Rotulo,
+					Marcado:   form.ModoMeta == string(o.Modo),
+					Atributos: modo.AtributosItem(i),
+				})
+			}
+		</div>
+	}
+	{{ alvo := form.campo("alvo_dia", "Por dia") }}
+	{{ alvo.NotaCondicional = "Contagem e Quantidade com meta" }}
+	{{ alvo.Classe = "so-alvo" }}
+	@Campo(alvo) {
+		<div class="flex items-center gap-2">
 			<input
-				{ alvo.Controle()... }
+				{ alvo.ControleCom("w-32 tabular-nums")... }
 				type="text"
-				inputmode="decimal"
+				inputmode={ form.modoNumero() }
 				value={ form.AlvoDia }
+				autocomplete="off"
+				data-numero
 			/>
-		}
-		{{ vezes := form.campo("vezes_semana", "Vezes por semana", "X por semana", "sm:col-span-2") }}
-		@Campo(vezes) {
+			<span class="text-texto-secundario" data-eco-unidade>{ form.Unidade }</span>
+		</div>
+	}
+	{{ vezes := form.campo("vezes_semana", "Quantos dias por semana?") }}
+	{{ vezes.NotaCondicional = "X por semana" }}
+	{{ vezes.Classe = "so-xsemana" }}
+	@Campo(vezes) {
+		<div class="stepper" data-stepper>
+			@Botao(OpBotao{
+				Tipo:      "button",
+				Atributos: templ.Attributes{"data-passo": "-1", "aria-label": "Menos um dia", "aria-controls": vezes.ID, "hidden": true},
+			}) {
+				@IconeMinus("size-5")
+			}
 			<input
-				{ vezes.Controle()... }
+				{ vezes.ControleCom("w-20 text-center tabular-nums")... }
 				type="number"
 				inputmode="numeric"
 				min={ fmt.Sprint(domain.VezesSemanaMin) }
 				max={ fmt.Sprint(domain.VezesSemanaMax) }
 				value={ form.VezesSemana }
 			/>
-		}
-		{{ dias := form.campo("dias_semana", "Dias", "Dias fixos", "sm:col-span-4") }}
-		@Grupo(dias) {
-			<div class="flex flex-wrap gap-2">
-				for i, d := range domain.DiasDaSemana {
-					@Marcador(OpMarcador{
-						Nome:            "dias",
-						Valor:           fmt.Sprint(i),
-						Rotulo:          domain.NomeCurtoDia(d),
-						RotuloAcessivel: domain.NomeDia(d),
-						Marcado:         form.diaMarcado(i),
-						Invalido:        dias.Erro != "",
-					})
-				}
-			</div>
-		}
-		{{ descricao := form.campo("descricao", "Descrição", "opcional", "sm:col-span-6") }}
-		@Campo(descricao) {
-			<textarea
-				{ descricao.Controle()... }
-				rows="2"
-				maxlength={ fmt.Sprint(domain.TamanhoMaxDescricao) }
-			>{ form.Descricao }</textarea>
-		}
-	</div>
-}
-
-// ListaAtividades com oob=true é enviada junto de outra resposta e o htmx a
-// troca pelo id (hx-swap-oob), mantendo a lista em dia após criar/excluir.
-templ ListaAtividades(atividades []domain.Atividade, oob bool) {
-	<div
-		id={ idLista }
-		if oob {
-			hx-swap-oob="true"
-		}
-	>
-		if len(atividades) == 0 {
-			@EstadoVazio(OpEstadoVazio{
-				Icone:  IconeList("size-6"),
-				Titulo: "Nenhuma atividade ainda",
-				Texto:  "Crie a primeira no formulário acima.",
-			})
-		} else {
-			<ul class="divide-y divide-borda overflow-hidden rounded-2xl border border-borda bg-superficie shadow-cartao">
-				for _, a := range atividades {
-					@LinhaAtividade(a)
-				}
-			</ul>
-		}
-	</div>
-}
-
-templ LinhaAtividade(a domain.Atividade) {
-	<li id={ idLinha(a.ID) } class="flex flex-wrap items-start justify-between gap-3 px-5 py-4">
-		<div class="min-w-0 flex-1">
-			<div class="flex flex-wrap items-center gap-2">
-				<h3 class="font-medium">{ a.Nome }</h3>
-				@Selo(SeloMarca) {
-					{ a.ResumoMeta() }
-				}
-			</div>
-			if a.Descricao != "" {
-				<p class="mt-1 text-sm break-words text-texto-secundario">{ a.Descricao }</p>
-			}
-			<p class="mt-1 text-xs text-texto-suave">Criada em { domain.FormatarDataBR(a.CriadoEm) }</p>
-		</div>
-		<div class="flex items-center gap-2">
 			@Botao(OpBotao{
-				Variante: BotaoSecundario,
-				Href:     templ.SafeURL(urlAtividade(a.ID) + "/editar"),
-				Classe:   "px-3",
-				Atributos: templ.Attributes{
-					"hx-get":    urlAtividade(a.ID) + "/editar",
-					"hx-target": "closest li",
-					"hx-swap":   "outerHTML",
-				},
+				Tipo:      "button",
+				Atributos: templ.Attributes{"data-passo": "1", "aria-label": "Mais um dia", "aria-controls": vezes.ID, "hidden": true},
 			}) {
-				Editar
+				@IconePlus("size-5")
 			}
-			<form
-				method="post"
-				action={ templ.SafeURL(urlAtividade(a.ID) + "/excluir") }
-				hx-post={ urlAtividade(a.ID) + "/excluir" }
-				hx-target="closest li"
-				hx-swap="outerHTML swap:150ms"
-				hx-confirm={ fmt.Sprintf("Excluir a atividade “%s”?", a.Nome) }
-			>
-				@Botao(OpBotao{Variante: BotaoSecundario, Classe: "px-3 text-perigo-texto"}) {
-					Excluir
-				}
-			</form>
+			<span class="text-texto-secundario">dias por semana</span>
 		</div>
-	</li>
-}
-
-// LinhaEdicao substitui a linha da atividade por um formulário de edição inline.
-templ LinhaEdicao(form FormAtividade) {
-	<li id={ idLinha(form.ID) } class="border-l-4 border-l-marca bg-superficie px-5 py-4">
-		<form
-			method="post"
-			action={ templ.SafeURL(form.acao()) }
-			hx-post={ form.acao() }
-			hx-target="closest li"
-			hx-swap="outerHTML"
-			novalidate
-		>
-			@camposAtividade(form)
-			<div class="mt-4 flex justify-end gap-2">
-				@Botao(OpBotao{
-					Variante: BotaoSecundario,
-					Href:     "/atividades",
-					Atributos: templ.Attributes{
-						"hx-get":    form.acao(),
-						"hx-target": "closest li",
-						"hx-swap":   "outerHTML",
-					},
-				}) {
-					Cancelar
-				}
-				@Botao(OpBotao{Variante: BotaoPrimario}) {
-					Salvar
-				}
-			</div>
-		</form>
-	</li>
-}
-
-// PaginaEditarAtividade é usada quando o navegador está sem JavaScript.
-templ PaginaEditarAtividade(p Pagina, form FormAtividade) {
-	@Base(p) {
-		<section aria-labelledby="titulo-editar">
-			@Cartao("p-6") {
-				<h1 id="titulo-editar" class="text-lg font-semibold">Editar atividade</h1>
-				<form method="post" action={ templ.SafeURL(form.acao()) } class="mt-5" novalidate>
-					@camposAtividade(form)
-					<div class="mt-5 flex justify-end gap-2">
-						@Botao(OpBotao{Variante: BotaoSecundario, Href: "/atividades"}) {
-							Cancelar
-						}
-						@Botao(OpBotao{Variante: BotaoPrimario}) {
-							Salvar
-						}
-					</div>
-				</form>
+	}
+	// Dias fixos: marcadores simples; os chips S T Q Q S S D vêm na CI-06.
+	{{ dias := form.campo("dias_semana", "Dias da semana") }}
+	{{ dias.NotaCondicional = "Dias fixos" }}
+	{{ dias.Classe = "so-dias" }}
+	@Grupo(dias) {
+		<div class="flex flex-wrap gap-2">
+			for i, d := range domain.DiasDaSemana {
+				@Marcador(OpMarcador{
+					Nome:            "dias",
+					Valor:           fmt.Sprint(i),
+					Rotulo:          domain.NomeCurtoDia(d),
+					RotuloAcessivel: domain.NomeDia(d),
+					Marcado:         form.diaMarcado(i),
+					Invalido:        dias.Erro != "",
+					Foco:            dias.Foco && i == 0,
+				})
 			}
-		</section>
+		</div>
 	}
 }

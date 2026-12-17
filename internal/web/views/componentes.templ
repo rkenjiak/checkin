@@ -51,6 +51,9 @@ templ rotuloCampo(o OpCampo) {
 	if o.Nota != "" {
 		<span class="font-normal text-texto-suave">({ o.Nota })</span>
 	}
+	if o.NotaCondicional != "" {
+		<span class="nota-condicional">(só para { o.NotaCondicional })</span>
+	}
 }
 
 templ mensagensCampo(o OpCampo) {
@@ -77,8 +80,37 @@ templ Marcador(o OpMarcador) {
 			if o.Invalido {
 				aria-invalid="true"
 			}
+			if o.Foco {
+				autofocus
+			}
 		/>
 		{ o.Rotulo }
+	</label>
+}
+
+// Opcao é um radio (ou checkbox) com aparência de cartão, segmento ou chip
+// (OpOpcao.Variante). O input fica escondido visualmente, mas continua
+// focável e navegável pelo teclado; o <label> inteiro é o alvo de toque.
+templ Opcao(o OpOpcao) {
+	<label class={ o.classes() }>
+		<input
+			type={ o.tipo() }
+			class="opcao-entrada"
+			if o.ID != "" {
+				id={ o.ID }
+			}
+			name={ o.Nome }
+			value={ o.Valor }
+			checked?={ o.Marcado }
+			disabled?={ o.Desativado }
+			{ o.Atributos... }
+		/>
+		<span class="opcao-corpo">
+			<span class="opcao-rotulo">{ o.Rotulo }</span>
+			if o.Descricao != "" {
+				<span class="opcao-descricao">{ o.Descricao }</span>
+			}
+		</span>
 	</label>
 }
 

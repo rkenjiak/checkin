@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/a-h/templ"
+
 	"checkin/internal/domain"
 )
 
@@ -30,25 +32,63 @@ const htmxConfig = `{"allowEval":false,"includeIndicatorStyles":false,"responseH
 // FormAtividade é o estado do formulário de criar/editar atividade. Guarda o
 // texto como foi digitado, para reexibir com os erros.
 type FormAtividade struct {
-	ID             int64 // 0 = nova
-	Nome           string
-	Descricao      string
-	Tipo           string
-	Unidade        string
+	ID        int64 // 0 = nova
+	Nome      string
+	Descricao string
+	Tipo      string
+	Unidade   string
+	// UnidadeOutra: a unidade veio do campo livre ("outra"), não de um chip.
+	UnidadeOutra   bool
 	ValoresRapidos [domain.MaxValoresRapidos]string
 	ModoMeta       string
 	AlvoDia        string
 	VezesSemana    string
 	DiasSemana     []string // índices marcados: "0" = segunda … "6" = domingo
-	Erros          domain.ErrosValidacao
+	// MetaAtual é a descrição da meta salva ("2.000 ml por dia"), só na edição.
+	MetaAtual string
+	Erros     domain.ErrosValidacao
+}
+
+// UnidadeOutra é o valor do chip "outra" (name="unidade_opcao"): a unidade
+// vem do campo livre (name="unidade").
+const UnidadeOutra = "outra"
+
+// sugestaoUnidade é um chip de unidade do formulário com os valores rápidos
+// que o app.js sugere ao escolhê-lo (só se os campos estiverem vazios). É
+// conveniência de interface: o domínio não conhece unidades (princípio P3).
+type sugestaoUnidade struct {
+	Unidade   string
+	Sugestoes string // separados por espaço, no formato do campo
+}
+
+// unidadesSugeridas são os chips de unidade, na ordem da tela (UX §3.6).
+// Sugestões inteiras: servem também para Contagem.
+var unidadesSugeridas = []sugestaoUnidade{
+	{"km", "1 5 10"},
+	{"min", "15 30 60"},
+	{"h", "1 2 3"},
+	{"ml", "250 500 1000"},
+	{"L", "1 2 3"},
+	{"páginas", "5 10 20"},
+	{"copos", "1 2 3"},
+}
+
+// LerUnidade junta o chip escolhido (unidade_opcao) e o campo livre
+// (unidade): um chip vale por si; "outra" ou nenhum chip usa o campo livre.
+// outra informa se o campo livre foi o escolhido, para reexibir o formulário.
+func LerUnidade(opcao, livre string) (unidade string, outra bool) {
+	if opcao != "" && opcao != UnidadeOutra {
+		return opcao, false
+	}
+	return livre, opcao == UnidadeOutra
 }
 
 // FormDeEntrada reexibe o que o usuário enviou (com os erros).
-func FormDeEntrada(id int64, e domain.EntradaAtividade, erros domain.ErrosValidacao) FormAtividade {
+func FormDeEntrada(id int64, e domain.EntradaAtividade, unidadeOutra bool, erros domain.ErrosValidacao) FormAtividade {
 	f := FormAtividade{
 		ID: id, Nome: e.Nome, Descricao: e.Descricao, Tipo: e.Tipo, Unidade: e.Unidade,
-		ModoMeta: e.ModoMeta, AlvoDia: e.AlvoDia, VezesSemana: e.VezesSemana,
-		DiasSemana: e.DiasSemana, Erros: erros,
+		UnidadeOutra: unidadeOutra, ModoMeta: e.ModoMeta, AlvoDia: e.AlvoDia,
+		VezesSemana: e.VezesSemana, DiasSemana: e.DiasSemana, Erros: erros,
 	}
 	copy(f.ValoresRapidos[:], e.ValoresRapidos)
 	return f
@@ -65,6 +105,7 @@ func FormDeAtividade(a domain.Atividade) FormAtividade {
 		Tipo:      string(a.Tipo),
 		Unidade:   a.Unidade,
 		ModoMeta:  string(a.ModoMeta),
+		MetaAtual: a.DescricaoMeta(),
 	}
 	for i, v := range a.ValoresRapidos {
 		if i < len(f.ValoresRapidos) {
@@ -87,7 +128,7 @@ func FormDeAtividade(a domain.Atividade) FormAtividade {
 
 // FormVazio é o formulário de nova atividade com valores iniciais.
 func FormVazio() FormAtividade {
-	return FormAtividade{Tipo: string(domain.TipoSimNao), ModoMeta: string(domain.MetaDiaria)}
+	return FormAtividade{Tipo: string(domain.TipoSimNao), ModoMeta: string(domain.MetaDiaria), VezesSemana: "3"}
 }
 
 func (f FormAtividade) diaMarcado(i int) bool {
@@ -105,27 +146,134 @@ func (f FormAtividade) prefixoID() string {
 
 func (f FormAtividade) idCampo(campo string) string { return f.prefixoID() + "-" + campo }
 
+// ordemCampos é a ordem dos campos na tela: o primeiro com erro recebe o foco.
+var ordemCampos = []string{
+	"nome", "tipo", "unidade", "valores_rapidos", "modo_meta", "alvo_dia", "vezes_semana", "dias_semana", "descricao",
+}
+
+// primeiroErro é o primeiro campo com erro, na ordem da tela ("" = nenhum).
+func (f FormAtividade) primeiroErro() string {
+	for _, c := range ordemCampos {
+		if f.Erros[c] != "" {
+			return c
+		}
+	}
+	return ""
+}
+
 // campo monta as opções dos componentes Campo/Grupo para um campo do
 // formulário, com o erro de validação dele (se houver). A mensagem de erro
-// fica em idCampo(nome)+"-erro".
-func (f FormAtividade) campo(nome, rotulo, nota, classe string) OpCampo {
+// fica em idCampo(nome)+"-erro". O primeiro campo com erro ganha autofocus.
+func (f FormAtividade) campo(nome, rotulo string) OpCampo {
 	return OpCampo{
 		ID:     f.idCampo(nome),
 		Nome:   nome,
 		Rotulo: rotulo,
-		Nota:   nota,
 		Erro:   f.Erros[nome],
-		Classe: classe,
+		Foco:   nome == f.primeiroErro(),
 	}
 }
 
+// unidadeMarcada informa se o chip u está escolhido.
+func (f FormAtividade) unidadeMarcada(u string) bool {
+	return !f.UnidadeOutra && f.Unidade == u
+}
+
+// unidadeOutraMarcada: o chip "outra" fica marcado quando o usuário o
+// escolheu ou quando a unidade salva não é um dos chips.
+func (f FormAtividade) unidadeOutraMarcada() bool {
+	if f.UnidadeOutra {
+		return true
+	}
+	return f.Unidade != "" && !slices.ContainsFunc(unidadesSugeridas, func(s sugestaoUnidade) bool { return s.Unidade == f.Unidade })
+}
+
+// unidadeLivre é o valor do campo livre: só quando "outra" está marcada.
+func (f FormAtividade) unidadeLivre() string {
+	if f.unidadeOutraMarcada() {
+		return f.Unidade
+	}
+	return ""
+}
+
+// modoNumero é o inputmode dos campos numéricos: Contagem só aceita
+// inteiros; Quantidade aceita decimais. O app.js troca ao mudar o tipo.
+func (f FormAtividade) modoNumero() string {
+	return modoNumeroDoTipo(f.Tipo)
+}
+
+func modoNumeroDoTipo(tipo string) string {
+	if tipo == string(domain.TipoContagem) {
+		return "numeric"
+	}
+	return "decimal"
+}
+
+// descricaoAberta: "Mais opções" já vem aberto se a descrição tem texto ou erro.
+func (f FormAtividade) descricaoAberta() bool {
+	return f.Descricao != "" || f.Erros["descricao"] != ""
+}
+
+// acao é o endereço do POST (e do hx-post).
 func (f FormAtividade) acao() string {
+	if f.novo() {
+		return "/atividades/nova"
+	}
+	return urlAtividade(f.ID) + "/editar"
+}
+
+// voltar é para onde o ✕ (cancelar) leva.
+func (f FormAtividade) voltar() string {
 	if f.novo() {
 		return "/atividades"
 	}
 	return urlAtividade(f.ID)
 }
 
+// URLAtividade é a página da atividade.
+func URLAtividade(id int64) string { return urlAtividade(id) }
+
 func urlAtividade(id int64) string { return fmt.Sprintf("/atividades/%d", id) }
 
-func idLinha(id int64) string { return fmt.Sprintf("atividade-%d", id) }
+// opcaoTipo é um cartão-opção de "Como você registra?" (UX §3.6).
+type opcaoTipo struct {
+	Tipo      domain.TipoRegistro
+	ID        string // alvo dos seletores :has() do tailwind.css
+	Rotulo    string
+	Descricao string
+}
+
+var opcoesTipo = []opcaoTipo{
+	{domain.TipoSimNao, "tipo-simnao", "Sim ou não", "Fui à academia"},
+	{domain.TipoContagem, "tipo-contagem", "Contagem", "+1, +5"},
+	{domain.TipoQuantidade, "tipo-quantidade", "Quantidade", "5 km, 250 ml"},
+}
+
+// opcaoMeta é um segmento do controle de meta (UX §3.6).
+type opcaoMeta struct {
+	Modo   domain.ModoMeta
+	ID     string
+	Rotulo string
+}
+
+var opcoesMeta = []opcaoMeta{
+	{domain.MetaDiaria, "meta-diaria", "Todo dia"},
+	{domain.MetaSemanal, "meta-semanal", "X por semana"},
+	{domain.MetaDiasFixos, "meta-dias", "Dias fixos"},
+	{domain.MetaSemMeta, "meta-sem", "Sem meta"},
+}
+
+// atributosTipo são os do i-ésimo cartão de tipo: erro/foco e, no data-modo,
+// o inputmode que os campos numéricos devem usar com esse tipo (app.js).
+func atributosTipo(grupo OpCampo, i int, tipo domain.TipoRegistro) templ.Attributes {
+	attrs := grupo.AtributosItem(i)
+	attrs["data-modo-numero"] = modoNumeroDoTipo(string(tipo))
+	return attrs
+}
+
+// atributosChipUnidade são os do i-ésimo chip de unidade, com as sugestões.
+func atributosChipUnidade(grupo OpCampo, i int, sugestoes string) templ.Attributes {
+	attrs := grupo.AtributosItem(i)
+	attrs["data-sugestoes"] = sugestoes
+	return attrs
+}

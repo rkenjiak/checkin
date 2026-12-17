@@ -55,7 +55,7 @@ func TestBancoRemoto(t *testing.T) {
 	}
 
 	// Mesmo roteiro do driver local: CHECKs, nome_chave (ÁGUA × água), NULLs.
-	testarAtividades(t, st)
+	testarAtividades(t, sqlDB, st)
 
 	// Transação em lote: um comando que falha desfaz os anteriores.
 	tx, err := sqlDB.BeginTx(ctx, nil)
