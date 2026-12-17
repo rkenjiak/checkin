@@ -306,6 +306,22 @@ func testarVersionamentoMeta(t *testing.T, st *store.Store) {
 		t.Errorf("5ª versão = %+v", v)
 	}
 
+	// Para Sem meta (alvo, X e dias NULL): versiona; a meta anterior (dias fixos) fica guardada.
+	semMeta := dados(t, domain.EntradaAtividade{Nome: "Beber água", Tipo: "CONTAGEM", Unidade: "copos", ModoMeta: "SEM_META"})
+	a = atualizar(agua.ID, semMeta, dia(23))
+	if a.ModoMeta != domain.MetaSemMeta || a.AlvoDia != 0 || a.MetaDesde != dia(23) || a.SequenciaDesde != dia(23) || len(versoes(agua.ID)) != 6 {
+		t.Fatalf("sem meta: %+v, versões %+v", a, versoes(agua.ID))
+	}
+	if v := versoes(agua.ID)[5]; v.Modo != domain.MetaDiasFixos || v.DiasSemana != 0b10101 || v.Desde != dia(22) || v.Ate != dia(23) {
+		t.Errorf("6ª versão = %+v", v)
+	}
+	// Em Sem meta, mudar só o nome não versiona (NULL IS NOT NULL é falso).
+	semMeta.Nome, semMeta.NomeChave = "Água do dia", domain.ChaveNome("Água do dia")
+	a = atualizar(agua.ID, semMeta, dia(24))
+	if a.Nome != "Água do dia" || a.MetaDesde != dia(23) || a.SequenciaDesde != dia(23) || len(versoes(agua.ID)) != 6 {
+		t.Fatalf("sem meta, só o nome: %+v, versões %+v", a, versoes(agua.ID))
+	}
+
 	// As versões são do dono: outro usuário não vê nada.
 	bia, err := st.SalvarUsuario(ctx, "bia-versoes@exemplo.com", "Bia")
 	if err != nil {

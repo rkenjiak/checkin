@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -140,6 +141,9 @@ func formAtividade(nome, modo, x string) url.Values {
 	}
 }
 
+// criadaEm é o meta_desde das atividades criadas por app.criar.
+var criadaEm = domain.NovaData(2026, 12, 1)
+
 func (a *app) criar(u domain.Usuario, nome string) domain.Atividade {
 	a.t.Helper()
 	d, erros := domain.ValidarAtividade(domain.EntradaAtividade{
@@ -148,7 +152,8 @@ func (a *app) criar(u domain.Usuario, nome string) domain.Atividade {
 	if erros != nil {
 		a.t.Fatal(erros)
 	}
-	at, err := a.store.CriarAtividade(context.Background(), u.ID, d, domain.NovaData(2026, 12, 16))
+	// Antes do relógio do teste (15/12 em São Paulo): mudar a meta versiona.
+	at, err := a.store.CriarAtividade(context.Background(), u.ID, d, criadaEm)
 	if err != nil {
 		a.t.Fatal(err)
 	}
@@ -412,6 +417,20 @@ func TestAtualizar_AvisoDeMetaNova(t *testing.T) {
 	if n := strings.Count(corpo, "data-aviso "); n != 1 { // só o molde do <template>
 		t.Errorf("chave desconhecida não deveria renderizar aviso (data-aviso × %d)", n)
 	}
+	// Páginas de erro e /entrar nunca mostram o aviso.
+	for _, c := range []struct {
+		caminho string
+		status  int
+	}{
+		{"/atividades/999?aviso=meta-nova", http.StatusNotFound},
+		{"/atividades/abc?aviso=meta-nova", http.StatusNotFound},
+	} {
+		corpo = esperarStatus(t, a.req("GET", c.caminho, nil, opcoes{}), c.status)
+		naoContem(t, corpo, "A nova meta vale a partir de hoje.")
+	}
+	semSessao, _ := novoApp(t, false)
+	corpo = esperarStatus(t, semSessao.req("GET", "/entrar?aviso=meta-nova", nil, opcoes{}), http.StatusOK)
+	naoContem(t, corpo, "A nova meta vale a partir de hoje.")
 }
 
 // RN-18: trocar o modo recomeça a sequência; a edição avisa (por CSS :has(),
@@ -443,8 +462,21 @@ func TestAtualizar_TrocaDeModo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if hoje := domain.NovaData(2026, 12, 15); salva.SequenciaDesde != hoje || salva.MetaDesde != hoje {
+	hoje := domain.NovaData(2026, 12, 15) // relógio do teste, em São Paulo
+	if salva.SequenciaDesde != hoje || salva.MetaDesde != hoje {
 		t.Errorf("sequencia_desde = %s, meta_desde = %s; quero %s (São Paulo)", salva.SequenciaDesde, salva.MetaDesde, hoje)
+	}
+	// O trigger guardou a meta de antes (3x por semana, de criadaEm até hoje).
+	versoes, err := a.store.ListarMetasAnteriores(context.Background(), u.ID, at.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quero := []domain.VersaoMeta{{
+		Meta:  domain.Meta{Modo: domain.MetaSemanal, AlvoDia: 100, VezesSemana: 3},
+		Desde: criadaEm, Ate: hoje,
+	}}
+	if !reflect.DeepEqual(versoes, quero) {
+		t.Errorf("metas anteriores = %+v, quero %+v", versoes, quero)
 	}
 }
 

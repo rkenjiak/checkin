@@ -11,7 +11,9 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/a-h/templ"
@@ -84,11 +86,26 @@ var avisos = map[string]views.OpAviso{
 
 const avisoMetaNova = "meta-nova"
 
-// comAviso acrescenta ?aviso=<chave> ao destino de um redirect.
-func comAviso(destino, chave string) string { return destino + "?aviso=" + chave }
+// comAviso acrescenta aviso=<chave> à query do destino de um redirect.
+func comAviso(destino, chave string) string {
+	sep := "?"
+	if strings.Contains(destino, "?") {
+		sep = "&"
+	}
+	return destino + sep + "aviso=" + url.QueryEscape(chave)
+}
+
+// paginaComAviso é a pagina com o aviso pedido por ?aviso=. Só para as
+// páginas de destino de um redirect que deu certo: erros e /entrar nunca
+// mostram o aviso.
+func (h *Handlers) paginaComAviso(r *http.Request, titulo string) views.Pagina {
+	p := h.pagina(r, titulo)
+	p.Aviso = avisos[r.URL.Query().Get("aviso")]
+	return p
+}
 
 func (h *Handlers) pagina(r *http.Request, titulo string) views.Pagina {
-	p := views.Pagina{Titulo: titulo, PodeSair: !h.semAuth, Aviso: avisos[r.URL.Query().Get("aviso")]}
+	p := views.Pagina{Titulo: titulo, PodeSair: !h.semAuth}
 	if u, ok := auth.UsuarioDe(r.Context()); ok {
 		p.Usuario = &u
 	}
