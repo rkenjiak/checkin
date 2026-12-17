@@ -30,6 +30,12 @@ func TestInicioSemana(t *testing.T) {
 			t.Errorf("InicioSemana(%s) = %s, quero %s", d, got, quero)
 		}
 	}
+	if got := InicioJanelaHoje(dez(2)); got != NovaData(2026, time.November, 30) {
+		t.Errorf("janela de 02/12 = %s (semana começa em novembro)", got)
+	}
+	if got := InicioJanelaHoje(dez(16)); got != dez(1) {
+		t.Errorf("janela de 16/12 = %s (mês começa antes da semana)", got)
+	}
 }
 
 // RN-16: seção da Hoje por modo (hoje = qua 16/12).
