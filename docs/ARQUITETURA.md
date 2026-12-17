@@ -441,7 +441,15 @@ RETURNING valor;
 - **Hoje = 3 consultas** (podem ir em paralelo): atividades ativas; `checkins_dia`
   e `metas_anteriores` dessas atividades (por `JOIN` com `usuario_id`, nunca uma
   consulta por atividade). Progresso, seção, sequência e recorde são calculados
-  em Go puro (`internal/domain`).
+  em Go puro (`internal/domain`). Os registros vêm **sem janela de datas**
+  (desde `DataMinimaCheckin`): a sequência começa no primeiro registro (RN-19)
+  e o recorde olha todo o histórico (RN-20).
+- Motor de períodos (`internal/domain/sequencia.go`): `AvaliarPeriodos(modo,
+  metaEm, registros, inicio, hoje)` lista os períodos exigidos (dias ou
+  semanas seg–dom) como cumprido, não cumprido ou pendente; `Sequencia` e
+  `Recorde` contam sobre essa lista. A meta entra como `MetaNoDia` (a meta
+  vigente em cada data): `MetaUnica(meta atual)` hoje; a meta da época
+  (`MetaVigente`) entra sem mudar o motor.
 - Arquivar/desarquivar = `UPDATE … SET arquivada_em = @agora | NULL`. Excluir =
   `DELETE` (cascata). Número para a confirmação:
   `SELECT count(*) FROM checkins_dia WHERE atividade_id = ? AND valor > 0`.

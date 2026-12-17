@@ -49,16 +49,6 @@ func SecaoHoje(m Meta, dia Data, r Registros) Secao {
 	return SecaoParaHoje
 }
 
-// InicioJanelaHoje é a data mais antiga cujos registros a Hoje lê: o início
-// da semana (X por semana) ou do mês ("N dias neste mês"), o que vier antes.
-func InicioJanelaHoje(dia Data) Data {
-	semana, mes := InicioSemana(dia), InicioMes(dia)
-	if semana.Antes(mes) {
-		return semana
-	}
-	return mes
-}
-
 // CardHoje é o estado de uma atividade na Hoje, no dia exibido.
 type CardHoje struct {
 	Atividade Atividade
@@ -75,6 +65,10 @@ type CardHoje struct {
 	Proxima time.Weekday
 	// DiasNoMes são os dias do mês, até o dia, com registro (Sem meta, RN-21).
 	DiasNoMes int
+	// Sequencia é a sequência atual, o recorde e o risco em hoje (RF-10),
+	// mesmo quando o dia exibido é outro: corrigir ontem mostra a sequência
+	// de agora.
+	Sequencia EstadoSequencia
 }
 
 // ResumoHoje é o "X de Y feitas" do cabeçalho (RN-22).
@@ -109,13 +103,15 @@ func (h Hoje) Card(id int64) (CardHoje, bool) {
 	return CardHoje{}, false
 }
 
-// MontarHoje calcula a Hoje do dia em Go puro, sem consultas: atividades (já
-// em ordem alfabética) e os registros de cada uma desde InicioJanelaHoje(dia).
+// MontarHoje calcula a Hoje do dia exibido em Go puro, sem consultas:
+// atividades (já em ordem alfabética) e todo o histórico de registros de
+// cada uma (a sequência olha desde o primeiro registro, RN-19). hoje é a data
+// real, para a sequência; dia é o dia exibido (hoje ou um dos últimos dias).
 // Usa a meta atual; a meta vigente de cada dia passado entra na CI-20.
-func MontarHoje(atividades []Atividade, registros map[int64]Registros, dia Data) Hoje {
+func MontarHoje(atividades []Atividade, registros map[int64]Registros, dia, hoje Data) Hoje {
 	h := Hoje{Dia: dia}
 	for _, a := range atividades {
-		c := novoCard(a, registros[a.ID], dia)
+		c := novoCard(a, registros[a.ID], dia, hoje)
 		if c.Secao == SecaoForaDeHoje {
 			h.ForaDeHoje = append(h.ForaDeHoje, c)
 			continue
@@ -131,13 +127,14 @@ func MontarHoje(atividades []Atividade, registros map[int64]Registros, dia Data)
 	return h
 }
 
-func novoCard(a Atividade, r Registros, dia Data) CardHoje {
+func novoCard(a Atividade, r Registros, dia, hoje Data) CardHoje {
 	m := a.Meta()
 	c := CardHoje{
 		Atividade: a,
 		Secao:     SecaoHoje(m, dia, r),
 		Valor:     r[dia],
 		Feito:     m.CumpridoNoDia(r[dia]),
+		Sequencia: AvaliarSequencia(a, MetaUnica(m), r, hoje),
 	}
 	switch m.Modo {
 	case MetaSemanal:

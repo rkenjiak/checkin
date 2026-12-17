@@ -30,12 +30,6 @@ func TestInicioSemana(t *testing.T) {
 			t.Errorf("InicioSemana(%s) = %s, quero %s", d, got, quero)
 		}
 	}
-	if got := InicioJanelaHoje(dez(2)); got != NovaData(2026, time.November, 30) {
-		t.Errorf("janela de 02/12 = %s (semana começa em novembro)", got)
-	}
-	if got := InicioJanelaHoje(dez(16)); got != dez(1) {
-		t.Errorf("janela de 16/12 = %s (mês começa antes da semana)", got)
-	}
 }
 
 // RN-16: seção da Hoje por modo (hoje = qua 16/12).
@@ -92,7 +86,7 @@ func TestMontarHoje_ResumoECards(t *testing.T) {
 		4: registros(100, dez(16)),
 		5: registros(100, dez(15)),
 	}
-	h := MontarHoje(atividades, regs, dez(16))
+	h := MontarHoje(atividades, regs, dez(16), dez(16))
 
 	nomes := func(cs []CardHoje) (out []string) {
 		for _, c := range cs {
@@ -133,13 +127,13 @@ func TestMontarHoje_ResumoECards(t *testing.T) {
 
 	// Desfeito hoje: 1 de 2, sem "tudo feito".
 	regs[4] = Registros{dez(16): 0}
-	if h := MontarHoje(atividades, regs, dez(16)); h.Resumo != (ResumoHoje{Feitas: 1, Total: 2}) || h.Resumo.TudoFeito() {
+	if h := MontarHoje(atividades, regs, dez(16), dez(16)); h.Resumo != (ResumoHoje{Feitas: 1, Total: 2}) || h.Resumo.TudoFeito() {
 		t.Errorf("resumo depois de desfazer = %+v", h.Resumo)
 	}
 	if (ResumoHoje{}).TudoFeito() {
 		t.Error("0 de 0 não é tudo feito")
 	}
-	if !MontarHoje(nil, nil, dez(16)).Vazia() {
+	if !MontarHoje(nil, nil, dez(16), dez(16)).Vazia() {
 		t.Error("sem atividades deveria ser vazia")
 	}
 }
@@ -197,7 +191,7 @@ func TestDataDe_ViradaDoDiaEmSaoPaulo(t *testing.T) {
 // docs/UX.md §5.3: só o registro que fecha o dia ou a semana celebra.
 func TestFechou(t *testing.T) {
 	quarta := dez(16)
-	card := func(a Atividade, r Registros) CardHoje { return novoCard(a, r, quarta) }
+	card := func(a Atividade, r Registros) CardHoje { return novoCard(a, r, quarta, quarta) }
 	diaria := Atividade{ID: 1, Tipo: TipoContagem, ModoMeta: MetaDiaria, AlvoDia: 800}
 	semanal := Atividade{ID: 2, Tipo: TipoSimNao, ModoMeta: MetaSemanal, AlvoDia: 100, VezesSemana: 2}
 	fixos := Atividade{ID: 3, Tipo: TipoSimNao, ModoMeta: MetaDiasFixos, AlvoDia: 100, DiasSemana: BitDia(time.Wednesday)}

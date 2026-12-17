@@ -212,7 +212,33 @@ templ corpoCard(c cardHoje) {
 				@BarraProgresso(v, m)
 			</span>
 		}
+		@seloSequencia(c)
 	</a>
+}
+
+// seloSequencia é o selo de sequência do card (RF-10): flame + "12 dias";
+// neutro e com a dica "faça hoje para manter" em risco; coroa quando a
+// sequência é o recorde (> 1); "Comece hoje" sem destaque quando 0; nada em
+// Sem meta (lá o detalhe já diz "N dias neste mês").
+templ seloSequencia(c cardHoje) {
+	if texto := c.selo(); texto != "" {
+		<span class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-texto-suave">
+			@Selo(c.varianteSelo()) {
+				@IconeFlame("size-3.5")
+				<span class="sr-only">Sequência:</span>
+				{ texto }
+				if c.Sequencia.NoRecorde() {
+					@IconeCrown("size-3.5")
+					<span class="sr-only">, recorde</span>
+				}
+			}
+			if r := c.risco(); r != "" {
+				<span>{ r }</span>
+			}
+		</span>
+	} else if c.Sequencia.ComeceHoje() {
+		<span class="mt-2 block text-xs text-texto-suave">Comece hoje</span>
+	}
 }
 
 // camposCheckin são os campos ocultos comuns de somar/subtrair.

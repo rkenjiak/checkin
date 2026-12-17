@@ -13,6 +13,10 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ## [Não lançado]
 
+### Adicionado
+
+- **Sequência** no card da Hoje, com a chama e o período da meta: "12 dias" (diária), "3 semanas" (X por semana) ou "5 seguidos" (dias fixos), e uma coroa quando a sequência atual é o seu recorde. O dia ou a semana em andamento nunca quebra a sequência: enquanto falta cumprir, o selo fica neutro com "faça hoje para manter" ou "faltam 2 até domingo", sem alarme; dias fora dos dias fixos não contam nem quebram. Sem sequência, o card diz só "Comece hoje"; atividades sem meta continuam sem sequência, com "N dias neste mês". A contagem começa no primeiro dia registrado (inclusive um registro feito depois, para um dia passado) e, nesta versão, avalia o passado com a meta atual.
+
 ## [0.3.0] - 2026-12-17
 
 ### Adicionado
