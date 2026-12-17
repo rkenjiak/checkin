@@ -60,7 +60,12 @@ templ mensagensCampo(o OpCampo) {
 	if o.Dica != "" {
 		<p id={ o.idDica() } class="dica-campo">{ o.Dica }</p>
 	}
-	if o.Erro != "" {
+	if o.Erro != "" && o.AcaoErro != nil {
+		<p id={ o.idErro() } class="erro-campo">
+			{ o.Erro }
+			@o.AcaoErro
+		</p>
+	} else if o.Erro != "" {
 		<p id={ o.idErro() } class="erro-campo">{ o.Erro }</p>
 	}
 }
@@ -186,6 +191,15 @@ templ Aviso(o OpAviso) {
 		<button type="button" data-fechar-aviso class="aviso-fechar" aria-label="Fechar aviso">
 			@IconeX("size-5")
 		</button>
+	</div>
+}
+
+// Faixa é a faixa de status de uma página (ex.: "Atividade arquivada"), com
+// role="status". Ações (ex.: [Desarquivar]) vêm como filhos.
+templ Faixa(mensagem string) {
+	<div role="status" class="faixa">
+		<p class="py-2">{ mensagem }</p>
+		{ children... }
 	</div>
 }
 

@@ -71,6 +71,19 @@ func TestCriarAtividadeRespeitaLimite(t *testing.T) {
 	if err := criar(ana, domain.MaxAtividadesPorUsuario); !errors.Is(err, domain.ErrLimiteAtividades) {
 		t.Fatalf("esperava ErrLimiteAtividades, veio %v", err)
 	}
+	// Arquivadas continuam contando para o limite (RF-06).
+	lista, err := st.ListarAtividades(ctx, ana.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range lista[:10] {
+		if _, err := st.ArquivarAtividade(ctx, ana.ID, a.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := criar(ana, domain.MaxAtividadesPorUsuario); !errors.Is(err, domain.ErrLimiteAtividades) {
+		t.Fatalf("com arquivadas: esperava ErrLimiteAtividades, veio %v", err)
+	}
 	// O limite é por usuário.
 	if err := criar(bia, 0); err != nil {
 		t.Fatalf("outro usuário deveria poder criar: %v", err)
@@ -175,22 +188,125 @@ func testarAtividades(t *testing.T, sqlDB *sql.DB, st *store.Store) {
 		t.Errorf("ordem = %v, quero %v", nomes, want)
 	}
 
-	// Arquivada não aparece na lista (o arquivar em si vem na CI-09).
-	if _, err := sqlDB.ExecContext(ctx, "UPDATE atividades SET arquivada_em = 1 WHERE id = ?", corrida.ID); err != nil {
-		t.Fatal(err)
-	}
-	if lista, err = st.ListarAtividades(ctx, u.ID); err != nil {
-		t.Fatal(err)
-	}
-	if len(lista) != 2 || slices.ContainsFunc(lista, func(a domain.Atividade) bool { return a.ID == corrida.ID }) {
-		t.Errorf("lista com arquivada: %+v", lista)
-	}
+	testarArquivar(t, st, u, corrida)
 
 	if err := st.ExcluirAtividade(ctx, u.ID, a.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.ExcluirAtividade(ctx, u.ID, a.ID); !errors.Is(err, domain.ErrNaoEncontrado) {
 		t.Fatalf("excluir de novo: esperava ErrNaoEncontrado, veio %v", err)
+	}
+}
+
+// testarArquivar: arquivar/desarquivar, Arquivadas e as regras de nome que
+// contam arquivadas (RF-06). corrida é uma atividade ativa de u.
+func testarArquivar(t *testing.T, st *store.Store, u domain.Usuario, corrida domain.Atividade) {
+	t.Helper()
+	ctx := context.Background()
+	bia, err := st.SalvarUsuario(ctx, "bia@exemplo.com", "Bia")
+	if err != nil {
+		t.Fatal(err)
+	}
+	contar := func() int {
+		t.Helper()
+		n, err := st.ContarArquivadas(ctx, u.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := contar(); n != 0 {
+		t.Fatalf("arquivadas antes = %d", n)
+	}
+
+	// Outro usuário não arquiva nem desarquiva.
+	if _, err := st.ArquivarAtividade(ctx, bia.ID, corrida.ID); !errors.Is(err, domain.ErrNaoEncontrado) {
+		t.Errorf("arquivar de outro usuário: esperava ErrNaoEncontrado, veio %v", err)
+	}
+	if _, err := st.ArquivarAtividade(ctx, u.ID, 999999); !errors.Is(err, domain.ErrNaoEncontrado) {
+		t.Errorf("arquivar inexistente: esperava ErrNaoEncontrado, veio %v", err)
+	}
+
+	if _, err := st.ArquivarAtividade(ctx, u.ID, corrida.ID); err != nil {
+		t.Fatal(err)
+	}
+	arquivada, err := st.ObterAtividade(ctx, u.ID, corrida.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !arquivada.Arquivada() || time.Since(arquivada.ArquivadaEm) > time.Minute {
+		t.Errorf("arquivada_em = %v", arquivada.ArquivadaEm)
+	}
+	// Idempotente: arquivar de novo mantém a data.
+	time.Sleep(5 * time.Millisecond)
+	if _, err := st.ArquivarAtividade(ctx, u.ID, corrida.ID); err != nil {
+		t.Fatal(err)
+	}
+	if deNovo, _ := st.ObterAtividade(ctx, u.ID, corrida.ID); !deNovo.ArquivadaEm.Equal(arquivada.ArquivadaEm) {
+		t.Errorf("arquivar de novo mudou a data: %v ≠ %v", deNovo.ArquivadaEm, arquivada.ArquivadaEm)
+	}
+
+	// Sai da lista principal e entra em Arquivadas.
+	lista, err := st.ListarAtividades(ctx, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.ContainsFunc(lista, func(a domain.Atividade) bool { return a.ID == corrida.ID }) {
+		t.Errorf("lista com arquivada: %+v", lista)
+	}
+	arquivadas, err := st.ListarArquivadas(ctx, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(arquivadas) != 1 || arquivadas[0].ID != corrida.ID || contar() != 1 {
+		t.Errorf("arquivadas = %+v (contagem %d)", arquivadas, contar())
+	}
+	if deBia, err := st.ListarArquivadas(ctx, bia.ID); err != nil || len(deBia) != 0 {
+		t.Errorf("arquivadas da Bia = %+v (%v)", deBia, err)
+	}
+
+	// Somente leitura: atualizar uma arquivada é recusado.
+	if _, err := st.AtualizarAtividade(ctx, u.ID, corrida.ID, simNao(t, "Outro nome"), hoje); !errors.Is(err, domain.ErrAtividadeArquivada) {
+		t.Errorf("atualizar arquivada: esperava ErrAtividadeArquivada, veio %v", err)
+	}
+	if _, err := st.AtualizarAtividade(ctx, bia.ID, corrida.ID, simNao(t, "Outro nome"), hoje); !errors.Is(err, domain.ErrNaoEncontrado) {
+		t.Errorf("atualizar de outro usuário: esperava ErrNaoEncontrado, veio %v", err)
+	}
+
+	// O nome de uma arquivada continua ocupado: criar ou renomear para ele diz
+	// que ela está arquivada.
+	if _, err := st.CriarAtividade(ctx, u.ID, simNao(t, "CORRIDA"), hoje); !errors.Is(err, domain.ErrNomeArquivado) {
+		t.Errorf("criar com nome de arquivada: esperava ErrNomeArquivado, veio %v", err)
+	}
+	cha, err := st.CriarAtividade(ctx, u.ID, simNao(t, "Chá"), hoje)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.AtualizarAtividade(ctx, u.ID, cha.ID, simNao(t, "corrida"), hoje); !errors.Is(err, domain.ErrNomeArquivado) {
+		t.Errorf("renomear para nome de arquivada: esperava ErrNomeArquivado, veio %v", err)
+	}
+	if err := st.ExcluirAtividade(ctx, u.ID, cha.ID); err != nil {
+		t.Fatal(err)
+	}
+	// Na Bia o nome está livre.
+	if _, err := st.CriarAtividade(ctx, bia.ID, simNao(t, "Corrida"), hoje); err != nil {
+		t.Errorf("Bia criar Corrida: %v", err)
+	}
+
+	// Desarquivar devolve à lista; idempotente; de outro usuário é 404.
+	if _, err := st.DesarquivarAtividade(ctx, bia.ID, corrida.ID); !errors.Is(err, domain.ErrNaoEncontrado) {
+		t.Errorf("desarquivar de outro usuário: esperava ErrNaoEncontrado, veio %v", err)
+	}
+	for range 2 {
+		if _, err := st.DesarquivarAtividade(ctx, u.ID, corrida.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if volta, _ := st.ObterAtividade(ctx, u.ID, corrida.ID); volta.Arquivada() || contar() != 0 {
+		t.Errorf("desarquivada = %+v (contagem %d)", volta, contar())
+	}
+	if lista, err = st.ListarAtividades(ctx, u.ID); err != nil || !slices.ContainsFunc(lista, func(a domain.Atividade) bool { return a.ID == corrida.ID }) {
+		t.Errorf("desarquivada fora da lista: %+v (%v)", lista, err)
 	}
 }
 

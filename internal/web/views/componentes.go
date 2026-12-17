@@ -55,6 +55,9 @@ type OpCampo struct {
 	// Foco põe autofocus no controle (o primeiro campo com erro): o navegador
 	// foca sem JS e o htmx foca depois de trocar o formulário.
 	Foco bool
+	// AcaoErro vem logo depois da mensagem de erro (ex.: link "Ver
+	// arquivadas"). Só aparece quando há Erro.
+	AcaoErro templ.Component
 }
 
 func (o OpCampo) idErro() string { return o.ID + "-erro" }

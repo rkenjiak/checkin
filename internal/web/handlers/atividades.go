@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"errors"
 	"net/http"
 
 	"checkin/internal/domain"
@@ -72,14 +73,74 @@ func (h *Handlers) obterAtividade(w http.ResponseWriter, r *http.Request) (domai
 	return a, true
 }
 
-// ListarAtividades: GET /atividades — as ativas, em ordem alfabética.
+// ListarAtividades: GET /atividades — as ativas, em ordem alfabética, e o
+// link "Arquivadas (n)" quando há alguma.
 func (h *Handlers) ListarAtividades(w http.ResponseWriter, r *http.Request) {
-	atividades, err := h.store.ListarAtividades(r.Context(), usuario(r).ID)
+	u := usuario(r)
+	atividades, err := h.store.ListarAtividades(r.Context(), u.ID)
 	if err != nil {
 		h.erroInterno(w, r, err)
 		return
 	}
-	h.render(w, r, http.StatusOK, views.PaginaAtividades(h.paginaComAviso(r, "Atividades"), atividades))
+	arquivadas, err := h.store.ContarArquivadas(r.Context(), u.ID)
+	if err != nil {
+		h.erroInterno(w, r, err)
+		return
+	}
+	h.render(w, r, http.StatusOK, views.PaginaAtividades(h.paginaComAviso(r, "Atividades"), atividades, arquivadas))
+}
+
+// ListarArquivadas: GET /atividades/arquivadas
+func (h *Handlers) ListarArquivadas(w http.ResponseWriter, r *http.Request) {
+	arquivadas, err := h.store.ListarArquivadas(r.Context(), usuario(r).ID)
+	if err != nil {
+		h.erroInterno(w, r, err)
+		return
+	}
+	h.render(w, r, http.StatusOK, views.PaginaArquivadas(h.pagina(r, "Arquivadas"), arquivadas))
+}
+
+// ArquivarAtividade: POST /atividades/{id}/arquivar (zona de perigo de
+// Editar). Leva à página da atividade, que mostra a faixa com [Desarquivar].
+func (h *Handlers) ArquivarAtividade(w http.ResponseWriter, r *http.Request) {
+	id, ok := idDoCaminho(r)
+	if !ok {
+		h.naoEncontrado(w, r)
+		return
+	}
+	a, err := h.store.ArquivarAtividade(r.Context(), usuario(r).ID, id)
+	if err != nil {
+		h.tratarErro(w, r, err)
+		return
+	}
+	redirecionar(w, r, views.URLAtividade(a.ID))
+}
+
+// DesarquivarAtividade: POST /atividades/{id}/desarquivar (faixa da página
+// da atividade e Arquivadas). Com voltar=arquivadas, volta para a lista de
+// arquivadas; senão, para a página da atividade.
+func (h *Handlers) DesarquivarAtividade(w http.ResponseWriter, r *http.Request) {
+	id, ok := idDoCaminho(r)
+	if !ok {
+		h.naoEncontrado(w, r)
+		return
+	}
+	a, err := h.store.DesarquivarAtividade(r.Context(), usuario(r).ID, id)
+	if err != nil {
+		h.tratarErro(w, r, err)
+		return
+	}
+	destino := views.URLAtividade(a.ID)
+	if r.PostFormValue("voltar") == views.VoltarArquivadas {
+		destino = views.URLArquivadas
+	}
+	redirecionar(w, r, destino)
+}
+
+// atividadeArquivada responde 409 a quem tenta alterar uma arquivada, que é
+// somente leitura (RF-06).
+func (h *Handlers) atividadeArquivada(w http.ResponseWriter, r *http.Request) {
+	h.paginaErro(w, r, http.StatusConflict, "Esta atividade está arquivada. Desarquive para editar.")
 }
 
 // NovaAtividade: GET /atividades/nova[?modelo=<slug>] — com um modelo
@@ -128,6 +189,11 @@ func (h *Handlers) EditarAtividade(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if a.Arquivada() {
+		// Arquivada é somente leitura: a página dela tem a faixa [Desarquivar].
+		http.Redirect(w, r, views.URLAtividade(a.ID), http.StatusSeeOther)
+		return
+	}
 	h.render(w, r, http.StatusOK, views.PaginaFormAtividade(h.paginaComAviso(r, "Editar "+a.Nome), views.FormDeAtividade(a)))
 }
 
@@ -139,6 +205,10 @@ func (h *Handlers) AtualizarAtividade(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if a.Arquivada() {
+		h.atividadeArquivada(w, r)
+		return
+	}
 	entrada, outra := entradaDoForm(r)
 
 	dados, erros := domain.ValidarAtividade(entrada)
@@ -146,6 +216,9 @@ func (h *Handlers) AtualizarAtividade(w http.ResponseWriter, r *http.Request) {
 		_, err := h.store.AtualizarAtividade(r.Context(), usuario(r).ID, a.ID, dados, h.hoje())
 		if ev, ok := domain.ComoErrosValidacao(err); ok {
 			erros = ev
+		} else if errors.Is(err, domain.ErrAtividadeArquivada) {
+			h.atividadeArquivada(w, r) // arquivada entre a leitura e o UPDATE
+			return
 		} else if err != nil {
 			h.tratarErro(w, r, err)
 			return

@@ -71,6 +71,69 @@ func (s *Store) ListarAtividades(ctx context.Context, usuarioID int64) ([]domain
 	return out, nil
 }
 
+// ListarArquivadas devolve as atividades arquivadas do usuário, em ordem
+// alfabética (como ListarAtividades).
+func (s *Store) ListarArquivadas(ctx context.Context, usuarioID int64) ([]domain.Atividade, error) {
+	linhas, err := s.q.ListarArquivadas(ctx, usuarioID)
+	if err != nil {
+		return nil, fmt.Errorf("listar arquivadas: %w", err)
+	}
+	out := make([]domain.Atividade, len(linhas))
+	for i, l := range linhas {
+		if out[i], err = paraAtividade(l); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// ContarArquivadas é o n do link "Arquivadas (n)" em /atividades.
+func (s *Store) ContarArquivadas(ctx context.Context, usuarioID int64) (int, error) {
+	n, err := s.q.ContarArquivadas(ctx, usuarioID)
+	if err != nil {
+		return 0, fmt.Errorf("contar arquivadas: %w", err)
+	}
+	return int(n), nil
+}
+
+// ArquivarAtividade tira a atividade de uso sem apagar nada (RF-06).
+// Idempotente: arquivar de novo mantém a data original.
+func (s *Store) ArquivarAtividade(ctx context.Context, usuarioID, id int64) (domain.Atividade, error) {
+	a, err := s.q.ArquivarAtividade(ctx, db.ArquivarAtividadeParams{ID: id, UsuarioID: usuarioID, Agora: s.agoraMs()})
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.Atividade{}, domain.ErrNaoEncontrado
+	}
+	if err != nil {
+		return domain.Atividade{}, fmt.Errorf("arquivar atividade %d: %w", id, err)
+	}
+	return paraAtividade(a)
+}
+
+// DesarquivarAtividade devolve a atividade ao uso. Idempotente.
+func (s *Store) DesarquivarAtividade(ctx context.Context, usuarioID, id int64) (domain.Atividade, error) {
+	a, err := s.q.DesarquivarAtividade(ctx, db.DesarquivarAtividadeParams{ID: id, UsuarioID: usuarioID, Agora: s.agoraMs()})
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.Atividade{}, domain.ErrNaoEncontrado
+	}
+	if err != nil {
+		return domain.Atividade{}, fmt.Errorf("desarquivar atividade %d: %w", id, err)
+	}
+	return paraAtividade(a)
+}
+
+// nomeDuplicado traduz a violação do UNIQUE (usuario_id, nome_chave): se o
+// nome é de uma arquivada, ErrNomeArquivado (o formulário leva a Arquivadas).
+func (s *Store) nomeDuplicado(ctx context.Context, usuarioID int64, chave string) error {
+	n, err := s.q.NomeArquivado(ctx, db.NomeArquivadoParams{UsuarioID: usuarioID, NomeChave: chave})
+	if err != nil {
+		return fmt.Errorf("nome duplicado: %w", err)
+	}
+	if n > 0 {
+		return domain.ErrNomeArquivado
+	}
+	return domain.ErrNomeDuplicado
+}
+
 // ObterAtividade devolve domain.ErrNaoEncontrado se a atividade não existir
 // ou for de outro usuário.
 func (s *Store) ObterAtividade(ctx context.Context, usuarioID, id int64) (domain.Atividade, error) {
@@ -110,7 +173,7 @@ func (s *Store) CriarAtividade(ctx context.Context, usuarioID int64, d domain.Da
 	case errors.Is(err, sql.ErrNoRows):
 		return domain.Atividade{}, domain.ErrLimiteAtividades
 	case violaUnicidade(err):
-		return domain.Atividade{}, domain.ErrNomeDuplicado
+		return domain.Atividade{}, s.nomeDuplicado(ctx, usuarioID, d.NomeChave)
 	case err != nil:
 		return domain.Atividade{}, fmt.Errorf("criar atividade: %w", err)
 	}
@@ -127,7 +190,8 @@ func (s *Store) CriarAtividade(ctx context.Context, usuarioID int64, d domain.Da
 //   - nome, descrição, tipo, unidade e valores rápidos não mexem em nenhuma das
 //     duas.
 //
-// hoje é a data de São Paulo, calculada pelo handler.
+// hoje é a data de São Paulo, calculada pelo handler. Arquivada é somente
+// leitura: domain.ErrAtividadeArquivada.
 func (s *Store) AtualizarAtividade(ctx context.Context, usuarioID, id int64, d domain.DadosAtividade, hoje domain.Data) (domain.Atividade, error) {
 	a, err := s.q.AtualizarAtividade(ctx, db.AtualizarAtividadeParams{
 		ID:             id,
@@ -147,9 +211,9 @@ func (s *Store) AtualizarAtividade(ctx context.Context, usuarioID, id int64, d d
 	})
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		return domain.Atividade{}, domain.ErrNaoEncontrado
+		return domain.Atividade{}, s.porQueNaoAtualizou(ctx, usuarioID, id)
 	case violaUnicidade(err):
-		return domain.Atividade{}, domain.ErrNomeDuplicado
+		return domain.Atividade{}, s.nomeDuplicado(ctx, usuarioID, d.NomeChave)
 	case err != nil:
 		return domain.Atividade{}, fmt.Errorf("atualizar atividade %d: %w", id, err)
 	}
@@ -192,6 +256,19 @@ func paraVersaoMeta(m db.MetaAnterior) (domain.VersaoMeta, error) {
 		Desde: desde,
 		Ate:   ate,
 	}, nil
+}
+
+// porQueNaoAtualizou distingue, depois de um UPDATE sem linhas, a atividade
+// inexistente (ou de outro usuário) da arquivada.
+func (s *Store) porQueNaoAtualizou(ctx context.Context, usuarioID, id int64) error {
+	a, err := s.ObterAtividade(ctx, usuarioID, id)
+	if err != nil {
+		return err
+	}
+	if a.Arquivada() {
+		return domain.ErrAtividadeArquivada
+	}
+	return fmt.Errorf("atualizar atividade %d: nenhuma linha alterada", id)
 }
 
 // ExcluirAtividade remove a atividade; domain.ErrNaoEncontrado se não existir.
