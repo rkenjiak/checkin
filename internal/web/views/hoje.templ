@@ -89,7 +89,7 @@ templ PaginaHoje(p Pagina, h domain.Hoje, hoje domain.Data, op OpHoje) {
 templ primeiroUso(p Pagina, modelos []AtalhoModelo) {
 	<section aria-labelledby="primeiro-uso" class="space-y-4">
 		<div>
-			<h2 id="primeiro-uso" class="text-xl font-semibold">{ saudacao(p.Usuario) }</h2>
+			<h2 id="primeiro-uso" class="break-words text-xl font-semibold">{ saudacao(p) }</h2>
 			<p class="mt-1 text-lg">O que você quer acompanhar?</p>
 			<p class="mt-1 text-texto-secundario">Comece com 2 ou 3. Dá para ajustar a meta quando quiser.</p>
 		</div>
@@ -111,15 +111,11 @@ templ primeiroUso(p Pagina, modelos []AtalhoModelo) {
 
 // dicaHoje é a dica inline enquanto o usuário não tem nenhum check-in
 // (RF-07). Some sozinha: a Hoje só a mostra com 0 check-ins, e a resposta do
-// 1º check-in com htmx a remove por OOB (DicaHojeRemoverOOB). Fica depois
+// 1º check-in com htmx manda HX-Trigger: limpar-dica (EventoLimparDica), que
+// o app.js trata removendo-a se existir. Fica depois
 // dos cards: sair dali não empurra o card que acabou de ser tocado.
 templ dicaHoje(h domain.Hoje) {
 	<p id={ IDDicaHoje } class="dica-hoje">{ textoDica(h) }</p>
-}
-
-// DicaHojeRemoverOOB tira a dica da Hoje na resposta do 1º check-in.
-templ DicaHojeRemoverOOB() {
-	<p id={ IDDicaHoje } hx-swap-oob="delete"></p>
 }
 
 templ listaCards(cards []cardHoje) {
@@ -300,9 +296,9 @@ templ CampoValorCard(c cardHoje, op OpValor, oob bool) {
 // aviso com Desfazer (docs/UX.md §5.1–5.3). O resumo só vai quando o texto
 // mudou (resumoMudou): o aria-live dele não repete o que já foi dito. Só o
 // fragmento do registro que fechou o dia ou a semana leva data-celebrar;
-// nada é inserido acima dos cards (o aviso é fixo, fora do fluxo). tirarDica:
-// este foi o 1º check-in do usuário, e a dica inline sai (RF-07).
-templ RespostaCheckin(h domain.Hoje, hoje domain.Data, id int64, reg OpRegistro, resumoMudou, tirarDica bool) {
+// nada é inserido acima dos cards (o aviso é fixo, fora do fluxo). A dica
+// inline sai pelo HX-Trigger limpar-dica que o handler manda (RF-07).
+templ RespostaCheckin(h domain.Hoje, hoje domain.Data, id int64, reg OpRegistro, resumoMudou bool) {
 	if c, ok := h.Card(id); ok {
 		{{ card := cardHoje{CardHoje: c, Dia: h.Dia, EhHoje: h.Dia == hoje, Celebrar: reg.Fechou != domain.FechouNada} }}
 		if card.simNao() {
@@ -319,9 +315,6 @@ templ RespostaCheckin(h domain.Hoje, hoje domain.Data, id int64, reg OpRegistro,
 	}
 	if resumoMudou {
 		<span id={ idResumoHoje } hx-swap-oob="innerHTML">{ textoResumo(h, hoje) }</span>
-	}
-	if tirarDica {
-		@DicaHojeRemoverOOB()
 	}
 	@AvisoRegistroOOB(reg)
 }

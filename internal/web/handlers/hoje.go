@@ -22,7 +22,8 @@ const avisoCheckin = "checkin."
 // Hoje: GET / — aba Hoje (RF-07). Duas consultas (atividades ativas e os
 // registros da janela), sem N+1 (RNF-04); seções e resumo em Go puro. Uma
 // 3ª, barata, só quando o que já foi lido não basta para o estado da tela:
-// sem atividade ativa, quantas arquivadas (primeiro uso ou "só arquivadas");
+// sem atividade ativa (a janela nem é lida), quantas arquivadas (primeiro
+// uso ou "só arquivadas");
 // com atividades e nenhum registro na janela, se há algum check-in (dica).
 func (h *Handlers) Hoje(w http.ResponseWriter, r *http.Request) {
 	hoje := h.hoje()
@@ -66,6 +67,10 @@ func (h *Handlers) lerHoje(ctx context.Context, usuarioID int64, dia domain.Data
 	atividades, err := h.store.ListarAtividades(ctx, usuarioID)
 	if err != nil {
 		return dadosHoje{}, err
+	}
+	if len(atividades) == 0 {
+		// Sem atividade ativa não há card: a janela não importa.
+		return dadosHoje{registros: map[int64]domain.Registros{}}, nil
 	}
 	registros, err := h.store.ListarCheckinsDesde(ctx, usuarioID, domain.InicioJanelaHoje(dia))
 	if err != nil {
@@ -247,10 +252,13 @@ func (h *Handlers) Checkin(w http.ResponseWriter, r *http.Request) {
 	}
 	// A dica inline (RF-07) só está na Hoje enquanto o usuário não tem
 	// check-in nenhum, e então a janela lida antes também estava vazia: um
-	// registro aqui pode ser o 1º, e a resposta tira a dica por OOB, sem
-	// consulta a mais. Se a dica não estava lá (check-ins antigos, fora da
-	// janela), o htmx só ignora o OOB sem alvo.
-	tirarDica := len(antes.registros) == 0 && total > 0
+	// registro aqui pode ser o 1º, e a resposta manda HX-Trigger:
+	// limpar-dica, sem consulta a mais. O app.js remove a dica se ela
+	// estiver na página; se não estava (check-ins antigos, fora da janela),
+	// o evento não faz nada.
+	if len(antes.registros) == 0 && total > 0 {
+		w.Header().Set("HX-Trigger", views.EventoLimparDica)
+	}
 	// O card é recalculado no dia exibido: fica na mesma seção e no mesmo
 	// lugar. O antes do card é o total logo antes DESTE comando (o devolvido
 	// menos o que ele mudou), não o lido: com outro registro no meio, só o
@@ -272,7 +280,7 @@ func (h *Handlers) Checkin(w http.ResponseWriter, r *http.Request) {
 	if ok1 && ok2 {
 		reg.Fechou = domain.Fechou(cAntes, cDepois)
 	}
-	h.render(w, r, http.StatusOK, views.RespostaCheckin(v, hoje, a.ID, reg, resumoAntes != v.Resumo, tirarDica))
+	h.render(w, r, http.StatusOK, views.RespostaCheckin(v, hoje, a.ID, reg, resumoAntes != v.Resumo))
 }
 
 // gravou trata o erro de um comando de check-in; false = já respondeu.

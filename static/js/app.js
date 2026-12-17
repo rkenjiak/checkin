@@ -379,6 +379,13 @@ document.addEventListener("fechar-folha", () => {
   fecharFolha();
 });
 
+// HX-Trigger: limpar-dica vem na resposta do 1º check-in (RF-07): a dica
+// inline sai, se estiver na página (com histórico antigo ela nem aparece).
+document.addEventListener("limpar-dica", () => {
+  const dica = document.getElementById("dica-hoje");
+  if (dica) dica.remove();
+});
+
 document.addEventListener("htmx:beforeOnLoad", () => {
   fecharPendente = false;
 });
@@ -469,10 +476,12 @@ document.addEventListener(
 // Virada do dia (docs/UX.md §5.5). A Hoje leva <body data-hoje="AAAA-MM-DD">
 // (a data de São Paulo no servidor). Ao voltar a ficar visível — o PWA vindo
 // do segundo plano, a aba de volta, ou a página restaurada do bfcache —, se
-// a data em America/Sao_Paulo já é outra ou a página tem mais de 30 min, vai
-// para / (hoje), mesmo que estivesse em /?data=…: um app aberto ontem não
-// registra no dia errado e não mostra números velhos. Sem JS, os formulários
-// levam a data exibida e gravam nela.
+// a data em America/Sao_Paulo já é outra, vai para / (hoje), mesmo que
+// estivesse em /?data=…: um app aberto ontem não registra no dia errado. Se
+// só passou de 30 min no mesmo dia, também recarrega (números velhos), mas
+// não com a folha aberta nem com um valor digitado num campo visível: não
+// descarta o que o usuário estava fazendo; o próximo visibilitychange
+// reavalia. Sem JS, os formulários levam a data exibida e gravam nela.
 const PAGINA_VELHA_MS = 30 * 60 * 1000;
 const carregadaEm = Date.now();
 const formatoDataSaoPaulo = new Intl.DateTimeFormat("en-US", {
@@ -492,11 +501,24 @@ function dataEmSaoPaulo(instante) {
   return `${partes.year}-${partes.month}-${partes.day}`;
 }
 
+// Algo em andamento que uma recarga perderia: a folha aberta ou um campo de
+// valor visível com algo digitado.
+function temEdicaoEmCurso() {
+  if (folhaAberta()) return true;
+  return Array.from(document.querySelectorAll('input[name="valor"]:not([type="hidden"])')).some(
+    (campo) => campo.value.trim() !== "" && campo.getClientRects().length > 0,
+  );
+}
+
 function conferirViradaDoDia() {
   const hoje = document.body && document.body.dataset.hoje;
   if (!hoje || document.visibilityState !== "visible") return;
   const agora = Date.now();
-  if (dataEmSaoPaulo(new Date(agora)) !== hoje || agora - carregadaEm > PAGINA_VELHA_MS) {
+  if (dataEmSaoPaulo(new Date(agora)) !== hoje) {
+    window.location.replace("/");
+    return;
+  }
+  if (agora - carregadaEm > PAGINA_VELHA_MS && !temEdicaoEmCurso()) {
     window.location.replace("/");
   }
 }

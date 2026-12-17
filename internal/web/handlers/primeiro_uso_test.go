@@ -51,9 +51,15 @@ func camposDoForm(t *testing.T, corpo string) url.Values {
 // modelos e "Criar do zero". Do modelo à primeira atividade: 2 toques
 // (modelo → [Criar atividade]), e a criação volta para a Hoje com a dica.
 func TestHoje_PrimeiroUso(t *testing.T) {
+	// Com login, a saudação usa o primeiro nome.
+	com, ana := novoApp(t, false)
+	contem(t, esperarStatus(t, com.req("GET", "/", nil, opcoes{usuario: &ana}), http.StatusOK), "Olá, Ana!")
+
+	// Sem autenticação (usuário local "Você"): só "Olá!".
 	a, _ := novoApp(t, true)
 	corpo := esperarStatus(t, a.req("GET", "/", nil, opcoes{}), http.StatusOK)
-	contem(t, corpo, "Olá, Ana!", "O que você quer acompanhar?", "Criar do zero", `href="/atividades/nova"`,
+	naoContem(t, corpo, "Olá, ")
+	contem(t, corpo, "Olá!", "O que você quer acompanhar?", "Criar do zero", `href="/atividades/nova"`,
 		`data-hoje="2026-12-15"`, "2.000 ml por dia", "3x por semana")
 	for _, slug := range []string{"agua", "academia", "corrida", "estudar", "ler", "meditar"} {
 		contem(t, corpo, `href="/atividades/nova?modelo=`+slug+`"`)
@@ -141,20 +147,37 @@ func TestHoje_DicaAteOPrimeiroCheckin(t *testing.T) {
 	naoContem(t, corpo, `id="dica-hoje"`)
 }
 
-// Com htmx, a resposta do 1º check-in tira a dica por OOB; as seguintes não
-// mandam nada para ela.
+// Com htmx, a resposta do 1º check-in manda HX-Trigger: limpar-dica (o
+// app.js tira a dica, se estiver na página); as seguintes não. Nenhum OOB
+// para a dica: sem alvo (histórico antigo), o htmx acusaria erro.
 func TestCheckin_PrimeiroTiraADica(t *testing.T) {
 	a, u := novoApp(t, true)
 	at := a.diaria(u, "Academia")
-	corpo := esperarStatus(t, a.req("POST", urlCheckin(at), formCheckin("1", dia15), opcoes{htmx: true}), http.StatusOK)
-	contem(t, corpo, `id="dica-hoje" hx-swap-oob="delete"`)
-	corpo = esperarStatus(t, a.req("POST", urlCheckin(at), formCheckin("0", dia15), opcoes{htmx: true}), http.StatusOK)
-	naoContem(t, corpo, "dica-hoje")
+	limpa := func(res *http.Response) bool {
+		t.Helper()
+		corpo := esperarStatus(t, res, http.StatusOK)
+		naoContem(t, corpo, "dica-hoje")
+		return res.Header.Get("HX-Trigger") == "limpar-dica"
+	}
+	if !limpa(a.req("POST", urlCheckin(at), formCheckin("1", dia15), opcoes{htmx: true})) {
+		t.Error("1º check-in: quero HX-Trigger: limpar-dica")
+	}
+	if limpa(a.req("POST", urlCheckin(at), formCheckin("0", dia15), opcoes{htmx: true})) {
+		t.Error("desmarcar: sem limpar-dica")
+	}
+	if !limpa(a.req("POST", urlCheckin(at), formCheckin("1", dia15), opcoes{htmx: true})) {
+		t.Error("marcar de novo (janela vazia): limpar-dica de novo, inofensivo")
+	}
 	agua := a.agua(u)
-	corpo = esperarStatus(t, a.req("POST", urlCheckin(agua), formValor("somar", "250", dia15), opcoes{htmx: true}), http.StatusOK)
-	contem(t, corpo, `id="dica-hoje" hx-swap-oob="delete"`) // janela vazia de novo: pode ser o 1º
-	corpo = esperarStatus(t, a.req("POST", urlCheckin(agua), formValor("somar", "250", dia15), opcoes{htmx: true}), http.StatusOK)
-	naoContem(t, corpo, "dica-hoje")
+	if limpa(a.req("POST", urlCheckin(agua), formValor("somar", "250", dia15), opcoes{htmx: true})) {
+		t.Error("com registro na janela: sem limpar-dica")
+	}
+	// Sem JS nada muda: o 303 recarrega a Hoje, que já não tem a dica.
+	res := a.req("POST", urlCheckin(agua), formValor("somar", "250", dia15), opcoes{})
+	esperarStatus(t, res, http.StatusSeeOther)
+	if trig := res.Header.Get("HX-Trigger"); trig != "" {
+		t.Errorf("sem htmx: HX-Trigger = %q", trig)
+	}
 }
 
 // RNF-04: em todos os estados a Hoje fica em ≤ 3 consultas.
@@ -169,8 +192,14 @@ func TestHoje_EstadosNoMaximoTresConsultas(t *testing.T) {
 		}
 	}
 	medir("primeiro uso")
+	// Terça, 15/12: Corrida só às sextas.
+	corrida := a.criarCom(u, domain.EntradaAtividade{Nome: "Corrida", Tipo: "SIM_NAO", ModoMeta: "DIAS_FIXOS", DiasSemana: []string{"4"}})
+	medir("dia livre (dica)")
+	a.arquivar(u, corrida)
 	at := a.diaria(u, "Academia")
 	medir("sem check-in (dica)")
+	a.marcar(u, at, domain.NovaData(2026, 10, 1)) // fora da janela da Hoje
+	medir("check-in antigo fora da janela")
 	a.marcar(u, at, dia15)
 	medir("com check-in")
 	a.arquivar(u, at)

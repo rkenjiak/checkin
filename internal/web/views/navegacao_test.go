@@ -102,7 +102,7 @@ func TestNavegacao_FormularioSemBarraInferior(t *testing.T) {
 }
 
 func TestPaginaHoje(t *testing.T) {
-	p := Pagina{Usuario: usuarioTeste(), Aba: AbaHoje}
+	p := Pagina{Usuario: usuarioTeste(), Aba: AbaHoje, PodeSair: true}
 	dia := domain.NovaData(2026, 12, 16)
 	modelos := []AtalhoModelo{{Slug: "a", Nome: "Água", Meta: "2.000 ml por dia"}, {Slug: "b", Nome: "Ler", Meta: "todo dia"}}
 	vazia := renderizar(t, PaginaHoje(p, domain.MontarHoje(nil, nil, dia), dia, OpHoje{Modelos: modelos}))
