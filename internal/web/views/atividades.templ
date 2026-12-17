@@ -15,9 +15,9 @@ const (
 templ PaginaAtividades(p Pagina, form FormAtividade, atividades []domain.Atividade) {
 	@Base(p) {
 		<div class="space-y-8">
-			<section aria-labelledby="titulo-nova" class="rounded-xl border border-stone-200 bg-white p-6 shadow-xs">
+			<section aria-labelledby="titulo-nova" class="cartao p-6">
 				<h1 id="titulo-nova" class="text-lg font-semibold">Nova atividade</h1>
-				<p class="mt-1 text-sm text-stone-600">O que você quer acompanhar? Academia, corrida, beber água, estudar…</p>
+				<p class="mt-1 text-sm text-texto-secundario">O que você quer acompanhar? Academia, corrida, beber água, estudar…</p>
 				@FormNovaAtividade(form)
 			</section>
 			<section aria-labelledby="titulo-lista">
@@ -49,7 +49,7 @@ templ FormNovaAtividade(form FormAtividade) {
 
 templ camposAtividade(form FormAtividade) {
 	if msg := form.Erros[domain.CampoGeral]; msg != "" {
-		<p role="alert" class="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{ msg }</p>
+		<p role="alert" class="mb-4 rounded-lg bg-perigo-suave px-3 py-2 text-sm text-perigo-texto">{ msg }</p>
 	}
 	<div class="grid gap-4 sm:grid-cols-6">
 		<div class="sm:col-span-6">
@@ -108,7 +108,7 @@ templ camposAtividade(form FormAtividade) {
 		</div>
 		<div class="sm:col-span-6">
 			<label for={ form.idCampo("descricao") } class="rotulo">
-				Descrição <span class="font-normal text-stone-500">(opcional)</span>
+				Descrição <span class="font-normal text-texto-suave">(opcional)</span>
 			</label>
 			<textarea
 				id={ form.idCampo("descricao") }
@@ -142,11 +142,11 @@ templ ListaAtividades(atividades []domain.Atividade, oob bool) {
 		}
 	>
 		if len(atividades) == 0 {
-			<p class="rounded-xl border border-dashed border-stone-300 px-6 py-10 text-center text-sm text-stone-500">
+			<p class="rounded-2xl border border-dashed border-borda-forte px-6 py-10 text-center text-sm text-texto-suave">
 				Nenhuma atividade ainda. Crie a primeira acima.
 			</p>
 		} else {
-			<ul class="divide-y divide-stone-200 overflow-hidden rounded-xl border border-stone-200 bg-white shadow-xs">
+			<ul class="divide-y divide-borda overflow-hidden rounded-2xl border border-borda bg-superficie shadow-cartao">
 				for _, a := range atividades {
 					@LinhaAtividade(a)
 				}
@@ -160,14 +160,14 @@ templ LinhaAtividade(a domain.Atividade) {
 		<div class="min-w-0 flex-1">
 			<div class="flex flex-wrap items-center gap-2">
 				<h3 class="font-medium">{ a.Nome }</h3>
-				<span class="rounded-full bg-marca-50 px-2 py-0.5 text-xs font-medium text-marca-700">
+				<span class="selo selo-marca">
 					{ a.ResumoMeta() }
 				</span>
 			</div>
 			if a.Descricao != "" {
-				<p class="mt-1 text-sm break-words text-stone-600">{ a.Descricao }</p>
+				<p class="mt-1 text-sm break-words text-texto-secundario">{ a.Descricao }</p>
 			}
-			<p class="mt-1 text-xs text-stone-400">Criada em { domain.FormatarDataBR(a.CriadoEm) }</p>
+			<p class="mt-1 text-xs text-texto-suave">Criada em { domain.FormatarDataBR(a.CriadoEm) }</p>
 		</div>
 		<div class="flex items-center gap-1">
 			<a
@@ -185,7 +185,7 @@ templ LinhaAtividade(a domain.Atividade) {
 				hx-swap="outerHTML swap:150ms"
 				hx-confirm={ fmt.Sprintf("Excluir a atividade “%s”?", a.Nome) }
 			>
-				<button type="submit" class="botao botao-perigo px-3 py-1.5">Excluir</button>
+				<button type="submit" class="botao botao-secundario px-3 py-1.5 text-perigo-texto">Excluir</button>
 			</form>
 		</div>
 	</li>
@@ -193,7 +193,7 @@ templ LinhaAtividade(a domain.Atividade) {
 
 // LinhaEdicao substitui a linha da atividade por um formulário de edição inline.
 templ LinhaEdicao(form FormAtividade) {
-	<li id={ idLinha(form.ID) } class="bg-marca-50/40 px-5 py-4">
+	<li id={ idLinha(form.ID) } class="border-l-4 border-l-marca bg-superficie px-5 py-4">
 		<form
 			method="post"
 			action={ templ.SafeURL(form.acao()) }
@@ -220,7 +220,7 @@ templ LinhaEdicao(form FormAtividade) {
 // PaginaEditarAtividade é usada quando o navegador está sem JavaScript.
 templ PaginaEditarAtividade(p Pagina, form FormAtividade) {
 	@Base(p) {
-		<section class="rounded-xl border border-stone-200 bg-white p-6 shadow-xs">
+		<section class="cartao p-6">
 			<h1 class="text-lg font-semibold">Editar atividade</h1>
 			<form method="post" action={ templ.SafeURL(form.acao()) } class="mt-5" novalidate>
 				@camposAtividade(form)

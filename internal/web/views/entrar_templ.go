@@ -38,19 +38,19 @@ func PaginaEntrar(p Pagina, erro string) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"mx-auto max-w-sm rounded-xl border border-stone-200 bg-white p-8 text-center shadow-xs\"><h1 class=\"text-xl font-semibold\">Entrar no CheckIn</h1><p class=\"mt-2 text-sm text-stone-600\">Acompanhe seus hábitos com check-ins simples.</p>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"mx-auto max-w-sm cartao p-8 text-center\"><h1 class=\"text-xl font-semibold\">Entrar no CheckIn</h1><p class=\"mt-2 text-sm text-texto-secundario\">Acompanhe seus hábitos com check-ins simples.</p>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if erro != "" {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<p role=\"alert\" class=\"mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<p role=\"alert\" class=\"mt-4 rounded-lg bg-perigo-suave px-3 py-2 text-sm text-perigo-texto\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var3 string
 				templ_7745c5c3_Var3, templ_7745c5c3_Err = templ.JoinStringErrs(erro)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views/entrar.templ`, Line: 9, Col: 91}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views/entrar.templ`, Line: 9, Col: 102}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var3))
 				if templ_7745c5c3_Err != nil {
