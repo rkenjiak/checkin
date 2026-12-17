@@ -89,11 +89,14 @@ const avisoMetaNova = "meta-nova"
 
 // comAviso acrescenta aviso=<chave> à query do destino de um redirect.
 func comAviso(destino, chave string) string {
-	sep := "?"
-	if strings.Contains(destino, "?") {
-		sep = "&"
+	u, err := url.Parse(destino)
+	if err != nil {
+		return destino
 	}
-	return destino + sep + "aviso=" + url.QueryEscape(chave)
+	q := u.Query()
+	q.Set("aviso", chave) // substitui um aviso anterior em vez de duplicar
+	u.RawQuery = q.Encode()
+	return u.String()
 }
 
 // paginaComAviso é a pagina com o aviso pedido por ?aviso=. Só para as

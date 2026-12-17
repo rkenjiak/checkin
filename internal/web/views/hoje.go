@@ -82,6 +82,14 @@ func (c cardHoje) quando() string {
 	return "em " + diaCurto(c.Dia)
 }
 
+// rotuloDia é "Hoje" ou o dia exibido ("15/12"), no início de uma linha.
+func (c cardHoje) rotuloDia() string {
+	if c.EhHoje {
+		return "Hoje"
+	}
+	return diaCurto(c.Dia)
+}
+
 func (c cardHoje) simNao() bool { return c.Atividade.Tipo == domain.TipoSimNao }
 
 // rotuloCheckin é o rótulo ESTÁVEL do botão: "Academia feita hoje". O estado
@@ -108,7 +116,7 @@ func (c cardHoje) progresso() string {
 			if c.Valor == 0 {
 				return "Nada " + c.quando()
 			}
-			return "Hoje: " + c.Valor.ComUnidade(unidade)
+			return c.rotuloDia() + ": " + c.Valor.ComUnidade(unidade)
 		}
 		return c.Valor.String() + " de " + a.AlvoDia.ComUnidade(unidade)
 	}
@@ -125,7 +133,7 @@ func (c cardHoje) progresso() string {
 		if !c.Programado {
 			return "Próxima: " + domain.NomeCurtoDia(c.Proxima)
 		}
-		return "Hoje: pendente"
+		return c.rotuloDia() + ": pendente"
 	case domain.MetaSemMeta:
 		if c.Feito {
 			return c.feitoNoDia()

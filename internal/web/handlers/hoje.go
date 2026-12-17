@@ -141,7 +141,7 @@ func (h *Handlers) checkinInvalido(w http.ResponseWriter, r *http.Request, err e
 func destinoVoltar(voltar string) string {
 	u, err := url.Parse(voltar)
 	if voltar == "" || err != nil || u.Scheme != "" || u.Host != "" || u.User != nil ||
-		!strings.HasPrefix(u.Path, "/") || strings.HasPrefix(voltar, "//") || strings.Contains(voltar, `\`) {
+		!strings.HasPrefix(u.Path, "/") || strings.HasPrefix(voltar, "//") || strings.HasPrefix(u.Path, "//") || strings.Contains(voltar, `\`) {
 		return views.URLHoje
 	}
 	return u.RequestURI()

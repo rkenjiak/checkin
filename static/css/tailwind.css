@@ -171,7 +171,7 @@
 
   /* Hoje: corpo do card = link para a atividade; ação à direita (zona do polegar). */
   .card-hoje { @apply flex items-center gap-3; }
-  .card-hoje-corpo { @apply -m-2 block min-h-11 min-w-0 flex-1 rounded-xl p-2 hover:bg-superficie-sutil; }
+  .card-hoje-corpo { @apply -my-2 -ml-2 block min-h-11 min-w-0 flex-1 rounded-xl p-2 hover:bg-superficie-sutil; }
   .titulo-secao { @apply text-xs font-semibold tracking-wide text-texto-secundario uppercase; }
 
   .botao {

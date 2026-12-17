@@ -255,9 +255,10 @@ func TestCheckin_Recusas(t *testing.T) {
 				contem(t, corpo, `hx-swap-oob="beforeend:#avisos-erro"`)
 			}
 		}
-		if v := a.valorEm(u, c.alvo, domain.DataMinimaCheckin); v != 0 {
-			t.Errorf("%s: gravou %d", c.nome, v)
-		}
+	}
+	// Desarquiva para a leitura (que ignora arquivadas) enxergar a "Antiga".
+	if _, err := a.store.DesarquivarAtividade(context.Background(), u.ID, arquivada.ID); err != nil {
+		t.Fatal(err)
 	}
 	regs, _ := a.store.ListarCheckinsDesde(context.Background(), u.ID, domain.DataMinimaCheckin)
 	if len(regs) != 0 {

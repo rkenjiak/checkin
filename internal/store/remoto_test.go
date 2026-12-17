@@ -105,7 +105,7 @@ func TestBancoRemoto(t *testing.T) {
 	testarVersionamentoMeta(t, st)
 
 	// Check-in: upsert INSERT … SELECT … ON CONFLICT e a guarda do tipo (RN-11).
-	testarCheckins(t, st)
+	testarCheckins(t, sqlDB, st)
 
 	// Transação em lote: um comando que falha desfaz os anteriores.
 	tx, err := sqlDB.BeginTx(ctx, nil)

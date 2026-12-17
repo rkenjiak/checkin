@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"reflect"
 	"testing"
@@ -12,14 +13,14 @@ import (
 )
 
 func TestCheckins(t *testing.T) {
-	_, st := abrirMemoria(t)
-	testarCheckins(t, st)
+	db, st := abrirMemoria(t)
+	testarCheckins(t, db, st)
 }
 
 // testarCheckins roda nos dois drivers (local e libSQL): o upsert
 // INSERT … SELECT … ON CONFLICT, a guarda de dono/arquivada no próprio
 // comando, a leitura da Hoje numa consulta e a guarda do tipo (RN-11).
-func testarCheckins(t *testing.T, st *store.Store) {
+func testarCheckins(t *testing.T, db *sql.DB, st *store.Store) {
 	t.Helper()
 	ctx := context.Background()
 	dia := func(d int) domain.Data { return domain.NovaData(2026, time.December, d) }
@@ -117,7 +118,9 @@ func testarCheckins(t *testing.T, st *store.Store) {
 	if err := st.ExcluirAtividade(ctx, u.ID, academia.ID); err != nil {
 		t.Fatal(err)
 	}
-	if regs, err := st.ListarCheckinsDesde(ctx, u.ID, dia(1)); err != nil || len(regs) != 0 {
-		t.Errorf("registros depois de excluir: %v (%v)", regs, err)
+	// Conta direto na tabela: a leitura da Hoje faz JOIN e esconderia órfãos.
+	var orfaos int
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM checkins_dia WHERE atividade_id = ?", academia.ID).Scan(&orfaos); err != nil || orfaos != 0 {
+		t.Errorf("registros depois de excluir: %d (%v)", orfaos, err)
 	}
 }
