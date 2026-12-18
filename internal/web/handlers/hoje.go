@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -9,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"checkin/internal/app"
 	"checkin/internal/auth"
 	"checkin/internal/domain"
 	"checkin/internal/web/views"
@@ -21,14 +21,7 @@ import (
 const avisoCheckin = "checkin."
 
 // Hoje: GET / — aba Hoje (RF-07). No máximo três consultas, sem N+1
-// (RNF-04): as atividades ativas já com as versões anteriores da meta de
-// cada uma (coluna JSON), todos os registros delas e, só quando o que foi
-// lido não basta para o estado da tela, uma 3ª barata: sem atividade ativa
-// (os registros nem são lidos), quantas arquivadas (primeiro uso ou "só
-// arquivadas"); com atividades ativas e nenhum registro nelas, se há algum
-// check-in (dica: pode haver nas arquivadas). Seções, progresso, resumo,
-// sequência e recorde em Go puro, cada dia com a meta da época (RN-14,
-// RN-15, Q7).
+// (RNF-04): app.LerDia.
 //
 // Com ?data=AAAA-MM-DD (de hoje−7 a hoje, RF-12), mostra aquele dia: seções,
 // progresso, resumo e check-ins no dia escolhido, com a meta da época; a
@@ -41,72 +34,21 @@ func (h *Handlers) Hoje(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, views.URLHoje, http.StatusSeeOther)
 		return
 	}
-	u := usuario(r)
-	d, err := h.lerHoje(r.Context(), u.ID, domain.DataMinimaCheckin)
+	d, err := h.app.LerDia(r.Context(), usuario(r).ID, dia, hoje)
 	if err != nil {
 		h.erroInterno(w, r, err)
 		return
 	}
-	v := domain.MontarHoje(d.atividades, d.registros, d.anteriores, dia, hoje)
-	op := views.OpHoje{Aviso: mensagemCheckin(r.URL.Query().Get("aviso"), v, hoje)}
-	switch {
-	case len(d.atividades) == 0:
-		if op.Arquivadas, err = h.store.ContarArquivadas(r.Context(), u.ID); err != nil {
-			h.erroInterno(w, r, err)
-			return
-		}
-		if op.Arquivadas == 0 {
-			op.Modelos = atalhosModelos
-		}
-	case len(d.registros) == 0:
-		tem, err := h.store.TemCheckin(r.Context(), u.ID)
-		if err != nil {
-			h.erroInterno(w, r, err)
-			return
-		}
-		op.Dica = !tem
+	op := views.OpHoje{
+		Aviso:      mensagemCheckin(r.URL.Query().Get("aviso"), d.Hoje, hoje),
+		Arquivadas: d.Arquivadas,
+		Dica:       d.NenhumCheckin,
+	}
+	if d.Vazia() && d.Arquivadas == 0 {
+		op.Modelos = atalhosModelos
 	}
 	p := h.paginaComAviso(r, "Hoje")
-	h.render(w, r, http.StatusOK, views.PaginaHoje(p, v, hoje, op))
-}
-
-// dadosHoje são as duas leituras da Hoje: atividades ativas com as versões
-// anteriores da meta de cada uma (anteriores, por ID: a meta da época de
-// cada dia, RN-14) e o histórico de registros delas desde desde:
-// DataMinimaCheckin quando a sequência é exibida (ela começa no primeiro
-// registro, RN-19; o recorde olha o histórico inteiro, RN-20), senão só a
-// janela do dia (InicioJanelaHoje).
-type dadosHoje struct {
-	atividades []domain.Atividade
-	anteriores map[int64][]domain.VersaoMeta
-	registros  map[int64]domain.Registros
-}
-
-func (h *Handlers) lerHoje(ctx context.Context, usuarioID int64, desde domain.Data) (dadosHoje, error) {
-	atividades, anteriores, err := h.store.ListarAtividadesComMetas(ctx, usuarioID)
-	if err != nil {
-		return dadosHoje{}, err
-	}
-	if len(atividades) == 0 {
-		// Sem atividade ativa não há card: os registros não importam.
-		return dadosHoje{anteriores: anteriores, registros: map[int64]domain.Registros{}}, nil
-	}
-	registros, err := h.store.ListarCheckinsDesde(ctx, usuarioID, desde)
-	if err != nil {
-		return dadosHoje{}, err
-	}
-	return dadosHoje{atividades: atividades, anteriores: anteriores, registros: registros}, nil
-}
-
-// montarHoje lê o necessário para a Hoje do dia e monta as seções, sem a
-// sequência: quem usa (folha [⋯], campo com erro) não mostra o selo. O dia
-// é exibido com a meta vigente nele (RN-14).
-func (h *Handlers) montarHoje(ctx context.Context, usuarioID int64, dia, hoje domain.Data) (domain.Hoje, error) {
-	d, err := h.lerHoje(ctx, usuarioID, domain.InicioJanelaHoje(dia))
-	if err != nil {
-		return domain.Hoje{}, err
-	}
-	return domain.MontarHojeSemSequencia(d.atividades, d.registros, d.anteriores, dia, hoje), nil
+	h.render(w, r, http.StatusOK, views.PaginaHoje(p, d.Hoje, hoje, op))
 }
 
 // chaveAvisoCheckin é o ?aviso= do 303 de um check-in sem JS.
@@ -187,93 +129,54 @@ func (h *Handlers) Checkin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	u := usuario(r)
-	acao := f.Get("acao")
-	// Lê a Hoje ANTES de gravar (com htmx, sempre; sem JS, só para somar e
-	// subtrair). O total gravado é aplicado nela para montar o depois; o
-	// total lido diz quanto somar ou subtrair de fato mudou quando bate no
-	// teto ou no piso (o aviso e o Desfazer). Com htmx, mesmo número de
-	// consultas que ler depois: atividade, ativas com as versões da meta,
-	// registros e a gravação (4, RNF-04).
-	var antes dadosHoje
-	lerAntes := func() bool {
-		if !ehHTMX(r) && acao == views.AcaoDefinir {
-			return true
-		}
-		// Sem JS, só o total do dia importa: basta a janela. Com htmx, o
-		// card devolvido mostra a sequência: todo o histórico.
-		desde := domain.InicioJanelaHoje(data)
-		if ehHTMX(r) {
-			desde = domain.DataMinimaCheckin
-		}
-		var err error
-		antes, err = h.lerHoje(r.Context(), u.ID, desde)
-		if err != nil {
-			h.erroInterno(w, r, err)
-			return false
-		}
-		return true
+	// Lê a Hoje ANTES de gravar (app.RegistrarCheckin): com htmx, todo o
+	// histórico (o card devolvido mostra a sequência); sem JS, só a janela
+	// do dia para somar e subtrair (o aviso diz o que de fato mudou no teto
+	// ou no piso) e nada para o Sim/não. Com htmx, quatro consultas:
+	// atividade, ativas com as versões da meta, registros e a gravação
+	// (RNF-04).
+	leitura := app.LerTudo
+	if !ehHTMX(r) {
+		leitura = app.LerJanela
 	}
-	var valor, total domain.Centesimos
+	acao := f.Get("acao")
+	c := app.Checkin{Data: data}
 	switch {
 	case acao == views.AcaoDefinir && a.Tipo == domain.TipoSimNao:
-		valor, err = domain.LerFeito(f.Get("feito"))
-		if err != nil {
+		c.Acao = app.AcaoDefinir
+		if c.Valor, err = domain.LerFeito(f.Get("feito")); err != nil {
 			h.checkinInvalido(w, r, err)
 			return
 		}
-		if !lerAntes() {
-			return
-		}
-		total, err = h.store.DefinirCheckin(r.Context(), u.ID, a.ID, data, valor)
-		if !h.gravou(w, r, err) {
-			return
+		if !ehHTMX(r) {
+			leitura = app.LerNada
 		}
 	case (acao == views.AcaoSomar || acao == views.AcaoSubtrair) && a.Tipo != domain.TipoSimNao:
-		valor, err = domain.LerValorCheckin(a.Tipo, f.Get("valor"))
-		if err != nil {
+		c.Acao = app.AcaoSomar
+		if acao == views.AcaoSubtrair {
+			c.Acao = app.AcaoSubtrair
+		}
+		if c.Valor, err = domain.LerValorCheckin(a.Tipo, f.Get("valor")); err != nil {
 			h.valorInvalido(w, r, a.ID, data, hoje, err)
-			return
-		}
-		if !lerAntes() {
-			return
-		}
-		if acao == views.AcaoSomar {
-			total, err = h.store.SomarCheckin(r.Context(), u.ID, a.ID, data, valor)
-		} else {
-			total, err = h.store.SubtrairCheckin(r.Context(), u.ID, a.ID, data, valor)
-		}
-		if !h.gravou(w, r, err) {
 			return
 		}
 	default:
 		h.checkinInvalido(w, r, domain.ErrCheckinAcao)
 		return
 	}
-
-	// O que este comando de fato mudou: valor, exceto no teto ou no piso,
-	// onde só o que cabia (somar) ou o que havia (subtrair). O total lido
-	// antes é o desta data; registros de outra requisição no meio só
-	// importam no teto/piso, e aí o delta nunca passa de valor nem fica
-	// negativo.
-	lido := antes.registros[a.ID][data]
-	switch acao {
-	case views.AcaoSomar:
-		valor = domain.DeltaSomado(a.Tipo, valor, lido, total)
-		lido = total - valor // o total logo antes deste comando
-	case views.AcaoSubtrair:
-		valor = domain.DeltaSubtraido(a.Tipo, valor, lido, total)
-		lido = total + valor
+	res, err := h.app.RegistrarCheckin(r.Context(), usuario(r).ID, a, c, hoje, leitura)
+	if err != nil {
+		h.naoGravou(w, r, err)
+		return
 	}
-	mudou := acao == views.AcaoDefinir || valor > 0
 
 	if !ehHTMX(r) {
 		// A confirmação só aparece na Hoje (fixa no topo); outra página de
 		// volta não a mostra, então não leva o ?aviso=. Nada mudou (já no
 		// teto ou no piso): nenhum aviso.
 		destino := destinoVoltar(f.Get("voltar"))
-		if u, err := url.Parse(destino); err == nil && u.Path == views.URLHoje && mudou {
-			destino = comAviso(destino, chaveAvisoCheckin(a.ID, acao, valor, data))
+		if u, err := url.Parse(destino); err == nil && u.Path == views.URLHoje && res.Mudou {
+			destino = comAviso(destino, chaveAvisoCheckin(a.ID, acao, res.Delta, data))
 		}
 		http.Redirect(w, r, destino, http.StatusSeeOther) //nolint:gosec // destinoVoltar só aceita caminho local
 		return
@@ -286,42 +189,18 @@ func (h *Handlers) Checkin(w http.ResponseWriter, r *http.Request) {
 	// o evento não faz nada.
 	// checkin-gravado: a página da atividade recarrega calendário e números.
 	gatilhos := views.EventoCheckinGravado
-	if len(antes.registros) == 0 && total > 0 {
+	if res.PrimeiroCheckin {
 		gatilhos = views.EventoLimparDica + ", " + gatilhos
 	}
 	w.Header().Set("HX-Trigger", gatilhos)
-	// O card é recalculado no dia exibido: fica na mesma seção e no mesmo
-	// lugar. O antes do card é o total logo antes DESTE comando (o devolvido
-	// menos o que ele mudou), não o lido: com outro registro no meio, só o
-	// comando que de fato cruzou a meta celebra. O depois é o total
-	// devolvido. Só o card devolvido mostra o selo: a sequência (que olha
-	// todo o histórico) é avaliada uma vez, só para ele, no depois. Card,
-	// celebração e resumo usam a meta da época de TODAS as atividades
-	// (antes.anteriores), como a Hoje.
-	if antes.registros[a.ID] == nil {
-		antes.registros[a.ID] = domain.Registros{}
-	}
-	montar := func() domain.Hoje {
-		return domain.MontarHojeSemSequencia(antes.atividades, antes.registros, antes.anteriores, data, hoje)
-	}
-	resumoAntes := montar().Resumo
-	if acao != views.AcaoDefinir {
-		antes.registros[a.ID][data] = lido
-	}
-	vAntes := montar()
-	antes.registros[a.ID][data] = total
-	v := montar()
-	v.AvaliarSequenciaDe(a.ID, antes.registros[a.ID], antes.anteriores[a.ID], hoje)
-	reg := views.OpRegistro{Atividade: a, Acao: acao, Valor: valor, Dia: data, Hoje: hoje}
-	cAntes, ok1 := vAntes.Card(a.ID)
-	cDepois, ok2 := v.Card(a.ID)
-	if ok1 && ok2 {
-		reg.Fechou = domain.Fechou(cAntes, cDepois)
-	}
+	// O card é o do dia exibido, recalculado com o total devolvido: fica na
+	// mesma seção e no mesmo lugar, com o selo da sequência e a celebração
+	// só quando ESTE comando fechou o dia ou a semana.
+	reg := views.OpRegistro{Atividade: a, Acao: acao, Valor: res.Delta, Dia: data, Hoje: hoje, Fechou: res.Fechou}
 	// O resumo "X de Y feitas" só existe na Hoje: de outra página (a da
 	// atividade), o OOB não teria alvo (htmx:oobErrorNoTarget).
-	resumo := resumoAntes != v.Resumo && pedidoDaHoje(r)
-	h.render(w, r, http.StatusOK, views.RespostaCheckin(v, hoje, a.ID, reg, resumo))
+	resumo := res.ResumoMudou && pedidoDaHoje(r)
+	h.render(w, r, http.StatusOK, views.RespostaCheckin(res.Depois, hoje, a.ID, reg, resumo))
 }
 
 // pedidoDaHoje: o pedido htmx veio da Hoje (HX-Current-URL com o caminho
@@ -335,17 +214,19 @@ func pedidoDaHoje(r *http.Request) bool {
 	return err == nil && u.Path == views.URLHoje
 }
 
-// gravou trata o erro de um comando de check-in; false = já respondeu.
-func (h *Handlers) gravou(w http.ResponseWriter, r *http.Request, err error) bool {
-	switch {
-	case err == nil:
-		return true
-	case errors.Is(err, domain.ErrAtividadeArquivada): // arquivada entre a leitura e o comando
+// naoGravou responde ao erro de um caso de uso de check-in ou correção:
+// arquivada entre a leitura e o comando e regras recusadas pelo caso de uso
+// → 422 com a mensagem; outro usuário → 404; o resto, 500.
+func (h *Handlers) naoGravou(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, domain.ErrAtividadeArquivada) {
 		h.checkinInvalido(w, r, domain.ErrCheckinArquivada)
-	default:
-		h.tratarErro(w, r, err)
+		return
 	}
-	return false
+	if _, ok := errors.AsType[*domain.ErroRegra](err); ok {
+		h.checkinInvalido(w, r, err)
+		return
+	}
+	h.tratarErro(w, r, err)
 }
 
 // valorInvalido responde 422 a um valor de somar/subtrair inválido, com a
@@ -364,7 +245,7 @@ func (h *Handlers) valorInvalido(w http.ResponseWriter, r *http.Request, id int6
 		h.checkinInvalido(w, r, err)
 		return
 	}
-	v, errHoje := h.montarHoje(r.Context(), usuario(r).ID, data, hoje)
+	v, errHoje := h.app.LerDiaSemSequencia(r.Context(), usuario(r).ID, data, hoje)
 	if errHoje != nil {
 		h.erroInterno(w, r, errHoje)
 		return
@@ -416,7 +297,7 @@ func (h *Handlers) Registrar(w http.ResponseWriter, r *http.Request) {
 		h.checkinInvalido(w, r, domain.ErrCheckinArquivada)
 		return
 	}
-	v, err := h.montarHoje(r.Context(), usuario(r).ID, data, hoje)
+	v, err := h.app.LerDiaSemSequencia(r.Context(), usuario(r).ID, data, hoje)
 	if err != nil {
 		h.erroInterno(w, r, err)
 		return
