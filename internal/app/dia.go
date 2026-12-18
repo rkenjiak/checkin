@@ -18,6 +18,11 @@ type Dia struct {
 	// ativa ou arquivada (a dica inline, RF-07). Só é consultado quando há
 	// atividade ativa e nenhuma tem registro; sem ativa, false.
 	NenhumCheckin bool
+	// Estados é o estado do dia de cada atividade ativa, por ID (feito,
+	// parcial, não cumprido, pendente, extra ou neutro), com a meta da época
+	// e o início da avaliação (RN-19), como no calendário: distingue "não
+	// cumprido" de "sem registro" (docs/MCP.md §5.1).
+	Estados map[int64]domain.EstadoDia
 }
 
 // LerDia monta a Hoje de dia (de 2000-01-01 a hoje) em no máximo três
@@ -36,7 +41,13 @@ func (s *Servico) LerDia(ctx context.Context, usuarioID int64, dia, hoje domain.
 	if err != nil {
 		return Dia{}, err
 	}
-	out := Dia{Hoje: domain.MontarHoje(d.atividades, d.registros, d.anteriores, dia, hoje)}
+	out := Dia{
+		Hoje:    domain.MontarHoje(d.atividades, d.registros, d.anteriores, dia, hoje),
+		Estados: make(map[int64]domain.EstadoDia, len(d.atividades)),
+	}
+	for _, a := range d.atividades {
+		out.Estados[a.ID] = estadoDoDia(domain.MetaDaEpoca(a, d.anteriores[a.ID]), d.registros[a.ID], dia, hoje)
+	}
 	switch {
 	case len(d.atividades) == 0:
 		if out.Arquivadas, err = s.store.ContarArquivadas(ctx, usuarioID); err != nil {

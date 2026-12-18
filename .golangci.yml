@@ -22,6 +22,7 @@ linters:
           list-mode: lax
           files:
             - "**/internal/mcp/**"
+            - "!$test" # os testes do mcp montam o banco com o store
           deny:
             - pkg: checkin/internal/store
               desc: o mcp usa os casos de uso de internal/app, nunca o store
@@ -42,6 +43,14 @@ linters:
           deny:
             - pkg: checkin/internal/web
               desc: internal/app não conhece HTTP nem as views
+        app-sem-http:
+          list-mode: lax
+          files:
+            - "**/internal/app/**"
+            - "!$test"
+          deny:
+            - pkg: net/http
+              desc: internal/app não conhece HTTP (a borda é web ou mcp)
     gosec:
       excludes:
         - G104 # erros não verificados: já coberto pelo errcheck

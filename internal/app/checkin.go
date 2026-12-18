@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 
 	"checkin/internal/domain"
 )
@@ -18,14 +19,24 @@ const (
 	AcaoSubtrair Acao = "subtrair"
 )
 
+// ErrValorInvalido: valor de somar/subtrair fora das regras do tipo
+// (RF-03): Contagem, inteiro de 1 a 999; Quantidade, de 0,01 a 99.999,99.
+// Quem lê o texto (domain.LerValorCheckin) já dá a mensagem do campo; este
+// erro protege quem chama o caso de uso direto.
+var ErrValorInvalido = &domain.ErroRegra{
+	Campo:    domain.CampoValorCheckin,
+	Mensagem: "Valor inválido: Contagem aceita inteiros de 1 a 999; Quantidade, de 0,01 a 99.999,99.",
+}
+
 // Leitura é o quanto RegistrarCheckin lê antes de gravar. Quem não mostra o
 // card depois lê menos (RNF-04).
 type Leitura int
 
 const (
 	// LerTudo lê as atividades ativas e todo o histórico de registros: o
-	// card e o resumo antes e depois, a sequência, a celebração e os eventos
-	// (web com htmx e MCP). Quatro consultas com a atividade.
+	// card, o estado do dia e o resumo antes e depois, a sequência, a
+	// celebração e os eventos (web com htmx e MCP). Quatro consultas com a
+	// atividade.
 	LerTudo Leitura = iota
 	// LerJanela lê só a janela do dia: o total anterior e o delta efetivo no
 	// teto ou no piso (web sem JS, somar e subtrair).
@@ -34,8 +45,8 @@ const (
 	LerNada
 )
 
-// Checkin é um registro já lido e validado no formato por quem chama: valor
-// é o estado do Sim/não (domain.LerFeito) ou o valor a somar ou subtrair
+// Checkin é um registro já lido no formato por quem chama: valor é o
+// estado do Sim/não (domain.LerFeito) ou o valor a somar ou subtrair
 // (domain.LerValorCheckin), e data a data do registro.
 type Checkin struct {
 	Acao  Acao
@@ -69,7 +80,9 @@ type ResultadoCheckin struct {
 	// Mudou: definir, ou somar/subtrair que mudou algo (Delta > 0).
 	Mudou bool
 
-	// Os campos abaixo só são preenchidos com LerTudo.
+	// Os campos abaixo só são preenchidos com LerTudo; com LerJanela e
+	// LerNada ficam no valor zero (sem histórico lido, o estado do dia,
+	// a sequência e os eventos não são avaliados).
 
 	// PrimeiroCheckin: nenhuma atividade ativa tinha registro antes e o
 	// total ficou > 0 (pode ser o 1º check-in: a web limpa a dica).
@@ -78,13 +91,19 @@ type ResultadoCheckin struct {
 	// antes deste comando e depois dele; Depois tem a sequência em hoje da
 	// atividade registrada.
 	Antes, Depois domain.Hoje
-	// CardAntes e Card são o card da atividade antes e depois; ok = false se
-	// ela não está entre as ativas lidas (arquivada no meio).
+	// CardAntes e Card são o card da atividade antes e depois; TemCard =
+	// false se ela não está entre as ativas lidas (arquivada no meio).
 	CardAntes, Card domain.CardHoje
 	TemCard         bool
+	// EstadoAntes e Estado são o estado do dia do registro (feito,
+	// parcial, não cumprido, pendente, extra ou neutro) antes e depois,
+	// com a meta da época e o início da avaliação (RN-19), como no
+	// calendário.
+	EstadoAntes, Estado domain.EstadoDia
 	// SequenciaAntes é a sequência em hoje antes deste comando.
 	SequenciaAntes domain.EstadoSequencia
-	// Fechou é o período que este comando fechou (a celebração).
+	// Fechou é o período que este comando fechou: a celebração da web, que
+	// olha o card do dia (domain.Fechou).
 	Fechou domain.Fechamento
 	// ResumoMudou: o "X de Y feitas" do dia mudou.
 	ResumoMudou bool
@@ -92,11 +111,12 @@ type ResultadoCheckin struct {
 }
 
 // RegistrarCheckin registra c na atividade a do usuário (lida antes por
-// quem chama, que já respondeu 404 a outro usuário e validou o valor pelo
-// tipo), com hoje calculado uma vez na operação (RN-01). Recusa
-// (domain.ErroRegra): data inválida, futura ou antiga (RN-07), atividade
-// arquivada (RN-08) e ação que não é do tipo. Do store: ErrNaoEncontrado e
-// ErrAtividadeArquivada (arquivada entre a leitura e o comando).
+// quem chama, que já respondeu 404 a outro usuário), com hoje calculado uma
+// vez na operação (RN-01). Recusa (domain.ErroRegra): data inválida, futura
+// ou antiga (RN-07), arquivada (domain.ErrCheckinArquivada, RN-08, também
+// quando arquivada entre a leitura e o comando), ação que não é do tipo
+// (domain.ErrCheckinAcao) e valor fora do tipo (ErrValorInvalido). Do
+// store: domain.ErrNaoEncontrado.
 //
 // Lê antes de gravar (conforme leitura) e aplica o total devolvido ao que
 // leu: as mesmas consultas que ler depois (RNF-04). O total lido diz quanto
@@ -115,9 +135,9 @@ func (s *Servico) RegistrarCheckin(ctx context.Context, usuarioID int64, a domai
 		if c.Valor != domain.ValorFeito && c.Valor != domain.ValorNaoFeito {
 			return ResultadoCheckin{}, domain.ErrCheckinAcao
 		}
-	case (c.Acao == AcaoSomar || c.Acao == AcaoSubtrair) && a.Tipo != domain.TipoSimNao:
-		if c.Valor <= 0 {
-			return ResultadoCheckin{}, domain.ErrCheckinAcao
+	case (c.Acao == AcaoSomar || c.Acao == AcaoSubtrair) && (a.Tipo == domain.TipoContagem || a.Tipo == domain.TipoQuantidade):
+		if !valorDoTipo(a.Tipo, c.Valor) {
+			return ResultadoCheckin{}, ErrValorInvalido
 		}
 	default:
 		return ResultadoCheckin{}, domain.ErrCheckinAcao
@@ -148,7 +168,7 @@ func (s *Servico) RegistrarCheckin(ctx context.Context, usuarioID int64, a domai
 		total, err = s.store.SubtrairCheckin(ctx, usuarioID, a.ID, c.Data, c.Valor)
 	}
 	if err != nil {
-		return ResultadoCheckin{}, err
+		return ResultadoCheckin{}, erroGravacao(err)
 	}
 
 	// O que este comando de fato mudou: valor, exceto no teto ou no piso,
@@ -187,17 +207,23 @@ func (s *Servico) RegistrarCheckin(ctx context.Context, usuarioID int64, a domai
 	if antes.registros[a.ID] == nil {
 		antes.registros[a.ID] = domain.Registros{}
 	}
-	regs := antes.registros[a.ID]
+	regs, anteriores := antes.registros[a.ID], antes.anteriores[a.ID]
+	metaEm := domain.MetaDaEpoca(a, anteriores)
+	seg := domain.InicioSemana(c.Data)
 	montar := func() domain.Hoje {
 		return domain.MontarHojeSemSequencia(antes.atividades, antes.registros, antes.anteriores, c.Data, hoje)
 	}
 	resumoAntes := montar().Resumo
 	regs[c.Data] = lido
 	res.Antes = montar()
-	res.Antes.AvaliarSequenciaDe(a.ID, regs, antes.anteriores[a.ID], hoje)
+	res.Antes.AvaliarSequenciaDe(a.ID, regs, anteriores, hoje)
+	res.EstadoAntes = estadoDoDia(metaEm, regs, c.Data, hoje)
+	semanaAntes := domain.SemanaCumprida(metaEm, regs, seg, hoje)
 	regs[c.Data] = total
 	res.Depois = montar()
-	res.Depois.AvaliarSequenciaDe(a.ID, regs, antes.anteriores[a.ID], hoje)
+	res.Depois.AvaliarSequenciaDe(a.ID, regs, anteriores, hoje)
+	res.Estado = estadoDoDia(metaEm, regs, c.Data, hoje)
+	semanaDepois := domain.SemanaCumprida(metaEm, regs, seg, hoje)
 
 	cAntes, ok1 := res.Antes.Card(a.ID)
 	cDepois, ok2 := res.Depois.Card(a.ID)
@@ -207,27 +233,40 @@ func (s *Servico) RegistrarCheckin(ctx context.Context, usuarioID int64, a domai
 		res.Fechou = domain.Fechou(cAntes, cDepois)
 	}
 	res.ResumoMudou = resumoAntes != res.Depois.Resumo
-	res.Eventos = eventosCheckin(res, c.Data, hoje)
+	res.Eventos = eventos(transicao{
+		diaFechado:    res.TemCard && res.Fechou == domain.FechouDia,
+		semanaFechada: !semanaAntes && semanaDepois,
+		novoRecorde:   res.TemCard && novoRecorde(res.SequenciaAntes, res.Card.Sequencia),
+		tudoFeito:     c.Data == hoje && !res.Antes.Resumo.TudoFeito() && res.Depois.Resumo.TudoFeito(),
+	})
 	return res, nil
 }
 
-// eventosCheckin são as transições causadas por um registro (docs/MCP.md
-// §5.4): o dia ou a semana fechados (domain.Fechou), um recorde novo (a
-// sequência passou do recorde de antes e é > 1, como o selo NoRecorde) e,
-// só quando o registro é de hoje, o "Tudo feito hoje" que passou a valer.
-func eventosCheckin(res ResultadoCheckin, data, hoje domain.Data) []Evento {
+// transicao é o que um registro mudou, para os eventos.
+type transicao struct {
+	diaFechado, semanaFechada, novoRecorde, tudoFeito, recuperada bool
+}
+
+// eventos são as transições causadas por um registro (docs/MCP.md §5.4 e
+// §5.5), sempre na mesma ordem. A semana cumprida olha a semana inteira
+// (domain.SemanaCumprida), não só os dias até o registrado: corrigir um dia
+// passado da semana também a fecha.
+func eventos(t transicao) []Evento {
 	var ev []Evento
-	switch res.Fechou {
-	case domain.FechouDia:
+	if t.diaFechado {
 		ev = append(ev, EventoMetaDiaFechada)
-	case domain.FechouSemana:
+	}
+	if t.semanaFechada {
 		ev = append(ev, EventoSemanaCumprida)
 	}
-	if res.TemCard && novoRecorde(res.SequenciaAntes, res.Card.Sequencia) {
+	if t.novoRecorde {
 		ev = append(ev, EventoNovoRecorde)
 	}
-	if data == hoje && !res.Antes.Resumo.TudoFeito() && res.Depois.Resumo.TudoFeito() {
+	if t.tudoFeito {
 		ev = append(ev, EventoTudoFeitoHoje)
+	}
+	if t.recuperada {
+		ev = append(ev, EventoSequenciaRecuperada)
 	}
 	return ev
 }
@@ -235,4 +274,32 @@ func eventosCheckin(res ResultadoCheckin, data, hoje domain.Data) []Evento {
 // novoRecorde: o recorde subiu e a sequência atual é ele (passando de 1).
 func novoRecorde(antes, depois domain.EstadoSequencia) bool {
 	return depois.TemSequencia && depois.Recorde > antes.Recorde && depois.NoRecorde()
+}
+
+// estadoDoDia é o estado do dia d com todo o histórico r, como no
+// calendário (domain.StatusDia): distingue "não cumprido" (dia exigido
+// depois do início da avaliação, RN-19) de "sem registro" (neutro).
+func estadoDoDia(metaEm domain.MetaNoDia, r domain.Registros, d, hoje domain.Data) domain.EstadoDia {
+	return domain.StatusDia(metaEm, r, domain.InicioAvaliacao(domain.Data{}, r), d, hoje)
+}
+
+// valorDoTipo: o valor de um somar/subtrair cabe nas regras do tipo
+// (RF-03): Contagem, inteiro de 1 a 999; Quantidade, de 0,01 a 99.999,99.
+func valorDoTipo(t domain.TipoRegistro, v domain.Centesimos) bool {
+	switch t {
+	case domain.TipoContagem:
+		return v >= domain.ContagemMin && v <= domain.ContagemMax && v.Inteiro()
+	case domain.TipoQuantidade:
+		return v >= domain.QuantidadeMin && v <= domain.QuantidadeMax
+	}
+	return false
+}
+
+// erroGravacao traduz a atividade arquivada entre a leitura e o comando
+// (store) no erro de regra do check-in, como a recusa antes de gravar.
+func erroGravacao(err error) error {
+	if errors.Is(err, domain.ErrAtividadeArquivada) {
+		return domain.ErrCheckinArquivada
+	}
+	return err
 }

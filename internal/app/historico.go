@@ -40,17 +40,18 @@ type HistoricoPeriodo struct {
 // HistoricoPeriodo lê o histórico de inicio a fim (inclusive; de
 // 2000-01-01 a hoje, no máximo MaxDiasHistorico dias), sem N+1 (RNF-04):
 //
-//   - com atividadeID (> 0), só ela, ativa ou arquivada: a atividade, as
-//     metas anteriores e os registros dela (três consultas);
-//   - sem, todas as ativas: as atividades com as metas anteriores e os
-//     registros de todas (duas consultas).
+//   - com atividadeID, só ela, ativa ou arquivada: a atividade, as metas
+//     anteriores e os registros dela (três consultas); ≤ 0 é
+//     domain.ErrNaoEncontrado;
+//   - com atividadeID nil, todas as ativas: as atividades com as metas
+//     anteriores e os registros de todas (duas consultas).
 //
 // Todo o histórico é lido (a sequência e o recorde olham desde o primeiro
 // registro, RN-19, RN-20); cada dia é avaliado com a meta da época, sem
 // contagem de "falhas" (P2). Recusa (domain.ErroRegra): datas inválidas
 // (RN-07) e ErrIntervaloInvalido; atividade de outro usuário:
 // domain.ErrNaoEncontrado.
-func (s *Servico) HistoricoPeriodo(ctx context.Context, usuarioID int64, inicio, fim domain.Data, atividadeID int64, hoje domain.Data) (Periodo, error) {
+func (s *Servico) HistoricoPeriodo(ctx context.Context, usuarioID int64, inicio, fim domain.Data, atividadeID *int64, hoje domain.Data) (Periodo, error) {
 	if err := conferirData(inicio, hoje); err != nil {
 		return Periodo{}, err
 	}
@@ -61,8 +62,11 @@ func (s *Servico) HistoricoPeriodo(ctx context.Context, usuarioID int64, inicio,
 		return Periodo{}, ErrIntervaloInvalido
 	}
 	p := Periodo{Inicio: inicio, Fim: fim}
-	if atividadeID > 0 {
-		a, err := s.store.ObterAtividade(ctx, usuarioID, atividadeID)
+	if atividadeID != nil {
+		if *atividadeID <= 0 {
+			return Periodo{}, domain.ErrNaoEncontrado
+		}
+		a, err := s.store.ObterAtividade(ctx, usuarioID, *atividadeID)
 		if err != nil {
 			return Periodo{}, err
 		}
@@ -73,6 +77,8 @@ func (s *Servico) HistoricoPeriodo(ctx context.Context, usuarioID int64, inicio,
 		p.Atividades = []HistoricoPeriodo{historicoNoPeriodo(a, h.Anteriores, h.Registros, inicio, fim, hoje)}
 		return p, nil
 	}
+	// TODO(CI-36): incluir as arquivadas com registro no intervalo
+	// (docs/MCP.md §5.3), sem N+1: pede uma consulta nova no store.
 	d, err := s.lerHoje(ctx, usuarioID, domain.DataMinimaCheckin)
 	if err != nil {
 		return Periodo{}, err

@@ -95,7 +95,7 @@ func TestHistoricoPeriodo(t *testing.T) {
 	inicio := dia15.SomarDias(-6)
 	var p app.Periodo
 	var err error
-	n := c.contar(func() { p, err = c.svc.HistoricoPeriodo(c.ctx, c.u.ID, inicio, dia15, 0, dia15) })
+	n := c.contar(func() { p, err = c.svc.HistoricoPeriodo(c.ctx, c.u.ID, inicio, dia15, nil, dia15) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func TestHistoricoPeriodo(t *testing.T) {
 	if _, err := c.store.ArquivarAtividade(c.ctx, c.u.ID, copos.ID); err != nil {
 		t.Fatal(err)
 	}
-	n = c.contar(func() { p, err = c.svc.HistoricoPeriodo(c.ctx, c.u.ID, dia13, dia13, copos.ID, dia15) })
+	n = c.contar(func() { p, err = c.svc.HistoricoPeriodo(c.ctx, c.u.ID, dia13, dia13, &copos.ID, dia15) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,23 +136,112 @@ func TestHistoricoPeriodo(t *testing.T) {
 	}
 
 	// Limites: 31 dias inclusive.
-	if _, err := c.svc.HistoricoPeriodo(c.ctx, c.u.ID, dia15.SomarDias(-30), dia15, 0, dia15); err != nil {
+	if _, err := c.svc.HistoricoPeriodo(c.ctx, c.u.ID, dia15.SomarDias(-30), dia15, nil, dia15); err != nil {
 		t.Errorf("31 dias: %v", err)
 	}
 	for _, cs := range []struct {
 		nome        string
 		inicio, fim domain.Data
-		atividadeID int64
+		atividadeID *int64
 		quer        error
 	}{
-		{"32 dias", dia15.SomarDias(-31), dia15, 0, app.ErrIntervaloInvalido},
-		{"início depois do fim", dia15, dia14, 0, app.ErrIntervaloInvalido},
-		{"fim no futuro", dia14, dia15.SomarDias(1), 0, domain.ErrCheckinFuturo},
-		{"antes de 2000", domain.NovaData(1999, 12, 31), domain.NovaData(2000, 1, 2), 0, domain.ErrCheckinDataAntiga},
-		{"outro usuário", dia14, dia15, 9999, domain.ErrNaoEncontrado},
+		{"32 dias", dia15.SomarDias(-31), dia15, nil, app.ErrIntervaloInvalido},
+		{"início depois do fim", dia15, dia14, nil, app.ErrIntervaloInvalido},
+		{"fim no futuro", dia14, dia15.SomarDias(1), nil, domain.ErrCheckinFuturo},
+		{"antes de 2000", domain.NovaData(1999, 12, 31), domain.NovaData(2000, 1, 2), nil, domain.ErrCheckinDataAntiga},
+		{"outro usuário", dia14, dia15, id(9999), domain.ErrNaoEncontrado},
+		{"id 0", dia14, dia15, id(0), domain.ErrNaoEncontrado},
+		{"id negativo", dia14, dia15, id(-1), domain.ErrNaoEncontrado},
 	} {
 		if _, err := c.svc.HistoricoPeriodo(c.ctx, c.u.ID, cs.inicio, cs.fim, cs.atividadeID, dia15); !errors.Is(err, cs.quer) {
 			t.Errorf("%s: erro %v, quero %v", cs.nome, err, cs.quer)
 		}
+	}
+}
+
+func id(v int64) *int64 { return &v }
+
+// A semana cumprida olha a semana inteira, não só os dias até o
+// registrado: corrigir um dia passado da semana também a fecha (e não a
+// fecha de novo). No relógio dos testes, hoje é terça (15/12); a semana
+// começa na segunda, 14/12.
+func TestEventoSemanaCumprida_DiaPassadoDaSemana(t *testing.T) {
+	semanal := func(c *cenario) domain.Atividade {
+		return c.criar(domain.EntradaAtividade{Nome: "Yoga", Tipo: "SIM_NAO", ModoMeta: "SEMANAL", VezesSemana: "2"})
+	}
+	feito := app.Checkin{Acao: app.AcaoDefinir, Valor: domain.ValorFeito, Data: dia14}
+
+	// Falso negativo antigo: só hoje feito; marcar segunda leva a 2/2.
+	c := novoCenario(t)
+	yoga := semanal(c)
+	c.definir(yoga, domain.ValorFeito, dia15)
+	res, err := c.svc.RegistrarCheckin(c.ctx, c.u.ID, yoga, feito, dia15, app.LerTudo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(res.Eventos, app.EventoSemanaCumprida) {
+		t.Errorf("registrar segunda com terça feita: eventos %v, quero SEMANA_CUMPRIDA", res.Eventos)
+	}
+	c.definir(yoga, domain.ValorNaoFeito, dia14)
+	cor, err := c.svc.DefinirTotalDia(c.ctx, c.u.ID, yoga, dia14, domain.ValorFeito, dia15)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(cor.Eventos, app.EventoSemanaCumprida) {
+		t.Errorf("corrigir segunda com terça feita: eventos %v, quero SEMANA_CUMPRIDA", cor.Eventos)
+	}
+
+	// Falso positivo antigo: 1× por semana já cumprida na terça; marcar a
+	// segunda contava só seg..seg (0 → 1) e "fechava" a semana de novo.
+	c = novoCenario(t)
+	yoga = c.criar(domain.EntradaAtividade{Nome: "Yoga", Tipo: "SIM_NAO", ModoMeta: "SEMANAL", VezesSemana: "1"})
+	c.definir(yoga, domain.ValorFeito, dia15)
+	res, err = c.svc.RegistrarCheckin(c.ctx, c.u.ID, yoga, feito, dia15, app.LerTudo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(res.Eventos, app.EventoSemanaCumprida) {
+		t.Errorf("registrar com a semana já cumprida: eventos %v, sem SEMANA_CUMPRIDA", res.Eventos)
+	}
+	c.definir(yoga, domain.ValorNaoFeito, dia14)
+	cor, err = c.svc.DefinirTotalDia(c.ctx, c.u.ID, yoga, dia14, domain.ValorFeito, dia15)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(cor.Eventos, app.EventoSemanaCumprida) {
+		t.Errorf("corrigir com a semana já cumprida: eventos %v, sem SEMANA_CUMPRIDA", cor.Eventos)
+	}
+}
+
+func TestDefinirTotalDia_TudoFeitoHoje(t *testing.T) {
+	c := novoCenario(t)
+	agua := c.simNao("Água")
+	livro := c.simNao("Livro")
+	c.definir(livro, domain.ValorFeito, dia15)
+
+	var res app.ResultadoCorrecao
+	var err error
+	n := c.contar(func() { res, err = c.svc.DefinirTotalDia(c.ctx, c.u.ID, agua, dia15, domain.ValorFeito, dia15) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 3 {
+		t.Errorf("corrigir hoje: %d consultas (quero 3)", n)
+	}
+	quero := eventos(app.EventoMetaDiaFechada, app.EventoTudoFeitoHoje)
+	if !slices.Equal(res.Eventos, quero) {
+		t.Errorf("eventos = %v, quero %v", res.Eventos, quero)
+	}
+	if res.EstadoAntes != domain.DiaPendente || res.Estado != domain.DiaFeito {
+		t.Errorf("estado %v → %v, quero pendente → feito", res.EstadoAntes, res.Estado)
+	}
+
+	// Num dia passado, a correção não fala de hoje.
+	res, err = c.svc.DefinirTotalDia(c.ctx, c.u.ID, agua, dia14, domain.ValorFeito, dia15)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(res.Eventos, app.EventoTudoFeitoHoje) {
+		t.Errorf("dia passado: eventos %v", res.Eventos)
 	}
 }

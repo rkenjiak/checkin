@@ -215,13 +215,9 @@ func pedidoDaHoje(r *http.Request) bool {
 }
 
 // naoGravou responde ao erro de um caso de uso de check-in ou correção:
-// arquivada entre a leitura e o comando e regras recusadas pelo caso de uso
-// → 422 com a mensagem; outro usuário → 404; o resto, 500.
+// regras recusadas pelo caso de uso (inclusive arquivada entre a leitura e
+// o comando) → 422 com a mensagem; outro usuário → 404; o resto, 500.
 func (h *Handlers) naoGravou(w http.ResponseWriter, r *http.Request, err error) {
-	if errors.Is(err, domain.ErrAtividadeArquivada) {
-		h.checkinInvalido(w, r, domain.ErrCheckinArquivada)
-		return
-	}
 	if _, ok := errors.AsType[*domain.ErroRegra](err); ok {
 		h.checkinInvalido(w, r, err)
 		return

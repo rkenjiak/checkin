@@ -146,6 +146,9 @@ func TestRegistrarCheckin_Recusas(t *testing.T) {
 	}
 	outra := agua
 	outra.ID = 9999
+	agua2 := c.criar(domain.EntradaAtividade{Nome: "Água ml", Tipo: "QUANTIDADE", Unidade: "ml", ModoMeta: "DIARIA", AlvoDia: "2000"})
+	tipoInvalido := copos
+	tipoInvalido.Tipo = "OUTRO"
 
 	casos := []struct {
 		nome string
@@ -160,7 +163,12 @@ func TestRegistrarCheckin_Recusas(t *testing.T) {
 		{"somar no sim/não", agua, app.Checkin{Acao: app.AcaoSomar, Valor: 1_00, Data: dia15}, domain.ErrCheckinAcao},
 		{"definir na contagem", copos, app.Checkin{Acao: app.AcaoDefinir, Valor: 1_00, Data: dia15}, domain.ErrCheckinAcao},
 		{"sim/não com 50", agua, app.Checkin{Acao: app.AcaoDefinir, Valor: 50, Data: dia15}, domain.ErrCheckinAcao},
-		{"somar 0", copos, app.Checkin{Acao: app.AcaoSomar, Data: dia15}, domain.ErrCheckinAcao},
+		{"somar 0", copos, app.Checkin{Acao: app.AcaoSomar, Data: dia15}, app.ErrValorInvalido},
+		{"fracionário na contagem", copos, app.Checkin{Acao: app.AcaoSomar, Valor: 1_50, Data: dia15}, app.ErrValorInvalido},
+		{"contagem acima de 999", copos, app.Checkin{Acao: app.AcaoSubtrair, Valor: domain.ContagemMax + 1_00, Data: dia15}, app.ErrValorInvalido},
+		{"quantidade acima do máximo", agua2, app.Checkin{Acao: app.AcaoSomar, Valor: domain.QuantidadeMax + 1, Data: dia15}, app.ErrValorInvalido},
+		{"quantidade negativa", agua2, app.Checkin{Acao: app.AcaoSubtrair, Valor: -1, Data: dia15}, app.ErrValorInvalido},
+		{"tipo inválido", tipoInvalido, app.Checkin{Acao: app.AcaoSomar, Valor: 1_00, Data: dia15}, domain.ErrCheckinAcao},
 		{"outro usuário", outra, app.Checkin{Acao: app.AcaoDefinir, Valor: domain.ValorFeito, Data: dia15}, domain.ErrNaoEncontrado},
 	}
 	for _, cs := range casos {
@@ -168,5 +176,63 @@ func TestRegistrarCheckin_Recusas(t *testing.T) {
 		if !errors.Is(err, cs.quer) {
 			t.Errorf("%s: erro %v, quero %v", cs.nome, err, cs.quer)
 		}
+	}
+}
+
+// Arquivada entre a leitura (a de quem chama) e o comando: o mesmo erro de
+// regra da recusa antes de gravar.
+func TestRegistrarCheckin_ArquivadaNoMeio(t *testing.T) {
+	c := novoCenario(t)
+	agua := c.simNao("Água")
+	if _, err := c.store.ArquivarAtividade(c.ctx, c.u.ID, agua.ID); err != nil {
+		t.Fatal(err)
+	}
+	_, err := c.svc.RegistrarCheckin(c.ctx, c.u.ID, agua, app.Checkin{Acao: app.AcaoDefinir, Valor: domain.ValorFeito, Data: dia15}, dia15, app.LerNada)
+	if !errors.Is(err, domain.ErrCheckinArquivada) {
+		t.Errorf("registrar: erro %v, quero ErrCheckinArquivada", err)
+	}
+	_, err = c.svc.DefinirTotalDia(c.ctx, c.u.ID, agua, dia14, domain.ValorFeito, dia15)
+	if !errors.Is(err, domain.ErrCheckinArquivada) {
+		t.Errorf("corrigir: erro %v, quero ErrCheckinArquivada", err)
+	}
+}
+
+// O estado do dia distingue "não cumprido" (exigido depois do início da
+// avaliação, RN-19) de "sem registro" (neutro).
+func TestEstadoDoDia(t *testing.T) {
+	c := novoCenario(t)
+	agua := c.simNao("Água")
+	nova := c.simNao("Nova") // nenhum registro: nada a cobrar
+	c.definir(agua, domain.ValorFeito, dia12)
+
+	d, err := c.svc.LerDia(c.ctx, c.u.ID, dia13, dia15)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Estados[agua.ID] != domain.DiaNaoCumprido || d.Estados[nova.ID] != domain.DiaNeutro {
+		t.Errorf("13/12: água %v, nova %v (quero não cumprido e neutro)", d.Estados[agua.ID], d.Estados[nova.ID])
+	}
+	d, err = c.svc.LerDia(c.ctx, c.u.ID, dia15, dia15)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Estados[agua.ID] != domain.DiaPendente {
+		t.Errorf("hoje: água %v, quero pendente", d.Estados[agua.ID])
+	}
+
+	res, err := c.svc.RegistrarCheckin(c.ctx, c.u.ID, agua, app.Checkin{Acao: app.AcaoDefinir, Valor: domain.ValorFeito, Data: dia13}, dia15, app.LerTudo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.EstadoAntes != domain.DiaNaoCumprido || res.Estado != domain.DiaFeito {
+		t.Errorf("registrar 13/12: %v → %v, quero não cumprido → feito", res.EstadoAntes, res.Estado)
+	}
+	// Sem o histórico (LerJanela), o estado não é avaliado: valor zero.
+	res, err = c.svc.RegistrarCheckin(c.ctx, c.u.ID, agua, app.Checkin{Acao: app.AcaoDefinir, Valor: domain.ValorFeito, Data: dia14}, dia15, app.LerJanela)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Estado != domain.DiaNeutro || res.Eventos != nil {
+		t.Errorf("LerJanela: estado %v, eventos %v (quero valor zero)", res.Estado, res.Eventos)
 	}
 }
