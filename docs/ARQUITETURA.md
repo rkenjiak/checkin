@@ -22,7 +22,8 @@ tomada para manter isso verdadeiro.
 | Acesso a dados | sqlc | SQL escrito à mão → Go tipado |
 | Migrações | goose (SQL versionado, embutido via `embed`) | Aplicadas sozinhas na subida |
 | Validação | Funções próprias em `internal/domain` | Regras testáveis sem HTTP/SQL |
-| Autenticação | Cookie assinado (HMAC) + Google OIDC | Sem tabela de sessões; sem senhas para guardar |
+| Autenticação | Cookie assinado (HMAC) + Google OIDC; chaves pessoais (PAT, hash SHA-256) para `/mcp` | Sem tabela de sessões web; sem senhas; chaves MCP revogáveis por usuário |
+| MCP | `github.com/modelcontextprotocol/go-sdk` (Streamable HTTP stateless, resposta JSON) | Acompanha revisões da spec MCP; isolado em `internal/mcp` |
 | CSRF | `http.CrossOriginProtection` (stdlib, Go 1.25+) + `SameSite=Lax` | Sem tokens nos formulários |
 | Logs | `log/slog` (JSON em produção, texto em dev) | stdlib |
 | Testes | `testing` + `httptest`, SQLite em memória; store também contra um servidor libSQL (Docker/CI) | Testes de integração rápidos e reais |
@@ -40,32 +41,36 @@ ecossistema e os exemplos usam. Migrar depois é localizado: `static/js/htmx.min
 ## Camadas
 
 ```
-cmd/app/main.go            → wiring: config, DB, migrações, auth, rotas, servidor, shutdown
+cmd/app/main.go            → wiring: config, DB, migrações, auth, app, mcp, rotas, servidor, shutdown
 internal/config/           → variáveis de ambiente + validação (recusa produção sem auth)
 internal/domain/           → regras de negócio PURAS (sem http, sem SQL) — foco dos testes
+internal/app/              → casos de uso compartilhados entre web e mcp (Hoje, check-in, correção, histórico)
 internal/store/            → repositórios: convertem sqlc ⇄ domínio; transações aqui
 internal/store/queries/    → SQL das queries (entrada do sqlc)
 internal/store/db/         → código GERADO pelo sqlc (não editar)
 internal/store/migrations/ → SQL do goose, embutido no binário
+internal/mcp/              → servidor MCP (SDK Go, Streamable HTTP stateless, tools e instruções)
 internal/web/web.go        → roteador + cadeia de middlewares
-internal/web/handlers/     → handlers HTTP: parse → valida → domain → store → render
+internal/web/handlers/     → handlers HTTP: parse → valida → app/domain → store → render
 internal/web/views/        → componentes Templ (páginas, layout, fragmentos htmx)
-internal/web/middleware/   → log, recover, cabeçalhos de segurança, CSRF, auth
-internal/auth/             → sessão (cookie HMAC), OIDC Google, usuário no contexto
+internal/web/middleware/   → log, recover, cabeçalhos de segurança, CSRF, auth (sessão e Bearer)
+internal/auth/             → sessão (cookie HMAC), OIDC Google, allow list, chaves de API, usuário no contexto
 static/                    → CSS gerado, htmx, app.js, ícone (embed) + URLs com hash
 ```
 
 Regras de dependência (de fora para dentro):
 
 ```
-cmd/app → web → handlers → store → db
-                   │  │       └──→ domain
-                   │  └→ views → domain
-                   └→ auth → domain
+cmd/app → web ─┬→ handlers → app → store → db
+               │     └→ views      └──→ domain
+               ├→ mcp ───→ app
+               └→ auth → domain
 ```
 
 `domain` não importa nada do projeto. `store` não conhece HTTP. `handlers` não
-escreve SQL.
+escreve SQL. `mcp` não acessa `store` nem `views`, e só `internal/mcp` importa o
+`go-sdk` (regras travadas via `depguard` no `golangci-lint`). `app` calcula
+`hoje` uma vez por operação (RN-01) e não conhece HTTP.
 
 ## Fluxo de uma requisição
 
@@ -93,8 +98,9 @@ escreve SQL.
 
 Todas as respostas HTML levam `Vary: HX-Request`.
 
-**Não existe API JSON.** O servidor devolve HTML. JSON só em endpoints
-específicos (hoje: `/health`; no futuro: export, integrações).
+**Não existe API REST JSON para a interface web.** O servidor devolve HTML para
+o app. JSON existe apenas em `/health` e no servidor MCP em `POST /mcp`
+([MCP.md](MCP.md)) — no futuro, também em exportação.
 
 ### Rotas (alvo do MVP)
 
@@ -121,11 +127,14 @@ A coluna "Desde" diz em que versão cada rota passa a existir com esse papel.
 | GET/POST | `/atividades/{id}/dias/{data}` | Editor do dia: define o total | 0.5.0 |
 | GET | `/conta` | Conta, versão, Sobre, sair | 0.3.0 |
 | GET | `/novidades` | CHANGELOG embutido no binário (link da Conta) | 0.3.0 |
+| GET/POST | `/conta/assistentes` | Chaves de conexão para assistentes de IA: lista / cria | 0.6.0 |
+| GET/POST | `/conta/assistentes/{id}/desconectar` | Confirmação / revoga uma chave de conexão | 0.6.0 |
+| POST | `/mcp` | Servidor MCP (Streamable HTTP stateless, JSON; `GET`/`DELETE`/`OPTIONS` → 405) | 0.6.0 |
 | GET/POST | `/admin` | E-mails autorizados: lista / adiciona (só admin; senão 404) | 0.3.0 |
 | POST | `/admin/emails/{id}/remover` | Remove um e-mail autorizado (com confirmação) | 0.3.0 |
 | GET | `/manifest.webmanifest` | Manifest do PWA (`application/manifest+json`) | 0.3.0 |
 | GET | `/apple-touch-icon.png`, `/apple-touch-icon-precomposed.png` | Ícone do iOS na raiz, onde o Safari procura quando a página não aponta um | 0.3.0 |
-| GET | `/sw.js`, `/offline` | Service worker (na raiz) e página offline | 0.6.0 |
+| GET | `/sw.js`, `/offline` | Service worker (na raiz) e página offline | 0.7.0 |
 
 Saem com a 0.2.0: `POST /atividades` (vira `POST /atividades/nova`),
 `POST /atividades/{id}` (vira `/editar`), o fragmento de linha em
@@ -256,6 +265,34 @@ Só `GET` e `POST`, para que tudo funcione também sem JavaScript.
 - **Cabeçalhos**: CSP restrita a `'self'` (sem scripts/estilos inline — por isso
   `includeIndicatorStyles: false` no htmx e o JS próprio em `static/js/app.js`),
   `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, HSTS sob HTTPS.
+- **Servidor MCP e chaves de conexão (0.6.0)**:
+  - **Montagem**: `POST /mcp` fica fora de `RequerUsuario` (nunca responde 303
+    HTML nem aceita o cookie `checkin_sessao`), mas dentro da cadeia global
+    (`Recuperar`, `Log`, `CabecalhosSeguranca`, `CSRF`), protegido por rate
+    limit e verificador Bearer.
+  - **CSRF e Host**: o `mw.CSRF` permanece ativo (clientes servidor-a-servidor
+    não enviam `Origin`/`Sec-Fetch-Site`). Se algum cliente legítimo enviar
+    `Origin`, `AddInsecureBypassPattern("/mcp")` é seguro porque `/mcp` nunca
+    aceita cookies de sessão. No SDK, `DisableLocalhostProtection: true` evita
+    403 em túneis de dev, Caddy e Vercel Container (com Bearer, DNS rebinding
+    não se aplica).
+  - **Verificação (`auth.Tokens`)**: recebe `Authorization: Bearer checkin_<rand.Text()>`,
+    calcula SHA-256 (sem pepper do `AUTH_SECRET`, para que trocar `AUTH_SECRET`
+    não derrube integrações), consulta cache em memória de **60 s** (e o banco
+    no miss), confere validade (`expira_em`) e **sempre** valida
+    `auth.Acesso.PodeEntrar(email)` (RN-25, RN-30). Sem `resource_metadata` no
+    401 enquanto houver só PAT (Q12).
+  - **`ALLOW_NO_AUTH` não abre `/mcp`**: no modo sem auth (dev/preview), o
+    usuário local cria uma chave em `/conta/assistentes`. Para testar em preview
+    da Vercel, o cliente envia `x-vercel-protection-bypass`.
+  - **Exibição única da chave (PRG)**: `POST /conta/assistentes` grava o hash,
+    coloca a chave gerada num cookie flash (`HttpOnly`, `Secure`,
+    `SameSite=Strict`, `Path=/conta/assistentes`, `Max-Age=60`) e responde 303;
+    o GET seguinte exibe a chave com `Cache-Control: no-store` e apaga o cookie.
+  - **Evolução para OAuth 2.1**: se o spike `CI-33` mostrar que o cliente-alvo
+    exige OAuth, o fluxo entra via `CI-38` sobre o mesmo verificador de token
+    (`auth.TokenVerifier`) e tabela, sem alterar as tools. Detalhes do contrato
+    em [MCP.md](MCP.md).
 
 ## Banco
 
@@ -495,6 +532,36 @@ RETURNING valor;
   `DELETE` (cascata). Número para a confirmação:
   `SELECT count(*) FROM checkins_dia WHERE atividade_id = ? AND valor > 0`.
 
+**`tokens_api`** (0.6.0) — chaves de conexão para assistentes de IA (MCP):
+
+```sql
+CREATE TABLE tokens_api (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  usuario_id    INTEGER NOT NULL REFERENCES usuarios (id) ON DELETE CASCADE,
+  nome          TEXT    NOT NULL,                  -- 1–40: "Muse no celular"
+  hash          TEXT    NOT NULL UNIQUE,           -- hex(sha256(chave))
+  sufixo        TEXT    NOT NULL,                  -- 4 últimos caracteres
+  escopo        TEXT    NOT NULL CHECK (escopo IN ('LEITURA', 'ESCRITA')),
+  expira_em     INTEGER,                           -- epoch ms; NULL = sem vencimento
+  ultimo_uso_em INTEGER,                           -- epoch ms; gravado no máx. 1×/h
+  criado_em     INTEGER NOT NULL,
+  CHECK (expira_em IS NULL OR expira_em > criado_em)
+);
+CREATE INDEX tokens_api_usuario ON tokens_api (usuario_id);
+
+-- +goose StatementBegin
+CREATE TRIGGER apaga_tokens_ao_remover_email AFTER DELETE ON emails_autorizados
+BEGIN
+  DELETE FROM tokens_api WHERE usuario_id IN (SELECT id FROM usuarios WHERE email = OLD.email);
+END;
+-- +goose StatementEnd
+```
+
+- **Limite atômico (RN-28)**: `INSERT INTO tokens_api (…) SELECT … WHERE (SELECT count(*) FROM tokens_api WHERE usuario_id = @usuario_id AND (expira_em IS NULL OR expira_em > @agora)) < 5 RETURNING id`.
+- **Revogação**: `DELETE FROM tokens_api WHERE id = @id AND usuario_id = @usuario_id RETURNING hash` e invalidação imediata do cache local (outras instâncias expiram em ≤ 60 s).
+- **Atualização de `ultimo_uso_em` (RN-34)**: `UPDATE tokens_api SET ultimo_uso_em = @agora WHERE id = @id AND (ultimo_uso_em IS NULL OR ultimo_uso_em < @agora - 3600000)`, executada em paralelo com a tool (`sync.WaitGroup.Go`) e aguardada antes da resposta, com guarda em memória para evitar escritas repetidas no Turso.
+- **Trigger de allow list**: apagar um e-mail em `emails_autorizados` remove imediatamente os tokens daquele usuário no banco, impedindo que tokens antigos voltem a valer se o e-mail for readicionado depois. Testado nos dois drivers (local e libSQL).
+
 ## Testes
 
 - `internal/domain`: tabelas de casos para validação e regras (o foco).
@@ -598,5 +665,6 @@ máquina (SQLite não é compartilhado entre instâncias).
 ## Próximos passos
 
 O trabalho até a 1.0 está em [BACKLOG.md](BACKLOG.md): issues em ordem de
-execução, uma PR vertical cada, com critérios de aceite. Telas em [UX.md](UX.md)
-e visual em [IDENTIDADE_VISUAL.md](IDENTIDADE_VISUAL.md).
+execução, uma PR vertical cada, com critérios de aceite. Contrato MCP em
+[MCP.md](MCP.md), telas em [UX.md](UX.md) e visual em
+[IDENTIDADE_VISUAL.md](IDENTIDADE_VISUAL.md).
