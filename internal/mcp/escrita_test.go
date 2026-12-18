@@ -565,6 +565,7 @@ func TestAtividadeIDMalformado(t *testing.T) {
 			if tool == "corrigir_dia" {
 				corpo = `{"atividade_id":` + c.id + `,"data":"2026-12-17","feito":true}`
 			}
+			a.avancar(2 * time.Second) // repõe a cota: casos novos não esbarram na rajada
 			res, out := escrever(t, s, tool, json.RawMessage(corpo))
 			if got := codigoErro(res, out); got != c.codigo {
 				t.Errorf("%s atividade_id %s: %q, quero %q (%v)", tool, c.id, got, c.codigo, out)

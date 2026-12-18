@@ -95,3 +95,28 @@ func TestLimitadorConcorrente(t *testing.T) {
 		t.Errorf("limpeza no futuro: %v", l.limpeza)
 	}
 }
+
+// Com o relógio andando 1 s por leitura, a varredura de ociosos roda várias
+// vezes em concorrência com permitir (rode com -race). Os limitadores podem
+// ser apagados e recriados no meio, então só se confere a limpeza.
+func TestLimitadorConcorrenteVarreduras(t *testing.T) {
+	inicio := time.Date(2026, 12, 18, 15, 0, 0, 0, time.UTC)
+	var passos atomic.Int64
+	agora := func() time.Time { return inicio.Add(time.Duration(passos.Add(1)) * time.Second) }
+	l := novoLimitador(30, 20, agora)
+	var wg sync.WaitGroup
+	for c := range 8 {
+		for range 4 {
+			wg.Go(func() {
+				for range 50 {
+					l.permitir(int64(c))
+				}
+			})
+		}
+	}
+	wg.Wait()
+	fim := inicio.Add(time.Duration(passos.Load()) * time.Second)
+	if l.limpeza.After(fim.Add(limpezaLimites)) || !l.limpeza.After(inicio.Add(limpezaLimites)) {
+		t.Errorf("limpeza = %v, quero varreduras recorrentes até %v", l.limpeza, fim)
+	}
+}

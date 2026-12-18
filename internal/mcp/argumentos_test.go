@@ -16,6 +16,8 @@ func TestLerArgumentos(t *testing.T) {
 		{`{}`, ""},
 		{` {"valor": 1.50 , "data": null} `, ""},
 		{`{"valor":1,"valor":2}`, "Campo repetido: valor."},
+		{`{"valor":1,"\u0076alor":2}`, "Campo repetido: valor."}, // escape Unicode é a mesma chave
+		{`{"valor":null,"valor":1}`, "Campo repetido: valor."},   // null não abre brecha
 		{`{"valor":1} {"valor":2}`, "Os argumentos precisam ser um objeto JSON."},
 		{`{"valor":1} x`, "Os argumentos precisam ser um objeto JSON."},
 		{`[1]`, "Os argumentos precisam ser um objeto JSON."},
