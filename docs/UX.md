@@ -34,6 +34,7 @@
   /{id}/registrar                folha [⋯] (valores rápidos + campo livre)
   /{id}/dias/{data}              editor do dia
 /conta                           Conta
+  /assistentes                   Assistentes de IA (chaves MCP)
 /novidades                       Novidades (CHANGELOG), a partir da Conta
 /admin                           Administração: e-mails autorizados (só admin)
 /offline                         página do service worker
@@ -437,6 +438,7 @@ Folha com htmx; página sem JS. Nada de `hx-confirm`/`window.confirm`.
 │ Semana de segunda a domingo          │
 │ Horário de Brasília                  │
 │ Versão 0.3.0 (abc1234) · Novidades   │
+│ Assistentes de IA                  › │
 │ Administração                      › │  só para admin
 │ Para apagar sua conta e seus dados,  │
 │ fale com o administrador.            │
@@ -476,6 +478,79 @@ Sem seletor de tema (escuro automático). PC: a mesma coluna em `max-w-xl`.
 - Remover: confirmação em `<dialog>` ("caio@… perde o acesso em até 1 minuto.
   Os dados da pessoa não são apagados.") e, sem JS, página de confirmação.
 - Ordem: admins, depois e-mails em ordem alfabética. Sem busca no MVP (lista curta).
+- PC: a mesma coluna em `max-w-xl`.
+
+### 3.9.2 Assistentes de IA (`/conta/assistentes`)
+
+Subpágina sob Conta, no padrão de `/admin`, para que quem não usa assistentes
+veja apenas uma linha discreta em `/conta` sem jargão técnico.
+
+**Vocabulário:** usar "chave de conexão" e "Desconectar" (evitar "token",
+"revogar" e "chave de acesso", que em pt-BR remete a passkeys).
+
+```
+┌──────────────────────────────────────┐
+│ ← Conta    Assistentes de IA         │
+├──────────────────────────────────────┤
+│ Conecte o CheckIn a um assistente    │
+│ (como Muse ou Grokbot) para          │
+│ consultar e registrar check-ins      │
+│ conversando. Opcional.               │
+│                                      │
+│ O assistente vê e registra apenas    │
+│ seus dados; ele não altera nem apaga │
+│ atividades. O que ele ler também     │
+│ passa pela empresa do assistente.    │
+│                                      │
+│ ┌──────────────────────────────────┐ │  ← aparece uma única vez após criar
+│ │ Conexão criada. Copie agora: a   │ │    (cookie flash + Cache-Control:
+│ │ chave não aparece de novo.       │ │     no-store)
+│ │ Endereço                         │ │
+│ │ [ https://…/mcp       ] [Copiar] │ │
+│ │ Chave de conexão                 │ │
+│ │ [ checkin_…           ] [Copiar] │ │
+│ └──────────────────────────────────┘ │
+│                                      │
+│ Nova conexão                         │
+│ Nome                                 │
+│ ┌──────────────────────────────────┐ │
+│ │ Ex.: Muse no celular             │ │  16 px
+│ └──────────────────────────────────┘ │
+│ O que o assistente pode fazer        │
+│ (●) Consultar e registrar            │
+│ ( ) Só consultar                     │
+│ Validade                             │
+│ ( ) 90 dias  (●) 1 ano  ( ) Sem venc.│
+│ [       Criar chave de conexão     ] │
+│                                      │
+│ Conexões ativas (1 de 5)             │
+│ Muse no celular · …7K9Q              │
+│ Consultar e registrar                │
+│ Criada em 18/12 · último uso hoje    │
+│ Vence em 18/12/2027   [Desconectar]  │
+├──────────────────────────────────────┤
+│   (✓) Hoje   (≡) Atividades  (◯) Conta│
+└──────────────────────────────────────┘
+```
+
+- **Sem JS obrigatório (PRG):** `POST /conta/assistentes` grava apenas o hash,
+  envia a chave em cookie flash (`HttpOnly`, `Secure`, `SameSite=Strict`,
+  `Path=/conta/assistentes`, `Max-Age=60`) e redireciona (303) para
+  `/conta/assistentes`. O GET exibe o cartão com `Cache-Control: no-store` e
+  apaga o cookie. Recarregar a página não reexibe o segredo nem duplica a chave.
+- **Cópia acessível sob CSP `'self'`:** endereço e chave vêm em `<input readonly>`
+  de 16 px com `<label>` (sem JS, seleciona e copia pelo sistema). Os botões
+  `[Copiar]` nascem com `hidden` e são revelados por `static/js/app.js` via
+  atributos `data-*` (sem `onclick` nem `hx-on`), anunciando "Copiado" em
+  `#avisos` (`aria-live="polite"`).
+- **Desconectar:** confirmação em `<dialog>` com htmx e página cheia sem JS
+  (`GET/POST /conta/assistentes/{id}/desconectar`): *"Desconectar “Muse no
+  celular”? O assistente perde o acesso em até 1 minuto. Seus check-ins não
+  mudam."* Botão perigo (vermelho permitido por ser exclusão da chave).
+- **Limite (5 chaves):** ao atingir 5 chaves ativas, o formulário informa o
+  limite e orienta desconectar uma conexão antiga antes de criar outra.
+- **Instruções curtas de conexão:** exibidas no cartão após criar (e na seção
+  de ajuda), ajustadas com o passo a passo real validado na `CI-33`/`CI-37`.
 - PC: a mesma coluna em `max-w-xl`.
 
 ### 3.10 Entrar (`/entrar`)
@@ -667,10 +742,10 @@ Estados comuns: **padrão · hover** (só `@media (hover:hover)`) **· foco vis�
 - **Standalone**: `overscroll-behavior-y: contain`; sem "puxar para atualizar" no
   iOS, por isso a recarga na volta (5.5) é essencial.
 - **Instalar**: só instruções na Conta, escondidas em `@media (display-mode: standalone)`.
-- **Service worker** (`/sw.js` na raiz, registrado pelo `app.js`, 0.6.0): cache
+- **Service worker** (`/sw.js` na raiz, registrado pelo `app.js`, 0.7.0): cache
   dos assets com `?v=` e de `/offline`; navegação rede primeiro com fallback
-  `/offline`; nunca HTML autenticado nem POST; nome do cache com a versão do app,
-  caches antigos apagados no `activate`.
+  `/offline`; nunca HTML autenticado, `/mcp`, `/conta/assistentes` nem POST;
+  nome do cache com a versão do app, caches antigos apagados no `activate`.
 - **Login no PWA**: validar o OAuth do Google no app instalado no iOS e no
   Android já na 0.3.0 (risco nº 1); a sessão deslizante reduz quantas vezes o
   login acontece.

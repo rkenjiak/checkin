@@ -64,7 +64,7 @@ func (h *Handlers) obterAtividade(w http.ResponseWriter, r *http.Request) (domai
 		h.naoEncontrado(w, r)
 		return domain.Atividade{}, false
 	}
-	a, err := h.store.ObterAtividade(r.Context(), usuario(r).ID, id)
+	a, err := h.app.ObterAtividade(r.Context(), usuario(r).ID, id)
 	if err != nil {
 		h.tratarErro(w, r, err)
 		return domain.Atividade{}, false
@@ -76,7 +76,7 @@ func (h *Handlers) obterAtividade(w http.ResponseWriter, r *http.Request) (domai
 // link "Arquivadas (n)" quando há alguma.
 func (h *Handlers) ListarAtividades(w http.ResponseWriter, r *http.Request) {
 	u := usuario(r)
-	atividades, err := h.store.ListarAtividades(r.Context(), u.ID)
+	atividades, err := h.app.ListarAtividades(r.Context(), u.ID, false)
 	if err != nil {
 		h.erroInterno(w, r, err)
 		return
@@ -203,21 +203,15 @@ func (h *Handlers) VerAtividade(w http.ResponseWriter, r *http.Request) {
 		}
 		mes = m
 	}
-	u := usuario(r)
-	anteriores, err := h.store.ListarMetasAnteriores(r.Context(), u.ID, a.ID)
-	if err != nil {
-		h.erroInterno(w, r, err)
-		return
-	}
-	registros, err := h.store.ListarCheckinsAtividade(r.Context(), u.ID, a.ID)
+	hist, err := h.app.LerHistoricoAtividade(r.Context(), usuario(r).ID, a)
 	if err != nil {
 		h.erroInterno(w, r, err)
 		return
 	}
 	op := views.OpAtividade{
 		Atividade:  a,
-		Anteriores: anteriores,
-		Historico:  domain.MontarHistorico(a, anteriores, registros, mes, hoje),
+		Anteriores: hist.Anteriores,
+		Historico:  domain.MontarHistorico(a, hist.Anteriores, hist.Registros, mes, hoje),
 		Hoje:       hoje,
 	}
 	w.Header().Add("Vary", "HX-Target")

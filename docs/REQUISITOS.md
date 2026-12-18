@@ -1,7 +1,8 @@
 # Requisitos do CheckIn
 
-> **Status: aprovado para o MVP (16/12/2026).** Este documento manda no que
+> **Status: aprovado para o MVP (16/12/2026; atualizado em 17/12/2026 com MCP).** Este documento manda no que
 > será construído; [ARQUITETURA.md](ARQUITETURA.md) diz *como*,
+> [MCP.md](MCP.md) define o contrato do servidor MCP,
 > [UX.md](UX.md) diz *como se usa*, [IDENTIDADE_VISUAL.md](IDENTIDADE_VISUAL.md)
 > diz *como se parece* e [BACKLOG.md](BACKLOG.md) diz *em que ordem*. Mudanças
 > aqui entram por PR, como código.
@@ -55,6 +56,7 @@ navegador do PC.
 | Q9 | Correção retroativa | **Qualquer data passada** (piso técnico 01/01/2000), nunca no futuro. Atalho na Hoje para os **últimos 7 dias**; o resto pelo calendário da atividade. | 🔶 | Limite seria uma constante. |
 | Q10 | Fuso | **Fixo `America/Sao_Paulo`** no MVP, **sem** coluna de fuso por usuário. O domínio recebe `hoje` como parâmetro e nunca lê o relógio. | ✅ | Fuso por usuário depois = coluna nova + calcular `hoje` por usuário; o domínio não muda. |
 | Q11 | Acesso | **Só Google** + e-mails autorizados (ver Administração), com **sessão deslizante** (o PWA quase nunca pede login). | ✅ | Link mágico por e-mail, se alguém não usar Google. |
+| Q12 | Autenticação do MCP | **Chave de conexão pessoal (PAT) por `Authorization: Bearer`** no MVP, gerenciada em `/conta/assistentes`. Confirmado em 17/12/2026: o Muse aceita MCP remoto só com URL e Bearer fixo. **Sem OAuth 2.1 no MVP** (`CI-38` descartada). | ✅ | Somar OAuth 2.1 sobre o mesmo verificador (`auth.TokenVerifier`) apenas se um cliente futuro exigir. |
 | — | Dados da 0.1.0 | Produção só tem dados de teste: a migração da 0.2.0 **recria `atividades` do zero**, sem conversão. | ✅ | — |
 | — | Valores rápidos | **Configuráveis por atividade**: até 3, opcionais, em **Quantidade e Contagem**, com qualquer unidade. A unidade só sugere valores iniciais no formulário. O 1º vai no card (1 toque); os demais e um campo livre ficam em [⋯]. Rejeitado o "mapa fixo de presets por unidade". | ✅ | — |
 | — | Beber água | Tipo **Quantidade em ml**, meta 2.000 ml/dia, valores rápidos +250/+500/+1.000 ml (modelo pronto). | ✅ | — |
@@ -79,6 +81,8 @@ navegador do PC.
 - **Arquivar**: tirar a atividade de uso sem apagar o histórico.
 - **Administrador**: usuário cujo e-mail está em `ADMIN_EMAILS`. Gerencia quem pode entrar; não vê dados de atividades de ninguém.
 - **E-mails autorizados**: lista, no banco, de quem pode entrar com Google (allow list).
+- **Assistente de IA (MCP)**: cliente externo (ex.: Muse, Grokbot) que conversa com a pessoa e consulta ou registra check-ins via protocolo MCP em `/mcp`.
+- **Chave de conexão**: segredo pessoal criado em `/conta/assistentes` (exibido uma única vez) que autentica um assistente de IA na conta da pessoa, com permissão de só consultar ou consultar e registrar.
 
 ## 6. Escopo
 
@@ -100,6 +104,7 @@ navegador do PC.
 | Correção retroativa: editor de dia + últimos 7 dias na Hoje | RF-12 |
 | PWA instalável, mobile-first, página offline | RF-13 |
 | Conta: dados, versão, Sobre, sair | RF-14 |
+| Assistentes de IA (MCP): chaves de conexão em `/conta/assistentes` e servidor MCP (`/mcp`) | RF-16 |
 | Tema escuro automático, acessibilidade, funcionamento sem JS | RNF |
 
 ### Fora do MVP
@@ -118,6 +123,7 @@ navegador do PC.
 | Lembretes/notificações, compartilhamento, ranking, gamificação, gráficos | Fora (✅ desde o rascunho) |
 | Painel lateral / mestre-detalhe no PC; "Últimos registros" | Sem requisito; coluna única |
 | Pausa planejada ("dia de folga") | Pós-1.0, depois de observar o uso real |
+| MCP: criar/editar/arquivar atividades, lote de check-ins, `stdio`, Resources e Prompts | Pós-1.0 ([MCP.md](MCP.md#7-fora-do-escopo-do-mvp)); excluir atividade e `/admin` nunca entram no MCP |
 
 ## 7. Requisitos funcionais
 
@@ -265,7 +271,7 @@ navegador do PC.
 
 ### RF-14 Conta e Sobre
 
-- `/conta`: nome, e-mail, "Semana de segunda a domingo", "Horário de Brasília", "Versão 0.x.y (abc1234)" (a mesma fonte do `/health`), link "Novidades" (changelog), "Para apagar sua conta e seus dados, fale com o administrador.", "Como instalar" (só fora do modo standalone) e **Sair**.
+- `/conta`: nome, e-mail, "Semana de segunda a domingo", "Horário de Brasília", "Versão 0.x.y (abc1234)" (a mesma fonte do `/health`), link "Novidades" (changelog), link "Assistentes de IA" (`/conta/assistentes`), "Para apagar sua conta e seus dados, fale com o administrador.", "Como instalar" (só fora do modo standalone) e **Sair**.
 
 ### RF-15 Administração (e-mails autorizados)
 
@@ -276,6 +282,21 @@ navegador do PC.
 - **Dado** um e-mail de `ADMIN_EMAILS`, **então** ele aparece no topo como "Administrador (variável de ambiente)", sem botão Remover: admin só muda pela variável.
 - **Dado** `ALLOWED_EMAILS` ainda definida (legado), **então** esses e-mails continuam autorizados e aparecem como "Da variável ALLOWED_EMAILS", sem Remover. A variável fica **descontinuada** (aviso no log na subida) e sai depois da 1.0.
 - Funciona sem JS (formulário + 303); com htmx, adicionar e remover trocam só a lista.
+
+### RF-16 Assistentes de IA (MCP)
+
+Contrato técnico completo em [MCP.md](MCP.md).
+
+- **Dado** qualquer usuário autenticado em `/conta`, **então** vê o item "Assistentes de IA" que leva a `/conta/assistentes` (fora do caminho de quem não usa).
+- **Dado** `/conta/assistentes`, **quando** o usuário cria uma chave informando nome (1–40 caracteres), permissão ("Consultar e registrar", padrão, ou "Só consultar") e validade ("90 dias", "1 ano" padrão, ou "Sem vencimento"), **então** o servidor grava apenas o hash e mostra o endereço `/mcp` e a chave **uma única vez** (POST → 303 com cookie flash de uso único e `Cache-Control: no-store`). Recarregar a página não reexibe o segredo nem cria outra chave.
+- **Dado** a lista de chaves em `/conta/assistentes`, **então** mostra nome, sufixo (4 últimos caracteres), permissão, data de criação, último uso (precisão de hora/dia) e validade; nunca mostra a chave novamente.
+- **Dado** uma chave ativa, **quando** o usuário toca "Desconectar" e confirma (`<dialog>` com htmx; página de confirmação sem JS), **então** a chave é apagada e o assistente perde o acesso imediatamente nesta instância e em até 1 minuto nas demais. Os check-ins já registrados não mudam.
+- **Dado** o endpoint `POST /mcp` com `Authorization: Bearer <chave>` válida, **então** o assistente pode chamar as 5 tools do MVP: `ver_dia`, `listar_atividades`, `ver_historico` (escopo `LEITURA` e `ESCRITA`), `registrar_checkin` e `corrigir_dia` (apenas `ESCRITA`).
+- **Dado** uma requisição para `/mcp` sem Bearer válido (mesmo com cookie de sessão válido), com chave vencida/desconectada ou de e-mail removido da allow list, **então** recebe **401** em JSON (nunca redirect 303 HTML).
+- **Dado** uma chamada MCP com `atividade_id` de outro usuário, **então** retorna erro de domínio "atividade não encontrada" (mesmo isolamento do 404 na web).
+- **Dado** uma chamada de `registrar_checkin` ou `corrigir_dia`, **então** aplica as mesmas validações da web (`internal/domain`), devolve `total_anterior`, `total_novo`, progresso formatado em pt-BR, sequência e eventos de celebração serena.
+- **Dado** qualquer interação via MCP, **então** datas, cumprimento, sequência e recorde vêm calculados pelo servidor em `America/Sao_Paulo`, com vocabulário neutro e `instructions` reforçando o princípio **P2 (Sem culpa)**.
+- A tela `/conta/assistentes` funciona integralmente sem JS (copiar é melhoria progressiva em `app.js`).
 
 ## 8. Regras de negócio
 
@@ -343,6 +364,19 @@ Exibição: **parcial** = `0 < v(d) < A(d)` (contagem/quantidade); **extra** = `
 | RN-25 | O acesso é conferido **a cada requisição autenticada** (a sessão é um cookie sem estado). Para não pagar uma consulta ao Turso por requisição, a lista fica num cache em memória de **60 s**, invalidado na hora quando o próprio processo altera a lista. Resultado: remover um e-mail vale em ≤ 1 min. |
 | RN-26 | Admin é **só** quem está em `ADMIN_EMAILS` (sem papel admin no banco). Admin não pode ser removido pela tela, nem perder o acesso por ela. |
 | RN-27 | Remover um e-mail não apaga o usuário nem seus dados. Até 500 e-mails na lista (proteção contra abuso). |
+
+### 8.7 Assistentes de IA e chaves de conexão (MCP)
+
+| Id | Regra |
+|---|---|
+| RN-28 | Até **5 chaves ativas** por usuário (inserção atômica em 1 comando SQL). A chave tem prefixo identificável (`checkin_`) + ≥ 128 bits de entropia; apenas o hash SHA-256 e os 4 últimos caracteres (`sufixo`) são guardados. Nunca aparece em URL nem em log. |
+| RN-29 | Cada chave tem permissão `LEITURA` ("Só consultar") ou `ESCRITA` ("Consultar e registrar", inclui leitura) e validade escolhida na criação (`90 dias`, `1 ano` padrão, ou `Sem vencimento` = `expira_em NULL`). |
+| RN-30 | Uma chave acessa **somente** os dados do próprio `usuario_id` e nunca dá acesso a `/admin`. A cada requisição em `/mcp`, o servidor verifica a chave (cache de 60 s) **e** se o e-mail ainda pode entrar (`auth.Acesso`, RN-23/RN-25). Remover o e-mail em `/admin` apaga as chaves da pessoa no banco (trigger) e corta o acesso em ≤ 1 min. |
+| RN-31 | `/mcp` **ignora** o cookie de sessão `checkin_sessao` e **não** é aberto por `ALLOW_NO_AUTH`: exige sempre uma chave válida (em dev/preview, o usuário local cria uma chave pela Conta). |
+| RN-32 | Toda leitura e escrita via MCP usa `hoje` calculado pelo servidor em `America/Sao_Paulo` (RN-01) e as mesmas regras de negócio da web (RN-02 a RN-22). Valores numéricos chegam em unidade humana (nunca centésimos) e são convertidos sem `float64` pelos parsers do domínio. |
+| RN-33 | O MCP no MVP não altera nem exclui atividades nem dados de conta; `excluir_atividade` e `/admin` nunca são expostos no MCP. `registrar_checkin` devolve sempre `total_anterior` e `total_novo` para mitigar duplicidade; `corrigir_dia` (marcado como destrutivo e idempotente) substitui o total do dia. |
+| RN-34 | `ultimo_uso_em` é gravado no máximo 1× por hora (guarda em memória + `WHERE` condicional, aguardado antes da resposta). Requisições em `/mcp` têm teto de corpo (64 KiB) e limite por chave (rate limit em memória, 429). |
+| RN-35 | A tela `/conta/assistentes` informa claramente que os dados lidos por um assistente passam pela empresa do assistente (transparência com RNF-06). As saídas e `instructions` do servidor usam vocabulário neutro (P2). |
 
 ## 9. Exemplos para testes de domínio
 
@@ -419,9 +453,9 @@ Todos viram casos de tabela em `internal/domain`.
 | RNF-01 | Simplicidade: roda local com um comando, binário único | ✅ |
 | RNF-02 | Deploy barato: Vercel (Container) + Turso/libSQL; SQLite em arquivo em dev e Docker/VPS | ✅ |
 | RNF-03 | Interface, mensagens e código em português | ✅ |
-| RNF-04 | Check-in completo < 1 s em 4G; servidor < 200 ms por página; Hoje com **≤ 3 consultas** SQL e zero N+1 (atividades, registros, metas anteriores) | 🔶 |
-| RNF-05 | Segurança: login obrigatório em produção, CSRF, cookies seguros, CSP `'self'` sem inline, `allowEval: false` no htmx | ✅ |
-| RNF-06 | Privacidade: guardar só e-mail, nome e os dados de atividades | 🔶 |
+| RNF-04 | Check-in completo < 1 s em 4G; servidor < 200 ms por página; Hoje e `ver_dia` com **≤ 3 consultas** SQL e zero N+1 (atividades, registros, metas anteriores); tool MCP < 1 s em instância quente | 🔶 |
+| RNF-05 | Segurança: login obrigatório em produção, CSRF, cookies seguros, CSP `'self'` sem inline, `allowEval: false` no htmx; chaves MCP guardadas apenas como hash SHA-256 e nunca em URL ou log | ✅ |
+| RNF-06 | Privacidade: guardar só e-mail, nome, os dados de atividades e o hash das chaves de conexão; avisar quando um assistente externo é conectado | 🔶 |
 | RNF-07 | Backup simples (Turso ou `.dump`), restauração testada antes da 1.0 | 🔶 |
 | RNF-08 | Acessível: WCAG AA (texto ≥ 4,5:1, não-texto ≥ 3:1), rótulos, teclado e leitor de tela; estado nunca só por cor | 🔶 |
 | RNF-09 | Tudo funciona sem JavaScript; o JS só melhora | 🔶 |
@@ -452,6 +486,7 @@ a migração inicial não se reescreve. Como os dados da 0.1.0 são só de teste
 | 0.3.0 | **Usável no celular**: navegação, Conta, PWA instalável, Hoje, check-in, excluir, **administração de e-mails autorizados** | [CI-10–CI-18, CI-31, CI-32](BACKLOG.md#030--usável-no-celular) |
 | 0.4.0 | Sequência e recorde (com a meta da época) | [CI-19–CI-21](BACKLOG.md#040--sequência-e-recorde) |
 | 0.5.0 | Histórico, calendário e correção retroativa | [CI-22–CI-24](BACKLOG.md#050--histórico-e-correção) |
-| 0.6.0 | Offline mínimo, fonte, acessibilidade e desempenho | [CI-25–CI-28](BACKLOG.md#060--polimento) |
-| 1.0.0 | MVP em uso real por 2+ semanas sem bug grave | [CI-29](BACKLOG.md#100--lançamento) |
-| 1.1.0 | Cor por atividade; depois exportar CSV/JSON, ordem manual (se Q5 pedir) | [CI-30](BACKLOG.md#110--depois-do-mvp) |
+| 0.6.0 | **Assistentes de IA (MCP)**: camada de aplicação compartilhada, chaves em `/conta/assistentes` e servidor `/mcp` | [CI-33–CI-37](BACKLOG.md#060--assistentes-mcp) |
+| 0.7.0 | Polimento: offline mínimo, fonte, acessibilidade e desempenho (web + MCP) | [CI-25–CI-28](BACKLOG.md#070--polimento) |
+| 1.0.0 | MVP (web + MCP) em uso real por 2+ semanas sem bug grave | [CI-29](BACKLOG.md#100--lançamento) |
+| 1.1.0 | Cor por atividade; depois exportar CSV/JSON, CRUD/melhorias MCP, ordem manual (se Q5 pedir) | [CI-30](BACKLOG.md#110--depois-do-mvp) |

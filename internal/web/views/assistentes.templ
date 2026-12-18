@@ -1,0 +1,246 @@
+package views
+
+import "checkin/internal/domain"
+
+// PaginaAssistentes é /conta/assistentes: chaves de conexão para assistentes
+// de IA (RF-16, docs/UX.md §3.9.2). Funciona inteira sem JS: criar é PRG
+// (POST → 303 → GET com a chave uma única vez) e o [Copiar] é melhoria
+// progressiva do app.js.
+templ PaginaAssistentes(p Pagina, d DadosAssistentes) {
+	@Base(p) {
+		<div class="mx-auto max-w-xl space-y-6">
+			<div class="flex flex-col items-start gap-1">
+				@Botao(OpBotao{Variante: BotaoFantasma, Href: URLConta, Classe: "-ml-2 px-2"}) {
+					@IconeChevronLeft("size-5")
+					Conta
+				}
+				<h1 class="text-2xl font-semibold">Assistentes de IA</h1>
+			</div>
+			<div class="space-y-3 text-texto-secundario">
+				<p>Conecte o CheckIn a um assistente (como o Muse) para consultar e registrar check-ins conversando. Opcional.</p>
+				<p>O assistente vê e registra apenas seus dados; ele não altera nem apaga atividades. O que ele ler também passa pela empresa do assistente.</p>
+			</div>
+			if d.ChaveNova != "" {
+				@cartaoChaveNova(d)
+			}
+			@NovaConexao(d, false)
+			@ListaConexoes(d, false, false)
+		</div>
+	}
+}
+
+// cartaoChaveNova mostra o endereço e a chave logo depois de criar (uma
+// única vez). Os <input readonly> deixam selecionar e copiar sem JS; os
+// botões [Copiar] nascem hidden e o app.js os revela ([data-copiar]).
+templ cartaoChaveNova(d DadosAssistentes) {
+	<section aria-labelledby="chave-nova-titulo" class="cartao space-y-4 border-marca">
+		<div class="space-y-1">
+			<h2 id="chave-nova-titulo" class="text-lg font-semibold" tabindex="-1" autofocus>Conexão criada</h2>
+			<p class="text-texto-secundario">Copie agora: a chave não aparece de novo.</p>
+		</div>
+		@campoCopiavel(IDCampoEndereco, "Endereço", d.EnderecoMCP, "Copiar endereço", "Endereço copiado.")
+		@campoCopiavel(IDCampoChave, "Chave de conexão", d.ChaveNova, "Copiar chave", "Chave copiada.")
+		<p class="text-sm text-texto-secundario">No assistente, adicione um servidor MCP com esse endereço e use a chave como token (cabeçalho Authorization: Bearer).</p>
+	</section>
+}
+
+templ campoCopiavel(id, rotulo, valor, rotuloBotao, aviso string) {
+	<div>
+		<label for={ id } class="rotulo">{ rotulo }</label>
+		<div class="flex items-start gap-2">
+			<input
+				id={ id }
+				class="campo min-w-0 flex-1 font-mono"
+				type="text"
+				readonly
+				value={ valor }
+				autocomplete="off"
+				autocapitalize="none"
+				spellcheck="false"
+			/>
+			<button
+				type="button"
+				class="botao botao-secundario shrink-0"
+				hidden
+				data-copiar={ id }
+				data-copiado={ aviso }
+				aria-label={ rotuloBotao }
+			>
+				Copiar
+			</button>
+		</div>
+	</div>
+}
+
+// NovaConexao é o formulário de criar (POST sem htmx: a resposta é um 303 e
+// a chave chega no GET seguinte). No limite de 5 ativas, vira o aviso do
+// limite (RN-28).
+templ NovaConexao(d DadosAssistentes, oob bool) {
+	<section id={ idNovaConexao } aria-labelledby="nova-conexao-titulo" class="space-y-4" { atributosOOB(oob)... }>
+		<h2 id="nova-conexao-titulo" class="titulo-secao">Nova conexão</h2>
+		if d.noLimite() {
+			<p class="nota-aviso">{ domain.ErrLimiteChaves.Mensagem }</p>
+		} else {
+			@formNovaConexao(d.Form)
+		}
+	</section>
+}
+
+templ formNovaConexao(f FormChave) {
+	<form method="post" action={ templ.SafeURL(URLAssistentes) } class="space-y-5" novalidate>
+		@ErroFormulario(f.Erros[domain.CampoGeral])
+		{{ nome := f.campo("nome", "Nome") }}
+		{{ nome.Dica = "Para você reconhecer a conexão depois." }}
+		@Campo(nome) {
+			<input
+				{ nome.Controle()... }
+				type="text"
+				value={ f.Nome }
+				maxlength="40"
+				autocomplete="off"
+				placeholder="Ex.: Muse no celular"
+			/>
+		}
+		{{ escopo := f.campo("escopo", "O que o assistente pode fazer") }}
+		@Grupo(escopo) {
+			<div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+				for i, e := range opcoesEscopo {
+					@Opcao(OpOpcao{
+						Variante:  OpcaoCartao,
+						Nome:      "escopo",
+						Valor:     string(e),
+						Rotulo:    e.Rotulo(),
+						Descricao: descricaoEscopo(e),
+						Marcado:   f.escopo() == e,
+						Atributos: atributosOpcaoChave(escopo, i),
+					})
+				}
+			</div>
+		}
+		{{ validade := f.campo("validade", "Validade") }}
+		@Grupo(validade) {
+			<div class="grid grid-cols-3 gap-2">
+				for i, v := range opcoesValidade {
+					@Opcao(OpOpcao{
+						Variante:  OpcaoSegmento,
+						Nome:      "validade",
+						Valor:     string(v),
+						Rotulo:    v.Rotulo(),
+						Marcado:   f.validade() == v,
+						Atributos: atributosOpcaoChave(validade, i),
+					})
+				}
+			</div>
+		}
+		@Botao(OpBotao{Variante: BotaoPrimario, Classe: "w-full"}) {
+			Criar chave de conexão
+		}
+	</form>
+}
+
+// ListaConexoes lista as chaves sem o segredo: nome, sufixo, permissão,
+// criação, último uso e validade (RF-16). As vencidas aparecem para poderem
+// ser desconectadas, mas não contam no limite.
+templ ListaConexoes(d DadosAssistentes, oob, focarTitulo bool) {
+	<section id={ idListaConexoes } aria-labelledby="conexoes-titulo" class="space-y-3" { atributosOOB(oob)... }>
+		<h2 id="conexoes-titulo" class="titulo-secao" { atributosTituloListaEmails(focarTitulo)... }>{ d.tituloLista() }</h2>
+		if len(d.Chaves) == 0 {
+			<p class="text-sm text-texto-secundario">Nenhuma conexão ainda.</p>
+		} else {
+			<ul class="divide-y divide-borda overflow-hidden rounded-2xl border border-borda bg-superficie shadow-cartao">
+				for _, c := range d.Chaves {
+					<li class="flex flex-wrap items-end justify-between gap-3 px-4 py-3 lg:px-5">
+						<div class="min-w-0 flex-1 space-y-0.5">
+							<p class="font-medium break-words">
+								{ c.Nome }
+								<span class="font-mono text-sm font-normal text-texto-suave">· { sufixoVisivel(c) }</span>
+							</p>
+							<p class="text-sm text-texto-secundario">{ c.Escopo.Rotulo() }</p>
+							<p class="text-xs text-texto-suave tabular-nums">{ criadaEUso(c, d.Agora) }</p>
+							<p class="text-xs text-texto-suave tabular-nums">
+								if c.Vencida(d.Agora) {
+									<span class="font-semibold text-texto-secundario">{ validadeChave(c, d.Agora) }</span>
+								} else {
+									{ validadeChave(c, d.Agora) }
+								}
+							</p>
+						</div>
+						<a
+							href={ templ.SafeURL(URLDesconectar(c.ID)) }
+							class="botao botao-secundario shrink-0"
+							{ atributosDesconectar(c)... }
+						>
+							Desconectar
+						</a>
+					</li>
+				}
+			</ul>
+		}
+	</section>
+}
+
+// RespostaDesconectar é a resposta htmx de POST …/desconectar: troca a lista
+// (foco no título dela quando a folha fecha), o formulário se ele saiu do
+// limite, e mostra o aviso por OOB (a folha fecha por hx-swap="none" e
+// HX-Trigger: fechar-folha).
+templ RespostaDesconectar(d DadosAssistentes, trocarForm bool, aviso OpAviso) {
+	@ListaConexoes(d, true, true)
+	if trocarForm {
+		@NovaConexao(d, true)
+	}
+	@AvisoOOB(aviso)
+}
+
+// FolhaDesconectar é a confirmação dentro do <dialog> (htmx); foco inicial em
+// [Cancelar].
+templ FolhaDesconectar(c domain.ChaveConexao) {
+	@ConteudoFolha("Desconectar") {
+		@corpoDesconectar(c, true)
+	}
+}
+
+// PaginaDesconectar é a mesma confirmação como página inteira (sem JS).
+templ PaginaDesconectar(p Pagina, c domain.ChaveConexao) {
+	@Base(semBarra(p)) {
+		<div class="mx-auto max-w-xl">
+			<div class="mb-4 flex flex-col items-start gap-1">
+				@Botao(OpBotao{Variante: BotaoFantasma, Href: templ.SafeURL(URLAssistentes), Classe: "-ml-2 px-2"}) {
+					@IconeX("size-5")
+					Cancelar
+				}
+				<h1 class="text-xl font-semibold">Desconectar</h1>
+			</div>
+			@Cartao("") {
+				@corpoDesconectar(c, false)
+			}
+		</div>
+	}
+}
+
+templ corpoDesconectar(c domain.ChaveConexao, emFolha bool) {
+	<div class="space-y-3">
+		<p class="text-lg font-semibold break-words">{ perguntaDesconectar(c) }</p>
+		if emFolha {
+			<p id={ IDFolhaDescricao } class="break-words">{ avisoDesconectar }</p>
+		} else {
+			<p class="break-words">{ avisoDesconectar }</p>
+		}
+	</div>
+	<div class="mt-6 flex flex-wrap items-center justify-between gap-3">
+		if emFolha {
+			@Botao(OpBotao{Variante: BotaoSecundario, Tipo: "button", Atributos: templ.Attributes{"data-fechar-folha": true, "autofocus": true}}) {
+				Cancelar
+			}
+		} else {
+			@Botao(OpBotao{Variante: BotaoSecundario, Href: templ.SafeURL(URLAssistentes)}) {
+				Cancelar
+			}
+		}
+		<form method="post" action={ templ.SafeURL(URLDesconectar(c.ID)) } { atributosFormDesconectar(c.ID, emFolha)... }>
+			@Botao(OpBotao{Variante: BotaoPerigo, Atributos: atributosRemoverConfirmar(emFolha)}) {
+				@IconeTrash2("size-5")
+				Desconectar
+			}
+		</form>
+	</div>
+}

@@ -35,7 +35,7 @@ func TestBancoRemoto(t *testing.T) {
 
 	// Começa do zero e confere que duas instâncias migrando juntas sobem sem erro
 	// e que as migrações são idempotentes.
-	for _, ddl := range []string{"DROP TABLE IF EXISTS emails_autorizados", "DROP TABLE IF EXISTS checkins_dia", "DROP TABLE IF EXISTS metas_anteriores", "DROP TABLE IF EXISTS atividades", "DROP TABLE IF EXISTS usuarios", "DROP TABLE IF EXISTS goose_db_version"} {
+	for _, ddl := range []string{"DROP TABLE IF EXISTS tokens_api", "DROP TABLE IF EXISTS emails_autorizados", "DROP TABLE IF EXISTS checkins_dia", "DROP TABLE IF EXISTS metas_anteriores", "DROP TABLE IF EXISTS atividades", "DROP TABLE IF EXISTS usuarios", "DROP TABLE IF EXISTS goose_db_version"} {
 		if _, err := sqlDB.ExecContext(ctx, ddl); err != nil {
 			t.Fatal(err)
 		}
@@ -107,12 +107,21 @@ func TestBancoRemoto(t *testing.T) {
 	// Check-in: upsert INSERT … SELECT … ON CONFLICT e a guarda do tipo (RN-11).
 	testarCheckins(t, sqlDB, st)
 	testarSomarSubtrair(t, st)
+	testarArquivadasComRegistro(t, st)
 
 	// Excluir: a contagem da confirmação e a cascata (checkins_dia, metas_anteriores).
 	testarExcluir(t, sqlDB, st)
 
 	// Allow list: UNIQUE sem maiúsculas, limite de 500 e ultimo_login_em.
 	testarEmailsAutorizados(t, sqlDB)
+
+	// Chaves de conexão: limite atômico de 5 ativas (em paralelo), CHECKs,
+	// isolamento, 1×/h do último uso e o trigger apaga_tokens_ao_remover_email.
+	var gatilhoTokens int
+	if err := sqlDB.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE type = 'trigger' AND name = 'apaga_tokens_ao_remover_email'").Scan(&gatilhoTokens); err != nil || gatilhoTokens != 1 {
+		t.Fatalf("trigger apaga_tokens_ao_remover_email: %d (%v)", gatilhoTokens, err)
+	}
+	testarChaves(t, sqlDB, st)
 
 	// Transação em lote: um comando que falha desfaz os anteriores.
 	tx, err := sqlDB.BeginTx(ctx, nil)
@@ -145,7 +154,7 @@ func TestBancoRemoto(t *testing.T) {
 	}
 
 	// Limpa, para não deixar nada num banco de verdade.
-	for _, ddl := range []string{"DROP TABLE emails_autorizados", "DROP TABLE checkins_dia", "DROP TABLE metas_anteriores", "DROP TABLE atividades", "DROP TABLE usuarios", "DROP TABLE goose_db_version"} {
+	for _, ddl := range []string{"DROP TABLE tokens_api", "DROP TABLE emails_autorizados", "DROP TABLE checkins_dia", "DROP TABLE metas_anteriores", "DROP TABLE atividades", "DROP TABLE usuarios", "DROP TABLE goose_db_version"} {
 		if _, err := sqlDB.ExecContext(ctx, ddl); err != nil {
 			t.Fatal(err)
 		}

@@ -1,10 +1,10 @@
 package handlers
 
 import (
-	"maps"
 	"net/http"
 	"net/url"
 
+	"checkin/internal/app"
 	"checkin/internal/domain"
 	"checkin/internal/web/views"
 )
@@ -34,29 +34,11 @@ func (h *Handlers) diaDoEditor(w http.ResponseWriter, r *http.Request, hoje doma
 	return a, dia, true
 }
 
-// historicoDia lê as versões anteriores da meta e todo o histórico de
-// registros da atividade (a meta da época do dia e a sequência).
-func (h *Handlers) historicoDia(r *http.Request, a domain.Atividade) ([]domain.VersaoMeta, domain.Registros, error) {
-	u := usuario(r)
-	anteriores, err := h.store.ListarMetasAnteriores(r.Context(), u.ID, a.ID)
-	if err != nil {
-		return nil, nil, err
-	}
-	registros, err := h.store.ListarCheckinsAtividade(r.Context(), u.ID, a.ID)
-	if err != nil {
-		return nil, nil, err
-	}
-	if registros == nil {
-		registros = domain.Registros{}
-	}
-	return anteriores, registros, nil
-}
-
-func opDia(a domain.Atividade, anteriores []domain.VersaoMeta, r domain.Registros, dia, hoje domain.Data) views.OpDia {
+func opDia(a domain.Atividade, hist app.HistoricoAtividade, dia, hoje domain.Data) views.OpDia {
 	return views.OpDia{
 		Atividade: a, Dia: dia, Hoje: hoje,
-		Meta:  domain.MetaDoCard(domain.MetaDaEpoca(a, anteriores), dia, hoje),
-		Valor: r[dia],
+		Meta:  domain.MetaDoCard(domain.MetaDaEpoca(a, hist.Anteriores), dia, hoje),
+		Valor: hist.Registros[dia],
 	}
 }
 
@@ -70,12 +52,12 @@ func (h *Handlers) EditorDia(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	anteriores, registros, err := h.historicoDia(r, a)
+	hist, err := h.app.LerHistoricoAtividade(r.Context(), usuario(r).ID, a)
 	if err != nil {
 		h.erroInterno(w, r, err)
 		return
 	}
-	o := opDia(a, anteriores, registros, dia, hoje)
+	o := opDia(a, hist, dia, hoje)
 	if ehHTMX(r) {
 		h.render(w, r, http.StatusOK, views.FolhaDia(o))
 		return
@@ -85,7 +67,7 @@ func (h *Handlers) EditorDia(w http.ResponseWriter, r *http.Request) {
 }
 
 // SalvarDia: POST /atividades/{id}/dias/{AAAA-MM-DD} — define o total do
-// dia com DefinirCheckin (RF-12). Campos: Sim/não, feito=1|0; Contagem e
+// dia com app.DefinirTotalDia (RF-12). Campos: Sim/não, feito=1|0; Contagem e
 // Quantidade, total (o "Total do dia") ou acao=zerar. Total inválido → 422
 // com o erro no campo (na folha com htmx; a página sem JS). Mesmas regras de
 // data e arquivada do GET.
@@ -123,22 +105,12 @@ func (h *Handlers) SalvarDia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	anteriores, registros, err := h.historicoDia(r, a)
+	res, err := h.app.DefinirTotalDia(r.Context(), usuario(r).ID, a, dia, total, hoje)
 	if err != nil {
-		h.erroInterno(w, r, err)
+		h.naoGravou(w, r, err)
 		return
 	}
-	u := usuario(r)
-	total, err = h.store.DefinirCheckin(r.Context(), u.ID, a.ID, dia, total)
-	if !h.gravou(w, r, err) {
-		return
-	}
-	metaEm := domain.MetaDaEpoca(a, anteriores)
-	antes := domain.AvaliarSequencia(a, metaEm, registros, hoje)
-	depois := maps.Clone(registros)
-	depois[dia] = total
-	hist := domain.MontarHistorico(a, anteriores, depois, domain.InicioMes(dia), hoje)
-	recuperada := domain.SequenciaRecuperada(antes, hist.Hoje.Sequencia)
+	recuperada := res.Recuperada
 
 	if !ehHTMX(r) {
 		destino := views.URLCalendarioDia(a.ID, dia, hoje)
@@ -159,21 +131,21 @@ func (h *Handlers) SalvarDia(w http.ResponseWriter, r *http.Request) {
 	}
 	var aviso views.OpAviso
 	if recuperada {
-		aviso = views.OpAviso{Tipo: views.AvisoSucesso, Mensagem: views.MensagemSequenciaRecuperada(hist.Hoje.Sequencia)}
+		aviso = views.OpAviso{Tipo: views.AvisoSucesso, Mensagem: views.MensagemSequenciaRecuperada(res.Historico.Hoje.Sequencia)}
 	}
-	op := views.OpAtividade{Atividade: a, Anteriores: anteriores, Historico: hist, Hoje: hoje}
+	op := views.OpAtividade{Atividade: a, Anteriores: res.Anteriores, Historico: res.Historico, Hoje: hoje}
 	h.render(w, r, http.StatusOK, views.RespostaDia(op, aviso))
 }
 
 // totalInvalido responde 422 com o erro no "Total do dia": na folha (htmx,
 // troca o conteúdo dela e a mantém aberta) ou a página sem JS.
 func (h *Handlers) totalInvalido(w http.ResponseWriter, r *http.Request, a domain.Atividade, dia, hoje domain.Data, msg string) {
-	anteriores, registros, err := h.historicoDia(r, a)
+	hist, err := h.app.LerHistoricoAtividade(r.Context(), usuario(r).ID, a)
 	if err != nil {
 		h.erroInterno(w, r, err)
 		return
 	}
-	o := opDia(a, anteriores, registros, dia, hoje)
+	o := opDia(a, hist, dia, hoje)
 	o.Digitado, o.Erro = r.PostForm.Get(domain.CampoTotalDia), msg
 	if ehHTMX(r) {
 		w.Header().Set("HX-Retarget", "#"+views.IDFolhaConteudo)

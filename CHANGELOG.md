@@ -13,6 +13,14 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ## [Não lançado]
 
+## [0.6.0] - 2026-12-18
+
+### Adicionado
+
+- **Assistentes de IA** na Conta: em "Assistentes de IA ›", crie uma chave de conexão com um nome, o que o assistente pode fazer ("Consultar e registrar" ou "Só consultar") e a validade (90 dias, 1 ano ou sem vencimento). O endereço e a chave aparecem uma única vez, com [Copiar]; recarregar a página não os mostra de novo. A lista mostra cada conexão com o final da chave, a permissão, quando foi criada, o último uso e a validade, e [Desconectar] corta o acesso do assistente em até 1 minuto, sem mexer nos seus check-ins. Até 5 conexões ativas por pessoa; quem sai da lista de e-mails autorizados perde as chaves.
+- **Assistentes de IA consultam o CheckIn**: com a chave, um assistente compatível com MCP conecta no endereço `/mcp` e pode ver um dia (o que falta hoje, como foi ontem), listar suas atividades e ver o histórico de até 31 dias, com datas, totais, situação e sequência calculados pelo app no horário de Brasília e num tom sem culpa. Sem a chave, ou com chave vencida, desconectada ou de quem saiu da lista de e-mails autorizados, o acesso é recusado; a sessão do navegador nunca vale ali.
+- **Assistentes de IA registram check-ins**: com uma chave "Consultar e registrar", o assistente marca um Sim/não, soma ou tira de uma contagem ou quantidade ("bebi 500 ml", "tira 1 copo") e corrige o total de um dia, de 2000 até hoje (inclusive zerar), com a mesma regra do app para números (até 2 casas decimais, sem arredondar). Cada registro volta com o total anterior e o novo, o progresso como na Hoje, a sequência e a celebração serena quando fecha o dia, a semana ou bate o recorde. Uma chave "Só consultar" não registra. Se o assistente fizer pedidos demais em pouco tempo, ele recebe um aviso para esperar alguns segundos.
+
 ## [0.5.0] - 2026-12-17
 
 ### Adicionado
@@ -94,7 +102,8 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 - Banco Turso/libSQL remoto (`TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`); o SQLite em arquivo continua para dev e Docker/VPS. Como o Turso por HTTP não guarda sessão, não há transações interativas: as do goose vão num lote atômico e a criação de atividade com limite é um comando SQL só.
 - Deploy na Vercel como Container: só `main` (produção) e `develop` (preview) fazem deploy. Na produção o app recusa subir sem Turso; no preview sem Turso usa um SQLite descartável e roda sem login. A `BASE_URL` e o commit vêm do ambiente da Vercel.
 
-[Não lançado]: https://github.com/rkenjiak/checkin/compare/v0.5.0...develop
+[Não lançado]: https://github.com/rkenjiak/checkin/compare/v0.6.0...develop
+[0.6.0]: https://github.com/rkenjiak/checkin/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/rkenjiak/checkin/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/rkenjiak/checkin/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/rkenjiak/checkin/compare/v0.2.0...v0.3.0

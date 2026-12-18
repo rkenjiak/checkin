@@ -17,6 +17,7 @@ func TestCheckins(t *testing.T) {
 	db, st := abrirMemoria(t)
 	testarCheckins(t, db, st)
 	testarSomarSubtrair(t, st)
+	testarArquivadasComRegistro(t, st)
 }
 
 // testarCheckins roda nos dois drivers (local e libSQL): o upsert
@@ -257,5 +258,79 @@ func testarSomarSubtrair(t *testing.T, st *store.Store) {
 	}
 	if regs, err := st.ListarCheckinsDesde(ctx, u.ID, dia(1)); err != nil || !reflect.DeepEqual(regs[agua.ID], quero) {
 		t.Errorf("arquivada mudou os registros: %v (%v)", regs[agua.ID], err)
+	}
+}
+
+// testarArquivadasComRegistro roda nos dois drivers: as arquivadas com
+// registro no período, já com as metas anteriores e todo o histórico de
+// registros, numa consulta (docs/MCP.md §5.3); nada de ativas, de arquivadas
+// sem registro no período, de valor 0 nem de outro usuário.
+func testarArquivadasComRegistro(t *testing.T, st *store.Store) {
+	t.Helper()
+	ctx := context.Background()
+	dia := func(d int) domain.Data { return domain.NovaData(2026, time.December, d) }
+	u, err := st.SalvarUsuario(ctx, "arquivadas-registro@exemplo.com", "Arq")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bia, err := st.SalvarUsuario(ctx, "bia-arquivadas-registro@exemplo.com", "Bia")
+	if err != nil {
+		t.Fatal(err)
+	}
+	criar := func(uid int64, d domain.DadosAtividade, registros map[int]domain.Centesimos) domain.Atividade {
+		t.Helper()
+		a, err := st.CriarAtividade(ctx, uid, d, dia(1))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for n, v := range registros {
+			if _, err := st.DefinirCheckin(ctx, uid, a.ID, dia(n), v); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return a
+	}
+	arquivar := func(uid, id int64) {
+		t.Helper()
+		if _, err := st.ArquivarAtividade(ctx, uid, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	copos := criar(u.ID, dados(t, domain.EntradaAtividade{Nome: "Copos", Tipo: "CONTAGEM", ModoMeta: "DIARIA", AlvoDia: "5"}),
+		map[int]domain.Centesimos{3: 2_00, 10: 6_00})
+	// Meta nova em 08/12: a versão anterior vem na mesma linha.
+	if _, err := st.AtualizarAtividade(ctx, u.ID, copos.ID,
+		dados(t, domain.EntradaAtividade{Nome: "Copos", Tipo: "CONTAGEM", ModoMeta: "DIARIA", AlvoDia: "8"}), dia(8)); err != nil {
+		t.Fatal(err)
+	}
+	arquivar(u.ID, copos.ID)
+	antiga := criar(u.ID, simNao(t, "Antiga"), map[int]domain.Centesimos{1: domain.ValorFeito})
+	arquivar(u.ID, antiga.ID)
+	zerada := criar(u.ID, simNao(t, "Zerada"), map[int]domain.Centesimos{7: 0})
+	arquivar(u.ID, zerada.ID)
+	criar(u.ID, simNao(t, "Ativa"), map[int]domain.Centesimos{7: domain.ValorFeito})
+	daBia := criar(bia.ID, simNao(t, "Da Bia"), map[int]domain.Centesimos{7: domain.ValorFeito})
+	arquivar(bia.ID, daBia.ID)
+
+	atividades, anteriores, registros, err := st.ListarArquivadasComRegistro(ctx, u.ID, dia(5), dia(10))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(atividades) != 1 || atividades[0].ID != copos.ID || !atividades[0].Arquivada() {
+		t.Fatalf("arquivadas com registro em 05–10/12 = %+v, quero só Copos", atividades)
+	}
+	if quero := (domain.Registros{dia(3): 2_00, dia(10): 6_00}); !maps.Equal(registros[copos.ID], quero) {
+		t.Errorf("registros de Copos = %v, quero %v (o histórico inteiro)", registros[copos.ID], quero)
+	}
+	if v := anteriores[copos.ID]; len(v) != 1 || v[0].AlvoDia != 5_00 || v[0].Ate != dia(8) {
+		t.Errorf("metas anteriores de Copos = %+v", v)
+	}
+	// Limites inclusivos; fora do período, nada.
+	if as, _, _, err := st.ListarArquivadasComRegistro(ctx, u.ID, dia(1), dia(1)); err != nil || len(as) != 1 || as[0].ID != antiga.ID {
+		t.Errorf("em 01/12 = %+v (%v), quero só Antiga", as, err)
+	}
+	if as, _, _, err := st.ListarArquivadasComRegistro(ctx, u.ID, dia(11), dia(31)); err != nil || len(as) != 0 {
+		t.Errorf("em 11–31/12 = %+v (%v), quero nenhuma", as, err)
 	}
 }

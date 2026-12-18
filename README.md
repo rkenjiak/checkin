@@ -38,5 +38,6 @@ make release versao=0.2.0   # gitflow: abre release/0.2.0 e o PR para main
 - [docs/IDENTIDADE_VISUAL.md](docs/IDENTIDADE_VISUAL.md): identidade "Caderno Vivo": voz, paleta, tipografia, ícones e tokens do Tailwind.
 - [docs/BACKLOG.md](docs/BACKLOG.md): épicos, roadmap e issues em ordem de execução até a 1.0.
 - [docs/ARQUITETURA.md](docs/ARQUITETURA.md): decisões técnicas, modelo de dados, rotas, convenções, segurança e deploy.
+- [docs/MCP.md](docs/MCP.md): contrato do servidor MCP (transporte, autenticação, tools, erros e limites).
 - [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md): gitflow, Conventional Commits, changelog e releases.
 - [CHANGELOG.md](CHANGELOG.md): o que mudou em cada versão.

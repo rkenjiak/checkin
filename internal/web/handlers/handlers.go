@@ -1,5 +1,5 @@
 // Package handlers tem os handlers HTTP. Cada um segue o mesmo roteiro:
-// parse → valida (domain) → grava (store) → renderiza (views).
+// parse → valida (domain) → caso de uso (app) ou store → renderiza (views).
 // Requisições htmx recebem só o fragmento; as demais, a página inteira ou um
 // redirect 303 (progressive enhancement).
 package handlers
@@ -19,6 +19,7 @@ import (
 	"github.com/a-h/templ"
 
 	"checkin"
+	"checkin/internal/app"
 	"checkin/internal/auth"
 	"checkin/internal/domain"
 	"checkin/internal/store"
@@ -28,21 +29,35 @@ import (
 // Handlers reúne as dependências dos handlers.
 type Handlers struct {
 	store   *store.Store
+	app     *app.Servico // casos de uso de Hoje, check-in, correção e histórico
 	sessoes *auth.Sessoes
 	acesso  *auth.Acesso
+	tokens  *auth.Tokens
+	agora   func() time.Time // relógio (criação e validade das chaves)
 	semAuth bool
+	https   bool
+	baseURL string
 	log     *slog.Logger
 	versao  string
 	commit  string
-	agora   func() time.Time
 }
 
 // Deps são as dependências para criar os handlers.
 type Deps struct {
-	Store   *store.Store
+	Store *store.Store
+	// App são os casos de uso, compartilhados com o MCP; nil = criado
+	// aqui sobre o Store, com o relógio Agora.
+	App     *app.Servico
 	Sessoes *auth.Sessoes
 	Acesso  *auth.Acesso
+	// Tokens gera, verifica e desconecta as chaves de conexão (MCP).
+	Tokens  *auth.Tokens
 	SemAuth bool
+	// HTTPS liga Secure no cookie flash da chave nova.
+	HTTPS bool
+	// BaseURL é a origem pública do app (endereço do /mcp mostrado ao criar
+	// uma chave); vazia = deduzida da requisição.
+	BaseURL string
 	Log     *slog.Logger
 	Versao  string
 	Commit  string
@@ -56,15 +71,22 @@ func Novo(d Deps) *Handlers {
 	if agora == nil {
 		agora = time.Now
 	}
+	svc := d.App
+	if svc == nil {
+		svc = app.Novo(d.Store, agora)
+	}
 	return &Handlers{
-		store: d.Store, sessoes: d.Sessoes, acesso: d.Acesso, semAuth: d.SemAuth,
+		store: d.Store, app: svc,
+		sessoes: d.Sessoes, acesso: d.Acesso, tokens: d.Tokens, semAuth: d.SemAuth,
+		https: d.HTTPS, baseURL: strings.TrimRight(d.BaseURL, "/"),
 		log: d.Log, versao: d.Versao, commit: d.Commit, agora: agora,
 	}
 }
 
-// hoje é a data de São Paulo no momento da requisição (RN-01). Cada handler
-// chama uma vez e passa adiante: o domínio não lê o relógio.
-func (h *Handlers) hoje() domain.Data { return domain.DataDe(h.agora()) }
+// hoje é a data de São Paulo no momento da requisição (RN-01), pelo relógio
+// dos casos de uso. Cada handler chama uma vez e passa adiante: o domínio
+// não lê o relógio.
+func (h *Handlers) hoje() domain.Data { return h.app.Hoje() }
 
 // ehHTMX informa se a requisição veio do htmx (e espera só um fragmento).
 func ehHTMX(r *http.Request) bool {
@@ -88,6 +110,7 @@ var avisos = map[string]views.OpAviso{
 	avisoExcluida:        {Tipo: views.AvisoSucesso, Mensagem: "Atividade excluída."},
 	avisoEmailAdicionado: {Tipo: views.AvisoSucesso, Mensagem: "E-mail adicionado."},
 	avisoEmailRemovido:   {Tipo: views.AvisoSucesso, Mensagem: "E-mail removido."},
+	avisoDesconectada:    {Tipo: views.AvisoSucesso, Mensagem: "Conexão desconectada."},
 }
 
 const (
@@ -95,6 +118,7 @@ const (
 	avisoExcluida        = "excluida"
 	avisoEmailAdicionado = "email-adicionado"
 	avisoEmailRemovido   = "email-removido"
+	avisoDesconectada    = "desconectada"
 )
 
 // comAviso acrescenta aviso=<chave> à query do destino de um redirect.
@@ -133,7 +157,7 @@ func abaDoCaminho(caminho string) views.Aba {
 		return views.AbaHoje
 	case caminho == views.URLAtividades || strings.HasPrefix(caminho, views.URLAtividades+"/"):
 		return views.AbaAtividades
-	case caminho == views.URLConta || caminho == views.URLNovidades ||
+	case caminho == views.URLConta || strings.HasPrefix(caminho, views.URLConta+"/") || caminho == views.URLNovidades ||
 		caminho == views.URLAdmin || strings.HasPrefix(caminho, views.URLAdmin+"/"):
 		return views.AbaConta
 	}

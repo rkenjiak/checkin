@@ -122,9 +122,15 @@ func (h *Handlers) RemoverEmailAutorizado(w http.ResponseWriter, r *http.Request
 	}))
 }
 
+// invalidarAcesso descarta o cache da allow list e o das chaves de conexão
+// (o trigger apaga as chaves de quem sai da lista: uma chave em cache não pode
+// voltar a valer se o e-mail for readicionado logo depois).
 func (h *Handlers) invalidarAcesso() {
 	if h.acesso != nil {
 		h.acesso.Invalidar()
+	}
+	if h.tokens != nil {
+		h.tokens.Invalidar()
 	}
 }
 

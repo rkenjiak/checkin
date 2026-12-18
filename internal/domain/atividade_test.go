@@ -264,3 +264,31 @@ func TestPrimeiroNome(t *testing.T) {
 		t.Errorf("PrimeiroNome = %q", got)
 	}
 }
+
+func TestProgressoDia(t *testing.T) {
+	agua := domain.Atividade{Tipo: domain.TipoQuantidade, Unidade: "ml"}
+	copos := domain.Atividade{Tipo: domain.TipoContagem}
+	ler := domain.Atividade{Tipo: domain.TipoSimNao}
+	diaria := domain.Meta{Modo: domain.MetaDiaria, AlvoDia: 2000_00}
+	semMeta := domain.Meta{Modo: domain.MetaSemMeta}
+	for _, c := range []struct {
+		a    domain.Atividade
+		m    domain.Meta
+		v    domain.Centesimos
+		quer string
+	}{
+		{agua, diaria, 1250_00, "1.250 de 2.000 ml"},
+		{agua, diaria, 2000_00, "2.000 de 2.000 ml"},
+		{agua, diaria, 2300_00, "2.300 de 2.000 ml ✓"},
+		{agua, diaria, 0, "0 de 2.000 ml"},
+		{agua, semMeta, 5_20, "5,2 ml"},
+		{agua, semMeta, 0, "Sem registro"},
+		{copos, domain.Meta{Modo: domain.MetaSemanal, AlvoDia: 8_00, VezesSemana: 3}, 3_00, "3 de 8 vezes"},
+		{ler, diaria, domain.ValorFeito, "Feito"},
+		{ler, semMeta, 0, "Sem registro"},
+	} {
+		if got := c.a.ProgressoDia(c.m, c.v); got != c.quer {
+			t.Errorf("ProgressoDia(%s, %v, %d) = %q, quero %q", c.a.Tipo, c.m.Modo, c.v, got, c.quer)
+		}
+	}
+}

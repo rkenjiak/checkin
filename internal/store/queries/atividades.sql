@@ -108,3 +108,29 @@ WHERE id = @id AND usuario_id = @usuario_id;
 SELECT count(*) FROM checkins_dia AS c
 JOIN atividades AS a ON a.id = c.atividade_id
 WHERE c.atividade_id = @atividade_id AND a.usuario_id = @usuario_id AND c.valor > 0;
+
+-- name: ListarArquivadasComRegistro :many
+-- As atividades arquivadas que tem registro (valor > 0) entre inicio e fim,
+-- com as versoes anteriores da meta (como ListarAtividadesComMetas) e, numa
+-- segunda coluna JSON, todos os registros delas ([[data, valor], ...]): o
+-- historico de um periodo sem atividade_id inclui as arquivadas com registro
+-- no intervalo (docs/MCP.md 5.3) em UMA consulta a mais, sem N+1 (RNF-04).
+SELECT sqlc.embed(a),
+       CAST(coalesce((
+           SELECT json_group_array(json_array(m.id, m.desde, m.ate, m.modo_meta, m.alvo_dia, m.vezes_semana, m.dias_semana))
+           FROM metas_anteriores AS m
+           WHERE m.atividade_id = a.id
+       ), '[]') AS TEXT) AS metas_anteriores,
+       CAST(coalesce((
+           SELECT json_group_array(json_array(c.data, c.valor))
+           FROM checkins_dia AS c
+           WHERE c.atividade_id = a.id AND c.valor > 0
+       ), '[]') AS TEXT) AS checkins
+FROM atividades AS a
+WHERE a.usuario_id = @usuario_id
+  AND a.arquivada_em IS NOT NULL
+  AND EXISTS (
+      SELECT 1 FROM checkins_dia AS p
+      WHERE p.atividade_id = a.id AND p.valor > 0
+        AND p.data >= CAST(@inicio AS TEXT) AND p.data <= CAST(@fim AS TEXT))
+ORDER BY a.nome_chave, a.id;
