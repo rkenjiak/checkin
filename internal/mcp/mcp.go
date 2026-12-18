@@ -30,6 +30,8 @@ import (
 )
 
 const (
+	// tempoMaxUso limita a gravação do último uso da chave.
+	tempoMaxUso = 5 * time.Second
 	// Caminho é onde o servidor MCP é montado.
 	Caminho = "/mcp"
 	// MaxCorpo é o maior corpo de requisição aceito (docs/MCP.md §2).
@@ -59,6 +61,8 @@ type Servidor struct {
 	log    *slog.Logger
 	logSDK *slog.Logger // só Warn ou acima (ver logDoSDK)
 	limite *limitador   // limite de uso por chave (RN-34)
+	// tempoUso limita a gravação do último uso, que a resposta espera.
+	tempoUso time.Duration
 
 	leitura, escrita *sdk.Server
 	sdk              http.Handler // transporte do SDK, atrás do Bearer
@@ -80,7 +84,8 @@ func Novo(d Deps) *Servidor {
 	}
 	s := &Servidor{
 		app: d.App, tokens: d.Tokens, log: log, logSDK: logDoSDK(log),
-		limite: novoLimitador(requisicoesPorMinuto, rajadaPorChave, agora),
+		limite:   novoLimitador(requisicoesPorMinuto, rajadaPorChave, agora),
+		tempoUso: tempoMaxUso,
 	}
 	s.leitura = s.novoServidor(d.Versao, domain.EscopoLeitura)
 	s.escrita = s.novoServidor(d.Versao, domain.EscopoEscrita)
@@ -214,7 +219,10 @@ func (s *Servidor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// a consulta; o cancelamento do cliente não a interrompe.
 	var uso sync.WaitGroup
 	uso.Go(func() {
-		ctx := context.WithoutCancel(r.Context())
+		// Com limite próprio: a resposta espera esta gravação, e um banco
+		// pendurado não pode segurar a requisição indefinidamente.
+		ctx, cancelar := context.WithTimeout(context.WithoutCancel(r.Context()), s.tempoUso)
+		defer cancelar()
 		if err := s.tokens.RegistrarUso(ctx, cred); err != nil {
 			s.log.WarnContext(ctx, "mcp: registrar último uso da chave", "chave_id", cred.ChaveID, "erro", err)
 		}

@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strconv"
 	"strings"
@@ -162,14 +164,41 @@ func resultadoOK(v any) (*sdk.CallToolResult, error) {
 // recebido.
 type argumentos map[string]json.RawMessage
 
-// lerArgumentos lê o objeto de argumentos e recusa campos fora da lista
+// lerArgumentos lê o objeto de argumentos token a token: recusa campo
+// repetido (json.Unmarshal ficaria com o último, e {"valor":5.255,"valor":1}
+// esconderia o inválido), tokens depois do objeto e campos fora da lista
 // (additionalProperties: false).
 func lerArgumentos(bruto json.RawMessage, campos ...string) (argumentos, error) {
 	args := argumentos{}
-	if b := bytes.TrimSpace(bruto); len(b) > 0 && !bytes.Equal(b, []byte("null")) {
-		if err := json.Unmarshal(b, &args); err != nil {
-			return nil, erroValor("Os argumentos precisam ser um objeto JSON.")
+	b := bytes.TrimSpace(bruto)
+	if len(b) == 0 || bytes.Equal(b, []byte("null")) {
+		return args, nil
+	}
+	naoObjeto := erroValor("Os argumentos precisam ser um objeto JSON.")
+	dec := json.NewDecoder(bytes.NewReader(b))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil, naoObjeto
+	}
+	for dec.More() {
+		t, err := dec.Token()
+		if err != nil {
+			return nil, naoObjeto
 		}
+		k, _ := t.(string) // dentro de um objeto, a chave é sempre string
+		var v json.RawMessage
+		if err := dec.Decode(&v); err != nil {
+			return nil, naoObjeto
+		}
+		if _, ok := args[k]; ok {
+			return nil, erroValor(fmt.Sprintf("Campo repetido: %s.", k))
+		}
+		args[k] = v
+	}
+	if t, err := dec.Token(); err != nil || t != json.Delim('}') {
+		return nil, naoObjeto
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return nil, naoObjeto
 	}
 	for k := range args {
 		if !slices.Contains(campos, k) {
@@ -187,16 +216,32 @@ func lerArgumentos(bruto json.RawMessage, campos ...string) (argumentos, error) 
 
 func (a argumentos) tem(campo string) bool { _, ok := a[campo]; return ok }
 
-// id lê o atividade_id: um inteiro positivo.
+// id lê o atividade_id: um inteiro JSON (2.0 vale 2, como no JSON Schema
+// integer). Texto, booleano, fração ou expoente: VALOR_INVALIDO (o formato
+// está errado, não a atividade). Inteiro ≤ 0 (ou grande demais) não existe:
+// ATIVIDADE_NAO_ENCONTRADA.
 func (a argumentos) id() (int64, error) {
-	bruto, ok := a["atividade_id"]
-	if !ok {
-		return 0, erroTool{
-			Codigo: codigoValorInvalido, Mensagem: "Informe atividade_id.",
+	formato := func(msg string) error {
+		return erroTool{
+			Codigo: codigoValorInvalido, Mensagem: msg,
 			Sugestao: "Chame listar_atividades para descobrir o atividade_id.",
 		}
 	}
-	n, err := strconv.ParseInt(string(bytes.TrimSpace(bruto)), 10, 64)
+	bruto, ok := a["atividade_id"]
+	if !ok {
+		return 0, formato("Informe atividade_id.")
+	}
+	s := string(bytes.TrimSpace(bruto))
+	if !json.Valid(bruto) || s == "" || (s[0] != '-' && (s[0] < '0' || s[0] > '9')) || strings.ContainsAny(s, "eE") {
+		return 0, formato("atividade_id deve ser um número inteiro JSON (não texto), como 17.")
+	}
+	if inteira, fracao, ok := strings.Cut(s, "."); ok {
+		if strings.Trim(fracao, "0") != "" {
+			return 0, formato("atividade_id deve ser um número inteiro JSON (sem fração), como 17.")
+		}
+		s = inteira
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
 	if err != nil || n <= 0 {
 		return 0, erroAtividadeNaoEncontrada
 	}

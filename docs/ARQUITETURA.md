@@ -288,7 +288,7 @@ Só `GET` e `POST`, para que tudo funcione também sem JavaScript.
     `auth.Acesso.PodeEntrar(email)` (RN-25, RN-30). Sem `resource_metadata` no
     401 enquanto houver só PAT (Q12).
   - **Rate limit por chave (RN-34)**: em memória, por instância
-    (`golang.org/x/time/rate`, 30 req/min com rajada de 10), aplicado logo
+    (`golang.org/x/time/rate`, 30 req/min com rajada de 20), aplicado logo
     depois de conferir a chave e antes de qualquer trabalho e do último uso;
     acima disso, `429` em JSON com `Retry-After`. Limitadores ociosos são
     varridos no máximo 1× por minuto. Com várias instâncias (serverless), o
@@ -297,7 +297,8 @@ Só `GET` e `POST`, para que tudo funcione também sem JavaScript.
   - **Último uso em paralelo**: `RegistrarUso` roda num `sync.WaitGroup.Go`
     junto com a requisição; o `ResponseWriter` embrulhado espera o
     `WaitGroup` antes do primeiro byte, então nada fica rodando depois da
-    resposta (o serverless congela o processo).
+    resposta (o serverless congela o processo). A gravação tem timeout
+    próprio de 5 s, para um banco pendurado não prender a requisição.
   - **Escritas sem cancelamento**: `registrar_checkin` e `corrigir_dia` rodam
     com `context.WithoutCancel` (limite próprio de 20 s): o cliente que
     desiste no meio não deixa a escrita pela metade nem sem recibo no banco.

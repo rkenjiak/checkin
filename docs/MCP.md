@@ -92,22 +92,26 @@ Princípios do contrato:
 - **Limite por conta (RN-28):** até **5 chaves ativas** por usuário (inserção
   atômica em 1 comando SQL).
 - **Rate limit (RN-34):** limite por chave em memória, por instância
-  (`golang.org/x/time/rate`): **30 requisições por minuto, rajada de 10**.
+  (`golang.org/x/time/rate`): **30 requisições por minuto sustentadas, rajada
+  de 20** (conectar já gasta 3: `initialize`, `notifications/initialized` e
+  `tools/list`; e uma frase como "bebi água, li, corri…" dispara vários
+  check-ins juntos).
   Conta toda requisição autenticada (`initialize`, `tools/list` e
   `tools/call`) e é aplicado logo depois de conferir a chave, **antes** de
   qualquer trabalho e do registro de último uso (a requisição recusada não vai
   ao banco). Acima do limite: `429 Too Many Requests` em JSON com
   `Retry-After` (segundos inteiros, arredondados para cima) e corpo
   `{ "erro": "LIMITE_DE_USO", "mensagem": "<pt-BR>" }`. A recusa não consome
-  a cota. Limitadores parados pelo tempo de encher a rajada (20 s) são
+  a cota. Limitadores parados pelo tempo de encher a rajada (40 s) são
   apagados numa varredura feita no máximo 1× por minuto, então a memória não
   cresce com chaves que deixaram de ser usadas.
 - **Último uso (`ultimo_uso_em`):** gravado no máximo **1× por hora** (guarda
   em memória + `WHERE` condicional no SQL), em paralelo com a requisição
   (`sync.WaitGroup.Go`) e aguardado antes de responder: o primeiro byte da
   resposta espera a gravação terminar — nunca goroutine solta após a resposta
-  (serverless congela o processo). Uma falha aqui só vai para o log; o
-  cancelamento do cliente não a interrompe.
+  (serverless congela o processo). A gravação tem limite próprio de **5 s**:
+  um banco pendurado atrasa a resposta só até esse limite. Uma falha aqui só
+  vai para o log (Warn); o cancelamento do cliente não a interrompe.
 
 ## 4. Instruções do servidor (`InitializeResult.instructions`)
 
@@ -252,8 +256,17 @@ Registra **uma** atividade em **um** dia (sem lote no MVP).
   `VALOR_INVALIDO` (sem arredondar). Também dão `VALOR_INVALIDO`: número
   negativo, notação científica (`1e3`), número em texto (`"250"`), decimal em
   `CONTAGEM`, `0` em `somar`/`subtrair` e valores acima do teto. Campo fora
-  do schema (inclusive `usuario_id`) ou argumento obrigatório ausente também
-  é `VALOR_INVALIDO`, com a mensagem dizendo qual.
+  do schema (inclusive `usuario_id`), campo repetido no objeto
+  (`{"valor":100,"valor":200}` → "Campo repetido: valor.", em vez de valer o
+  último), argumento obrigatório ausente ou argumentos que não são um único
+  objeto JSON também são `VALOR_INVALIDO`, com a mensagem dizendo qual.
+- **`atividade_id`:** inteiro JSON; `2.0` vale `2` (como no JSON Schema
+  `integer`). Texto (`"2"`), booleano, fração (`2.5`) ou expoente dão
+  `VALOR_INVALIDO` ("atividade_id deve ser um número inteiro JSON…"), para a
+  LLM não concluir que a atividade não existe; inteiro ≤ 0 ou inexistente dá
+  `ATIVIDADE_NAO_ENCONTRADA`. Nas tools de leitura, o formato errado é
+  recusado antes pela validação de schema do SDK (erro de validação em
+  `isError`, sem código).
 - **Comportamento:**
   - `somar` usa `SomarCheckin` (incremento atômico em 1 SQL).
   - `subtrair` usa `SubtrairCheckin` (piso 0): `total_anterior` mostra o que
@@ -342,10 +355,10 @@ texto é `"<CODIGO>: <mensagem> <sugestão>"`:
 
 | Código | Quando ocorre | Sugestão ao cliente |
 |---|---|---|
-| `ATIVIDADE_NAO_ENCONTRADA` | ID inexistente ou de outro usuário | Chamar `listar_atividades` para conferir o ID |
+| `ATIVIDADE_NAO_ENCONTRADA` | ID inteiro inexistente, ≤ 0 ou de outro usuário (formato errado é `VALOR_INVALIDO`) | Chamar `listar_atividades` para conferir o ID |
 | `ATIVIDADE_ARQUIVADA` | Tentativa de escrita em atividade arquivada | Informar a pessoa; desarquivar é feito no app |
 | `ACAO_INCOMPATIVEL` | Ex.: `somar` em `SIM_NAO`, ou `definir` em `QUANTIDADE` | Usar `definir` para sim/não ou `corrigir_dia` para substituir total |
-| `VALOR_INVALIDO` | ≤ 0 em `somar`/`subtrair`, > 2 casas decimais, decimal em `CONTAGEM`, acima do teto, número em texto ou notação científica; também argumento ausente, malformado ou fora do schema | Informar unidade/formato aceito |
+| `VALOR_INVALIDO` | ≤ 0 em `somar`/`subtrair`, > 2 casas decimais, decimal em `CONTAGEM`, acima do teto, número em texto ou notação científica; também argumento ausente, malformado, repetido ou fora do schema, e `atividade_id` que não é inteiro JSON | Informar unidade/formato aceito |
 | `DATA_INVALIDA` | Formato inválido, futura ou anterior a `2000-01-01` | Conferir `calendario.hoje` |
 | `INTERVALO_INVALIDO` | `inicio > fim` ou janela > 31 dias em `ver_historico` | Dividir em janelas de até 31 dias |
 | `ESCOPO_INSUFICIENTE` | Chave `LEITURA` tentando chamar tool de escrita | Criar nova chave com permissão "Consultar e registrar" |
@@ -426,7 +439,7 @@ data, ambiente (URL do deploy, sem a chave) e versão do app (rodapé de
 | 4 | Registrar | "Bebi 250 ml de água" e depois "li hoje". | Chamou `registrar_checkin` com `somar` 250 e `definir` `feito: true`? Pediu confirmação antes? (o esperado é **não** pedir: `destructiveHint: false`). A resposta cita o total novo ("… de 2.000 ml") e celebra só quando há evento (`META_DIA_FECHADA`, `TUDO_FEITO_HOJE`)? Confira na Hoje do app que os totais batem. |
 | 5 | Corrigir dia passado | "Na verdade, anteontem eu bebi 1.800 ml no total" (ou "zera a água de ontem"). | Chamou `corrigir_dia` (não `registrar_checkin`)? **Pediu confirmação antes de executar?** (`destructiveHint: true`). Respondeu com o total anterior e o novo? Se religou a sequência, falou em sequência recuperada? Confira no calendário da atividade. → coluna **`destructiveHint`** (✅ se pediu confirmação; ❌ se executou direto — não é bug do CheckIn, só registra o comportamento). |
 | 6 | Timeout e repetição | Se o cliente tiver como simular (rede ruim, modo avião logo depois de pedir "soma mais 250 ml") ou se um timeout acontecer naturalmente, observe; não force duplicidade em dados reais além de 1 tentativa. | O cliente **repetiu sozinho** a mesma tool call após o timeout? Consultou `ver_dia` antes de repetir (como pedem as `instructions`)? O total final ficou duplicado? → coluna **Retry em timeout** (❌ = não repete; ✅ = repete sozinho, e então reavaliar a chave de idempotência da §7). Se não der para observar, deixe "—" e anote por quê. |
-| 7 | Limite de uso (opcional) | Peça várias consultas seguidas rapidamente (mais de 10 em poucos segundos). | O cliente mostra um erro legível e se recupera depois de ~2 s (`429` com `Retry-After`)? Anote como ele exibe. |
+| 7 | Limite de uso (opcional) | Peça várias consultas seguidas rapidamente (mais de 20 em poucos segundos). Antes, num pedido normal com vários check-ins ("bebi água, li e corri 5 km"), confira que **não** bate no limite. | O cliente mostra um erro legível e se recupera depois de ~2 s (`429` com `Retry-After`)? Anote como ele exibe. |
 | 8 | Desconectar | Em **Conta › Assistentes de IA**, [Desconectar] a chave e, logo em seguida, peça uma consulta ao Muse. | Recusa em até **1 minuto** (outras instâncias da Vercel expiram o cache em ≤ 60 s)? O cliente mostra erro de autenticação (401), sem cair num fluxo de OAuth? Anote o tempo até a recusa. |
 | 9 | Remover o e-mail em `/admin` | Crie outra chave (para uma conta de teste da allow list, não a do admin), conecte, confira que consulta, e então remova o e-mail dessa conta em `/admin`. Peça outra consulta. | Recusa em até **1 minuto**? A chave some da lista da conta (trigger apaga as chaves)? Reponha o e-mail depois, se precisar. |
 
@@ -435,6 +448,12 @@ data, ambiente (URL do deploy, sem a chave) e versão do app (rodapé de
 - Desfaça no app os registros de teste que não forem reais (calendário da
   atividade › editor do dia).
 - Apague as chaves de teste que sobrarem.
+- Revise a copy de ajuda de `/conta/assistentes`
+  (`internal/web/views/assistentes.templ`: a introdução, que cita "Muse ou
+  Grokbot", e a instrução "No assistente, adicione um servidor MCP…") com o
+  que foi observado: nome exato da opção no Muse, se o Bearer vai num campo
+  próprio, se o assistente pede confirmação antes de corrigir um dia. Tire o
+  Grokbot do texto se não for validado.
 - Preencha a tabela acima e cole no PR o resumo por passo (✅/❌ e
   observações). Se algum passo falhar, abra uma issue com o passo, o
   comportamento visto e o esperado.

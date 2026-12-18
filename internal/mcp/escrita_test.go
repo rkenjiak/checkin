@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"slices"
 	"strings"
@@ -15,8 +17,10 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"checkin/internal/app"
+	"checkin/internal/auth"
 	"checkin/internal/domain"
 	"checkin/internal/mcp"
+	"checkin/internal/store"
 )
 
 // escrever chama uma tool de escrita com os argumentos (um map ou o JSON
@@ -149,7 +153,6 @@ func TestRegistrarCheckin_NumerosSemFloat(t *testing.T) {
 		t.Errorf("gravado = %d centésimos, quero 679", regs[hoje])
 	}
 
-	a.respirar()
 	for _, literal := range []string{"5.255", "0", "0.00", "-1", "1e3", `"250"`, "true", "100000"} {
 		res, out := somar(literal)
 		if codigoErro(res, out) != "VALOR_INVALIDO" {
@@ -159,7 +162,6 @@ func TestRegistrarCheckin_NumerosSemFloat(t *testing.T) {
 	if regs, _ := a.store.ListarCheckinsAtividade(a.ctx, a.ana.ID, corrida.ID); regs[hoje] != 679 {
 		t.Errorf("recusa gravou: %d", regs[hoje])
 	}
-	a.respirar()
 	// 5.255 com a mensagem das casas decimais.
 	if _, out := somar("5.255"); !strings.Contains(out["erro"].(map[string]any)["mensagem"].(string), "2 casas") {
 		t.Errorf("5.255: %v", out)
@@ -194,7 +196,7 @@ func TestRegistrarCheckin_Contagem(t *testing.T) {
 		t.Errorf("1.5 copo: %v", out)
 	}
 
-	for i, c := range []struct {
+	for _, c := range []struct {
 		args   map[string]any
 		codigo string
 	}{
@@ -209,9 +211,6 @@ func TestRegistrarCheckin_Contagem(t *testing.T) {
 		{map[string]any{"atividade_id": copos.ID, "acao": "somar", "valor": 1, "data": "18/12/2026"}, "DATA_INVALIDA"},
 		{map[string]any{"atividade_id": copos.ID, "acao": "somar", "valor": 1, "usuario_id": a.bia.ID}, "VALOR_INVALIDO"},
 	} {
-		if i%5 == 0 {
-			a.respirar()
-		}
 		res, out := escrever(t, s, "registrar_checkin", c.args)
 		if got := codigoErro(res, out); got != c.codigo {
 			t.Errorf("%v: %q, quero %q (%v)", c.args, got, c.codigo, out)
@@ -296,7 +295,6 @@ func TestCorrigirDia(t *testing.T) {
 		t.Errorf("hoje 1800.50: %v", out)
 	}
 
-	a.respirar()
 	for _, c := range []struct {
 		args   string
 		codigo string
@@ -449,13 +447,13 @@ func (a *ambiente) postarTool(chave string) *http.Response {
 	return resp
 }
 
-// Limite por chave: rajada de 10, depois 429 com Retry-After em JSON, sem
+// Limite por chave: rajada de 20, depois 429 com Retry-After em JSON, sem
 // tocar no banco; outra chave segue livre; 2 s depois, cabe mais uma.
 func TestLimiteDeUso(t *testing.T) {
 	a := novoAmbiente(t, opcoes{})
 	chave, _ := a.chave(a.ana, domain.EscopoEscrita, domain.Validade1Ano)
 	outra, _ := a.chave(a.ana, domain.EscopoEscrita, domain.Validade1Ano)
-	for i := range 10 {
+	for i := range 20 {
 		if resp := a.postarTool(chave); resp.StatusCode != http.StatusOK {
 			t.Fatalf("requisição %d: %d", i+1, resp.StatusCode)
 		}
@@ -464,7 +462,7 @@ func TestLimiteDeUso(t *testing.T) {
 	resp := a.postarTool(chave)
 	corpo, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != http.StatusTooManyRequests || resp.Header.Get("Retry-After") != "2" {
-		t.Fatalf("11ª: %d Retry-After=%q, quero 429 com 2", resp.StatusCode, resp.Header.Get("Retry-After"))
+		t.Fatalf("21ª: %d Retry-After=%q, quero 429 com 2", resp.StatusCode, resp.Header.Get("Retry-After"))
 	}
 	var e struct{ Erro, Mensagem string }
 	if err := json.Unmarshal(corpo, &e); err != nil || e.Erro != "LIMITE_DE_USO" || !strings.Contains(e.Mensagem, "2 s") ||
@@ -510,4 +508,182 @@ func TestUltimoUsoAntesDaResposta(t *testing.T) {
 func jsonInt(n int64) string {
 	b, _ := json.Marshal(n)
 	return string(b)
+}
+
+// Campo repetido no objeto de argumentos é recusado (json.Unmarshal ficaria
+// com o último): nada é gravado.
+func TestArgumentosRepetidos(t *testing.T) {
+	a := novoAmbiente(t, opcoes{})
+	agua := a.atividade(a.ana, domain.EntradaAtividade{Nome: "Água", Tipo: "QUANTIDADE", Unidade: "ml", ModoMeta: "DIARIA", AlvoDia: "2000"})
+	outra := a.atividade(a.ana, domain.EntradaAtividade{Nome: "Chá", Tipo: "QUANTIDADE", Unidade: "ml", ModoMeta: "DIARIA", AlvoDia: "500"})
+	chave, _ := a.chave(a.ana, domain.EscopoEscrita, domain.Validade1Ano)
+	s := a.sessao(chave)
+	id := jsonInt(agua.ID)
+	for _, c := range []struct{ corpo, campo string }{
+		{`{"atividade_id":` + id + `,"acao":"somar","valor":100,"valor":200}`, "valor"},
+		{`{"atividade_id":` + id + `,"acao":"somar","valor":5.255,"valor":1}`, "valor"},
+		{`{"atividade_id":` + id + `,"atividade_id":` + jsonInt(outra.ID) + `,"acao":"somar","valor":1}`, "atividade_id"},
+	} {
+		res, out := escrever(t, s, "registrar_checkin", json.RawMessage(c.corpo))
+		if codigoErro(res, out) != "VALOR_INVALIDO" || out["erro"].(map[string]any)["mensagem"] != "Campo repetido: "+c.campo+"." {
+			t.Errorf("%s: %v", c.corpo, out)
+		}
+	}
+	res, out := escrever(t, s, "corrigir_dia", json.RawMessage(`{"atividade_id":`+id+`,"data":"2026-12-17","total":1,"total":2}`))
+	if codigoErro(res, out) != "VALOR_INVALIDO" {
+		t.Errorf("corrigir_dia com total repetido: %v", out)
+	}
+	for _, at := range []domain.Atividade{agua, outra} {
+		if regs, _ := a.store.ListarCheckinsAtividade(a.ctx, a.ana.ID, at.ID); len(regs) != 0 {
+			t.Errorf("%s: gravou %v", at.Nome, regs)
+		}
+	}
+}
+
+// atividade_id com formato errado é VALOR_INVALIDO (não "não encontrada",
+// que faria a LLM achar que a atividade não existe); 2.0 vale 2 (JSON
+// Schema integer); inteiro ≤ 0 ou inexistente é ATIVIDADE_NAO_ENCONTRADA.
+func TestAtividadeIDMalformado(t *testing.T) {
+	a := novoAmbiente(t, opcoes{})
+	ler := a.atividade(a.ana, domain.EntradaAtividade{Nome: "Ler", Tipo: "SIM_NAO", ModoMeta: "DIARIA"})
+	chave, _ := a.chave(a.ana, domain.EscopoEscrita, domain.Validade1Ano)
+	s := a.sessao(chave)
+	id := jsonInt(ler.ID)
+	for _, c := range []struct{ id, codigo string }{
+		{`"` + id + `"`, "VALOR_INVALIDO"},
+		{"true", "VALOR_INVALIDO"},
+		{id + ".5", "VALOR_INVALIDO"},
+		{id + "e0", "VALOR_INVALIDO"},
+		{"0", "ATIVIDADE_NAO_ENCONTRADA"},
+		{"-1", "ATIVIDADE_NAO_ENCONTRADA"},
+		{"99999", "ATIVIDADE_NAO_ENCONTRADA"},
+		{"99999999999999999999", "ATIVIDADE_NAO_ENCONTRADA"},
+		{id + ".0", ""},
+	} {
+		for _, tool := range []string{"registrar_checkin", "corrigir_dia"} {
+			corpo := `{"atividade_id":` + c.id + `,"acao":"definir","feito":true}`
+			if tool == "corrigir_dia" {
+				corpo = `{"atividade_id":` + c.id + `,"data":"2026-12-17","feito":true}`
+			}
+			res, out := escrever(t, s, tool, json.RawMessage(corpo))
+			if got := codigoErro(res, out); got != c.codigo {
+				t.Errorf("%s atividade_id %s: %q, quero %q (%v)", tool, c.id, got, c.codigo, out)
+			}
+			if c.codigo == "VALOR_INVALIDO" && !strings.Contains(out["erro"].(map[string]any)["mensagem"].(string), "inteiro JSON") {
+				t.Errorf("%s atividade_id %s: mensagem %v", tool, c.id, out["erro"])
+			}
+		}
+	}
+}
+
+// fonteLenta é um banco pendurado só na gravação do último uso.
+type fonteLenta struct{ *store.Store }
+
+func (fonteLenta) MarcarUsoChave(ctx context.Context, _ int64, _ time.Time, _ time.Duration) (bool, error) {
+	<-ctx.Done()
+	return false, ctx.Err()
+}
+
+// A resposta espera o último uso, mas com limite próprio: um banco
+// pendurado atrasa a requisição só até o limite, e a falha vai para o log
+// em Warn sem derrubar a tool.
+func TestUltimoUsoLento(t *testing.T) {
+	a := novoAmbiente(t, opcoes{})
+	relogio := func() time.Time { return *a.agora.Load() }
+	tokens := auth.NovosTokens(fonteLenta{a.store}, a.acesso).ComRelogio(relogio)
+	chave, _, err := tokens.Criar(a.ctx, a.ana.ID, domain.NovaChave{Nome: "Muse", Escopo: domain.EscopoEscrita, Validade: domain.Validade1Ano})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var log safeBuffer
+	srv := mcp.Novo(mcp.Deps{
+		App: app.Novo(a.store, relogio), Tokens: tokens,
+		Log: slog.New(slog.NewTextHandler(&log, nil)),
+	}).ComTempoUso(100 * time.Millisecond)
+	hs := httptest.NewServer(srv)
+	t.Cleanup(hs.Close)
+
+	corpo := `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
+	req, err := http.NewRequestWithContext(a.ctx, http.MethodPost, hs.URL, strings.NewReader(corpo))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+chave)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	req.Header.Set("MCP-Protocol-Version", "2025-06-18")
+	antes := time.Now()
+	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+	if err != nil {
+		t.Fatalf("resposta presa no último uso: %v", err)
+	}
+	b, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if d := time.Since(antes); d > 2*time.Second || d < 100*time.Millisecond {
+		t.Errorf("resposta em %v, quero entre o limite (100 ms) e 2 s", d)
+	}
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(b), "registrar_checkin") {
+		t.Errorf("tools/list: %d %s", resp.StatusCode, b)
+	}
+	if l := log.String(); !strings.Contains(l, "level=WARN") || !strings.Contains(l, "registrar último uso") {
+		t.Errorf("log sem o Warn do último uso: %s", l)
+	}
+}
+
+// Recibo pela serialização MCP: SEM_META (sequencia null), SEMANA_CUMPRIDA,
+// somar no teto e corrigir_dia com a meta da época.
+func TestReciboCasosDeMeta(t *testing.T) {
+	a := novoAmbiente(t, opcoes{})
+	corrida := a.atividade(a.ana, domain.EntradaAtividade{Nome: "Corrida", Tipo: "QUANTIDADE", Unidade: "km", ModoMeta: "SEM_META"})
+	yoga := a.atividade(a.ana, domain.EntradaAtividade{Nome: "Yoga", Tipo: "SIM_NAO", ModoMeta: "SEMANAL", VezesSemana: "3"})
+	a.definir(a.ana, yoga, domain.ValorFeito, domain.NovaData(2026, 12, 14), domain.NovaData(2026, 12, 15))
+	balde := a.atividade(a.ana, domain.EntradaAtividade{Nome: "Balde", Tipo: "QUANTIDADE", Unidade: "ml", ModoMeta: "SEM_META"})
+	a.definir(a.ana, balde, domain.ValorMaximoDia-50, hoje)
+	pulos := a.atividade(a.ana, domain.EntradaAtividade{Nome: "Pulos", Tipo: "CONTAGEM", ModoMeta: "SEM_META"})
+	a.definir(a.ana, pulos, domain.TetoDia(domain.TipoContagem)-1_00, hoje)
+	copos := a.atividade(a.ana, domain.EntradaAtividade{Nome: "Copos", Tipo: "CONTAGEM", ModoMeta: "DIARIA", AlvoDia: "5"})
+	d, erros := domain.ValidarAtividade(domain.EntradaAtividade{Nome: "Copos", Tipo: "CONTAGEM", ModoMeta: "DIARIA", AlvoDia: "8"})
+	if erros != nil {
+		t.Fatal(erros)
+	}
+	if _, err := a.store.AtualizarAtividade(a.ctx, a.ana.ID, copos.ID, d, hoje.SomarDias(-2)); err != nil { // 8 desde 16/12
+		t.Fatal(err)
+	}
+	chave, _ := a.chave(a.ana, domain.EscopoEscrita, domain.Validade1Ano)
+	s := a.sessao(chave)
+
+	// SEM_META: sequencia presente e null.
+	_, out := escrever(t, s, "registrar_checkin", map[string]any{"atividade_id": corrida.ID, "acao": "somar", "valor": 5.2})
+	if seq, ok := out["sequencia"]; !ok || seq != nil || out["progresso_texto"] != "5,2 km" || len(eventosDe(out)) != 0 {
+		t.Errorf("SEM_META: %v", out)
+	}
+
+	// 3ª vez na semana (seg 14 e ter 15 já feitos): SEMANA_CUMPRIDA.
+	_, out = escrever(t, s, "registrar_checkin", map[string]any{"atividade_id": yoga.ID, "acao": "definir", "feito": true, "data": "2026-12-16"})
+	if ev := eventosDe(out); !slices.Contains(ev, "SEMANA_CUMPRIDA") {
+		t.Errorf("semana cumprida: eventos %v (%v)", ev, out)
+	}
+	if seq := out["sequencia"].(map[string]any); seq["unidade"] != "semanas" {
+		t.Errorf("sequencia do X por semana = %v", seq)
+	}
+
+	// Somar no teto: fica no teto; total_anterior é o que havia.
+	_, out = escrever(t, s, "registrar_checkin", map[string]any{"atividade_id": balde.ID, "acao": "somar", "valor": 5})
+	if num(out["total_anterior"]) != "999999.49" || num(out["total_novo"]) != "999999.99" {
+		t.Errorf("teto da Quantidade: %v → %v", out["total_anterior"], out["total_novo"])
+	}
+	_, out = escrever(t, s, "registrar_checkin", map[string]any{"atividade_id": pulos.ID, "acao": "somar", "valor": 5})
+	if num(out["total_anterior"]) != "999998" || num(out["total_novo"]) != "999999" {
+		t.Errorf("teto da Contagem: %v → %v", out["total_anterior"], out["total_novo"])
+	}
+
+	// Meta da época: 15/12 vale a meta 5; 17/12, a 8.
+	_, out = escrever(t, s, "corrigir_dia", map[string]any{"atividade_id": copos.ID, "data": "2026-12-15", "total": 6})
+	if out["situacao"] != "feito" || !strings.HasPrefix(out["progresso_texto"].(string), "6 de 5 vezes") {
+		t.Errorf("15/12 (meta 5): %v %v", out["situacao"], out["progresso_texto"])
+	}
+	_, out = escrever(t, s, "corrigir_dia", map[string]any{"atividade_id": copos.ID, "data": "2026-12-17", "total": 6})
+	if out["situacao"] != "parcial" || out["progresso_texto"] != "6 de 8 vezes" {
+		t.Errorf("17/12 (meta 8): %v %v", out["situacao"], out["progresso_texto"])
+	}
 }

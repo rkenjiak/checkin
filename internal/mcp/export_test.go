@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -22,4 +23,11 @@ func (s *Servidor) ChamarEscrita(ctx context.Context, cred auth.Credencial, tool
 		Params: &sdk.CallToolParamsRaw{Name: tool, Arguments: args},
 		Extra:  &sdk.RequestExtra{TokenInfo: ti},
 	})
+}
+
+// ComTempoUso troca o limite da gravação do último uso (teste de banco
+// lento).
+func (s *Servidor) ComTempoUso(d time.Duration) *Servidor {
+	s.tempoUso = d
+	return s
 }

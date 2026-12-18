@@ -9,12 +9,14 @@ import (
 )
 
 // Limite de uso por chave (RN-34, docs/MCP.md §3): 30 requisições por
-// minuto, com rajada de 10, em memória (por instância). Vale para toda
-// requisição autenticada (initialize, tools/list e tools/call), antes de
+// minuto sustentadas, com rajada de 20, em memória (por instância). Vale
+// para toda requisição autenticada (initialize, tools/list e tools/call), antes de
 // qualquer trabalho e do registro de último uso.
 const (
 	requisicoesPorMinuto = 30
-	rajadaPorChave       = 10
+	// rajadaPorChave: conectar já gasta 3 (initialize, initialized e
+	// tools/list), e "bebi água, li, corri…" dispara vários check-ins juntos.
+	rajadaPorChave = 20
 	// limpezaLimites é o intervalo mínimo entre duas varreduras dos
 	// limitadores ociosos.
 	limpezaLimites = time.Minute
@@ -54,9 +56,9 @@ func novoLimitador(porMinuto, rajada int, agora func() time.Time) *limitador {
 // permitir consome uma requisição da chave. Acima do limite, não consome e
 // devolve quanto esperar até a próxima caber.
 func (l *limitador) permitir(chaveID int64) (bool, time.Duration) {
-	agora := l.agora()
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	agora := l.agora() // dentro do mutex: os instantes nunca recuam entre chamadas
 	l.limpar(agora)
 	e, ok := l.porChave[chaveID]
 	if !ok {

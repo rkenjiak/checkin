@@ -118,10 +118,6 @@ func (a *ambiente) avancar(d time.Duration) {
 	a.agora.Store(&t)
 }
 
-// respirar avança o relógio o bastante para a rajada do limite de uso por
-// chave (10 requisições, 1 a cada 2 s) encher de novo.
-func (a *ambiente) respirar() { a.avancar(20 * time.Second) }
-
 func (a *ambiente) chave(u domain.Usuario, escopo domain.EscopoChave, validade domain.ValidadeChave) (string, domain.ChaveConexao) {
 	a.t.Helper()
 	chave, c, err := a.tokens.Criar(a.ctx, u.ID, domain.NovaChave{Nome: "Muse", Escopo: escopo, Validade: validade})
@@ -703,8 +699,7 @@ func TestVerHistorico(t *testing.T) {
 		}
 	}
 
-	// Intervalos (a rajada do limite de uso enche de novo antes).
-	a.respirar()
+	// Intervalos.
 	for _, cs := range []struct {
 		args   map[string]any
 		codigo string
