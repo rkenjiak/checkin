@@ -51,6 +51,7 @@ var paresContraste = []struct {
 	{"perigo-texto", "superficie", minTexto},
 	{"sobre-marca", "perigo", minTexto},
 	{"aviso-texto", "aviso-suave", minTexto},
+	{"marca-texto", "aviso-suave", minTexto},
 	{"borda-forte", "superficie", minNaoTexto},
 	{"borda-forte", "fundo", minNaoTexto},
 	{"borda-forte", "superficie-sutil", minNaoTexto},

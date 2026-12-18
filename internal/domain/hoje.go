@@ -104,6 +104,27 @@ func InicioJanelaHoje(dia Data) Data {
 	return mes
 }
 
+// DiasAnterioresHoje é até quantos dias antes de hoje a Hoje navega com
+// ‹ › (/?data=AAAA-MM-DD, RF-12): de hoje−7 a hoje.
+const DiasAnterioresHoje = 7
+
+// PrimeiroDiaHoje é o dia mais antigo que a Hoje exibe (hoje−7).
+func PrimeiroDiaHoje(hoje Data) Data { return hoje.SomarDias(-DiasAnterioresHoje) }
+
+// DiaDaHoje lê o ?data= da Hoje (RF-12): vazio = hoje; uma data de hoje−7 a
+// hoje é o dia exibido. Inválida, futura ou além de 7 dias: ok = false (o
+// handler redireciona para a Hoje de hoje).
+func DiaDaHoje(s string, hoje Data) (dia Data, ok bool) {
+	if s == "" {
+		return hoje, true
+	}
+	d, err := ParseData(s)
+	if err != nil || d.Depois(hoje) || d.Antes(PrimeiroDiaHoje(hoje)) {
+		return Data{}, false
+	}
+	return d, true
+}
+
 // CardHoje é o estado de uma atividade na Hoje, no dia exibido.
 type CardHoje struct {
 	Atividade Atividade

@@ -201,6 +201,22 @@
   }
   .botao-checkin[aria-pressed="true"] { @apply border-sucesso bg-sucesso text-sobre-marca; }
 
+  /* Interruptor do editor de dia (Sim/não, UX §3.5): <button role="switch">
+     com rótulo estável ("Feito em qua, 10 dez"); o estado fica no aria-checked. */
+  .interruptor {
+    @apply flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-xl border border-borda-forte bg-superficie
+      px-4 py-2 text-left text-base font-semibold text-texto hover:bg-superficie-sutil;
+  }
+  .interruptor-trilho {
+    @apply relative inline-flex h-8 w-14 shrink-0 items-center rounded-full border-2 border-borda-forte
+      bg-superficie-sutil transition-colors duration-150;
+  }
+  .interruptor-botao {
+    @apply absolute left-1 size-5 rounded-full bg-texto-suave transition-transform duration-150;
+  }
+  .interruptor[aria-checked="true"] .interruptor-trilho { @apply border-sucesso bg-sucesso; }
+  .interruptor[aria-checked="true"] .interruptor-botao { @apply translate-x-6 bg-sobre-marca; }
+
   /* Valor rápido: rótulo livre vindo da atividade ("+250 ml", "+5", "+0,5 h") */
   .chip-rapido {
     @apply inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center whitespace-nowrap rounded-xl
@@ -326,6 +342,13 @@
       bg-aviso-suave py-1 pr-1 pl-4 text-sm font-medium text-aviso-texto;
   }
 
+  /* Hoje fora de hoje (RF-12): a faixa "Editando seg, 15 dez" fica presa no
+     topo ao rolar, abaixo da safe area. */
+  .faixa-fixa {
+    @apply sticky z-10;
+    top: calc(env(safe-area-inset-top) + 0.5rem);
+  }
+
   /* Zona de perigo da edição (UX §3.6): ações que tiram a atividade de uso. */
   .zona-perigo { @apply space-y-3 rounded-2xl border border-perigo-borda p-4 lg:p-5; }
   .zona-perigo-titulo { @apply text-base font-semibold text-perigo-texto; }
@@ -402,11 +425,40 @@
   .barra-progresso[data-estado="feito"]::-webkit-progress-value { background: var(--cor-sucesso); }
   .barra-progresso[data-estado="feito"]::-moz-progress-bar { background: var(--cor-sucesso); }
 
+  /* Página da atividade (UX §3.4): conteúdo largo no PC, números em 3 colunas. */
+  .conteudo-largo { @apply lg:max-w-5xl; }
+  .numeros { @apply grid auto-cols-fr grid-flow-col gap-2; }
+  .numero {
+    @apply flex flex-col-reverse justify-end gap-0.5 rounded-xl border border-borda bg-superficie px-3 py-2
+      shadow-cartao;
+  }
+  .numero-valor { @apply flex items-center gap-1 text-2xl font-semibold tabular-nums text-texto; }
+  .numero-rotulo { @apply text-xs leading-tight text-texto-secundario; }
+
+  /* Calendário (UX §3.4): sem cartão no celular (7 colunas em 328 px úteis);
+     cartão no PC, com células de 64 px que mostram o total. */
+  .calendario { @apply space-y-3 lg:rounded-2xl lg:border lg:border-borda lg:bg-superficie lg:p-5 lg:shadow-cartao; }
+  .calendario-nav { @apply flex items-center justify-between gap-2; }
+  /* O título recebe o foco (tabindex=-1) quando a seta usada some no limite. */
+  .titulo-mes { @apply rounded-lg px-2 text-lg font-semibold; }
+  .calendario-tabela { @apply w-full table-fixed border-separate border-spacing-0.5 lg:border-spacing-1.5; }
+  .calendario-tabela th { @apply pb-1 text-xs font-semibold text-texto-secundario; }
+  .calendario-tabela abbr { @apply no-underline; }
+  .calendario-tabela td { @apply p-0 align-middle; }
+  .calendario-coluna-semana { @apply w-6 text-sucesso-texto lg:w-8; }
+  .semana-cumprida { @apply grid place-items-center text-sucesso-texto; }
+
   /* Calendário: forma + ícone por estado (seção 8) */
   .dia {
-    @apply relative flex aspect-square min-h-11 flex-col items-center justify-center gap-0.5 rounded-lg
-      border-2 border-transparent text-sm font-semibold tabular-nums text-texto;
+    @apply relative flex aspect-square min-h-11 w-full flex-col items-center justify-center gap-0.5 rounded-lg
+      border-2 border-transparent text-sm font-semibold tabular-nums text-texto lg:min-h-16;
   }
+  a.dia { @apply transition-colors duration-150 hover:border-borda-forte; }
+  .dia-numero { @apply leading-none; }
+  .dia-icone { @apply size-3.5 lg:size-4; }
+  .dia-icone-pequeno { @apply size-3 lg:size-3; }
+  /* O total só cabe na célula de 64 px do PC. */
+  .dia-total { @apply hidden max-w-full truncate px-0.5 text-xs leading-none font-medium lg:block; }
   .dia[data-estado="feito"]          { @apply border-sucesso bg-sucesso text-sobre-marca; }
   .dia[data-estado="parcial"]        { @apply border-parcial text-parcial-texto;
                                        background: linear-gradient(to top, var(--cor-parcial-suave) 50%, var(--cor-superficie) 50%); }
@@ -414,7 +466,13 @@
   .dia[data-estado="extra"]          { @apply border-sucesso text-sucesso-texto; }
   .dia[data-estado="nao-programado"] { @apply font-normal text-texto-suave; }
   .dia[data-estado="futuro"]         { @apply font-normal text-texto-suave; }
-  .dia[aria-current="date"]          { box-shadow: 0 0 0 2px var(--cor-superficie), 0 0 0 4px var(--cor-marca); }
+  .dia[aria-current="date"],
+  .dia[data-legenda-hoje]                  { box-shadow: 0 0 0 2px var(--cor-superficie), 0 0 0 4px var(--cor-marca); }
+
+  .legenda { @apply flex flex-wrap gap-x-4 gap-y-2 text-sm text-texto-secundario; }
+  .legenda-item { @apply inline-flex items-center gap-2; }
+  .dia-legenda { @apply size-6 min-h-0 w-6 rounded-md lg:min-h-0; }
+  .dia-legenda[data-estado="nao-programado"] { @apply border-borda; }
 }
 
 /* 5. Formulário de atividade (docs/UX.md §3.6): campos que não se aplicam somem

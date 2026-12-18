@@ -134,8 +134,18 @@ func paginas() map[string]templ.Component {
 		"só arquivadas":              PaginaAtividades(p, nil, 1),
 		"arquivadas":                 PaginaArquivadas(p, []domain.Atividade{arquivada}),
 		"arquivadas vazia":           PaginaArquivadas(p, nil),
-		"atividade":                  PaginaAtividade(p, atividades[1]),
-		"atividade arquivada":        PaginaAtividade(p, arquivada),
+		"atividade":                  PaginaAtividade(p, opAtividade(atividades[1], dia16)),
+		"dia sim/não (folha)":        FolhaDia(OpDia{Atividade: atividades[0], Dia: dia15, Hoje: dia16, Meta: atividades[0].Meta(), Valor: 100}),
+		"dia contagem (folha)":       FolhaDia(OpDia{Atividade: hojeAtividade(hoje, 7), Dia: dia15, Hoje: dia16, Meta: hojeAtividade(hoje, 7).Meta(), Valor: 300}),
+		"dia quantidade (folha)":     FolhaDia(OpDia{Atividade: atividades[1], Dia: dia15, Hoje: dia16, Meta: atividades[1].Meta(), Valor: 120000}),
+		"dia quantidade com erro":    FolhaDia(OpDia{Atividade: atividades[1], Dia: dia15, Hoje: dia16, Meta: atividades[1].Meta(), Digitado: "abc", Erro: "Use só números."}),
+		"dia (página sem JS)":        PaginaDia(p, OpDia{Atividade: atividades[1], Dia: dia15, Hoje: dia16, Meta: atividades[1].Meta(), Valor: 120000}),
+		"dia salvo (htmx)":           RespostaDia(opAtividade(atividades[1], dia16), OpAviso{Tipo: AvisoSucesso, Mensagem: "Sequência recuperada: 5 dias"}),
+		"atividade semanal":          PaginaAtividade(p, opAtividade(hojeAtividade(hoje, 5), dia16)),
+		"atividade dias fixos":       PaginaAtividade(p, opAtividade(atividades[0], dia16)),
+		"atividade arquivada":        PaginaAtividade(p, opAtividade(arquivada, dia16)),
+		"calendário (htmx)":          RespostaCalendario(opAtividade(atividades[1], dia16), false),
+		"calendário e números":       RespostaCalendario(opAtividade(atividades[1], dia16), true),
 		"nome de arquivada":          PaginaFormAtividade(pf, nomeArquivado),
 		"nova":                       PaginaFormAtividade(pf, FormVazio()),
 		"nova com erros":             PaginaFormAtividade(pf, comErros),
@@ -150,6 +160,8 @@ func paginas() map[string]templ.Component {
 		"hoje só arquivadas":         PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, domain.MontarHoje(nil, nil, nil, dia16, dia16), dia16, OpHoje{Arquivadas: 2}),
 		"hoje com dica":              PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, hoje, dia16, OpHoje{Dica: true}),
 		"hoje":                       PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, hoje, dia16, OpHoje{}),
+		"hoje dia passado":           PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, domain.MontarHoje(atividades, nil, nil, dia15, dia16), dia16, OpHoje{}),
+		"hoje há 7 dias":             PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, domain.MontarHoje(atividades, nil, nil, domain.NovaData(2026, 12, 9), dia16), dia16, OpHoje{}),
 		"hoje sem JS":                PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, hoje, dia16, OpHoje{Aviso: "Beber água +250 ml"}),
 		"check-in (htmx)":            RespostaCheckin(hoje, dia16, 1, reg(1, AcaoDefinir, 100, dia15, domain.FechouNada), true),
 		"check-in fechou dia":        RespostaCheckin(hoje, dia16, 3, reg(3, AcaoDefinir, 100, dia16, domain.FechouDia), true),
@@ -216,7 +228,7 @@ func TestPaginas_CompativeisComCSP(t *testing.T) {
 // classesAlvo garantem alvo ≥ 44 × 44 px no tailwind.css (min-h-11/size-11+).
 // Checkbox/radio do Marcador e da Opcao não contam: o alvo é o <label> em
 // volta (TestPaginas_InterativosComAlvoMinimo os pula por isso).
-var classesAlvo = []string{"botao", "chip-rapido", "botao-checkin", "aviso-fechar", "campo", "alvo", "pular-conteudo", "aba-topo", "aba-inferior", "card-hoje-corpo", "folha-fechar", "aviso-acao"}
+var classesAlvo = []string{"dia", "botao", "chip-rapido", "botao-checkin", "aviso-fechar", "campo", "alvo", "pular-conteudo", "aba-topo", "aba-inferior", "card-hoje-corpo", "folha-fechar", "aviso-acao", "interruptor"}
 
 func TestPaginas_InterativosComAlvoMinimo(t *testing.T) {
 	for nome, c := range paginas() {
@@ -248,6 +260,31 @@ func TestPaginas_InterativosComAlvoMinimo(t *testing.T) {
 			}
 		}
 	}
+}
+
+// opAtividade é a página da atividade a em hoje, com registros variados no
+// mês (feito, parcial, não cumprido) e uma meta anterior.
+func opAtividade(a domain.Atividade, hoje domain.Data) OpAtividade {
+	r := domain.Registros{}
+	alvo := max(a.AlvoDia, domain.ValorFeito)
+	for i := 1; i <= 12; i += 2 {
+		r[hoje.SomarDias(-i)] = alvo
+	}
+	if a.Tipo != domain.TipoSimNao {
+		r[hoje.SomarDias(-4)] = alvo / 2
+		r[hoje] = alvo / 3
+	}
+	anteriores := []domain.VersaoMeta{{Meta: a.Meta(), Desde: hoje.SomarDias(-40), Ate: hoje.SomarDias(-20)}}
+	a.MetaDesde = hoje.SomarDias(-20)
+	return OpAtividade{
+		Atividade: a, Anteriores: anteriores, Hoje: hoje,
+		Historico: domain.MontarHistorico(a, anteriores, r, hoje, hoje),
+	}
+}
+
+func hojeAtividade(h domain.Hoje, id int64) domain.Atividade {
+	c, _ := h.Card(id)
+	return c.Atividade
 }
 
 func temAlguma(classes, permitidas []string) bool {

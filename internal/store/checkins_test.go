@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"maps"
 	"reflect"
 	"testing"
 	"time"
@@ -111,9 +112,22 @@ func testarCheckins(t *testing.T, db *sql.DB, st *store.Store) {
 		t.Errorf("trocar o tipo sem registros (só zeros): %+v (%v)", a, err)
 	}
 
+	// Página da atividade: todo o histórico de uma atividade, mesmo
+	// arquivada; de outro usuário, nada.
+	antes, err := st.ListarCheckinsDesde(ctx, u.ID, domain.DataMinimaCheckin)
+	if err != nil || len(antes[academia.ID]) == 0 {
+		t.Fatalf("registros da Academia: %v (%v)", antes, err)
+	}
+	if regs, err := st.ListarCheckinsAtividade(ctx, bia.ID, academia.ID); err != nil || len(regs) != 0 {
+		t.Errorf("histórico de outro usuário: %v (%v)", regs, err)
+	}
+
 	// Arquivada: não aceita check-in (RN-08) e some da leitura da Hoje.
 	if _, err := st.ArquivarAtividade(ctx, u.ID, academia.ID); err != nil {
 		t.Fatal(err)
+	}
+	if regs, err := st.ListarCheckinsAtividade(ctx, u.ID, academia.ID); err != nil || !maps.Equal(regs, antes[academia.ID]) {
+		t.Errorf("histórico da arquivada = %v (%v), quero %v", regs, err, antes[academia.ID])
 	}
 	if _, err := st.DefinirCheckin(ctx, u.ID, academia.ID, dia(16), domain.ValorNaoFeito); !errors.Is(err, domain.ErrAtividadeArquivada) {
 		t.Errorf("check-in em arquivada: %v", err)

@@ -39,7 +39,7 @@ templ Base(p Pagina) {
 		>
 			<a href="#conteudo" class="pular-conteudo">Pular para o conteúdo</a>
 			@cabecalho(p)
-			<main id="conteudo" class="conteudo">
+			<main id="conteudo" class={ "conteudo", templ.KV("conteudo-largo", p.Larga) }>
 				{ children... }
 			</main>
 			if p.comBarraInferior() {

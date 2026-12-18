@@ -9,19 +9,36 @@ import "checkin/internal/domain"
 // uso (nenhuma atividade: a Hoje vazia é o onboarding), só arquivadas, dia
 // livre ("Fora de hoje" aberto) e a dica inline enquanto não há check-in.
 // O <body data-hoje> é a data de São Paulo: o app.js recarrega a Hoje quando
-// o dia vira (§5.5).
+// o dia vira (§5.5), mesmo em /?data=….
+//
+// ‹ › navegam pelos últimos 7 dias (/?data=AAAA-MM-DD, RF-12). Fora de hoje,
+// o título vira a data e a faixa "Editando seg, 15 dez · Voltar para hoje"
+// fica no topo: seções, resumo e check-ins são daquele dia.
 templ PaginaHoje(p Pagina, h domain.Hoje, hoje domain.Data, op OpHoje) {
 	@Base(comDataHoje(p, hoje)) {
 		<div class="space-y-6">
 			<div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
-				<div class="min-w-0">
-					<h1 class="text-2xl font-semibold">Hoje</h1>
-					<p class="mt-1 text-texto-secundario">{ dataPorExtenso(h.Dia) }</p>
+				<div class="flex min-w-0 items-center gap-1">
+					if !h.Vazia() {
+						{{ anterior, proximo := navegacaoDia(h.Dia, hoje) }}
+						@botaoNavDia(anterior, true)
+						@tituloHoje(h.Dia, hoje)
+						@botaoNavDia(proximo, false)
+					} else {
+						@tituloHoje(h.Dia, hoje)
+					}
 				</div>
 				<p class="text-sm font-medium tabular-nums text-texto-secundario" aria-live="polite" aria-atomic="true">
 					<span id={ idResumoHoje }>{ textoResumo(h, hoje) }</span>
 				</p>
 			</div>
+			if h.Dia != hoje {
+				<div class="faixa-fixa">
+					@Faixa(textoEditando(h.Dia)) {
+						<a href={ templ.SafeURL(URLHoje) } class="botao botao-fantasma min-h-11 px-3 text-sm">Voltar para hoje</a>
+					}
+				</div>
+			}
 			if op.Aviso != "" {
 				<p role="status" class="faixa-registro">{ op.Aviso }</p>
 			}
@@ -57,7 +74,13 @@ templ PaginaHoje(p Pagina, h domain.Hoje, hoje domain.Data, op OpHoje) {
 					} else {
 						<p class="estado-dia-livre">
 							<span class="font-semibold text-texto">Dia livre por aqui.</span>
-							<span class="text-texto-secundario">Nada programado para hoje, mas dá para registrar o que está abaixo.</span>
+							<span class="text-texto-secundario">
+								if h.Dia == hoje {
+									Nada programado para hoje, mas dá para registrar o que está abaixo.
+								} else {
+									Nada programado para este dia, mas dá para registrar o que está abaixo.
+								}
+							</span>
 						</p>
 					}
 					if len(h.ForaDeHoje) > 0 {
@@ -79,6 +102,42 @@ templ PaginaHoje(p Pagina, h domain.Hoje, hoje domain.Data, op OpHoje) {
 					}
 			}
 		</div>
+	}
+}
+
+// tituloHoje: "Hoje" + a data por extenso; fora de hoje, a data vira o
+// título e o subtítulo diz quantos dias atrás ("Ontem", "Há 3 dias").
+templ tituloHoje(dia, hoje domain.Data) {
+	<div class="min-w-0">
+		if dia == hoje {
+			<h1 class="text-2xl font-semibold">Hoje</h1>
+			<p class="mt-1 text-texto-secundario">{ dataPorExtenso(dia) }</p>
+		} else {
+			<h1 class="text-2xl font-semibold">{ dataPorExtenso(dia) }</h1>
+			<p class="mt-1 text-texto-secundario">{ diasAtras(dia, hoje) }</p>
+		}
+	</div>
+}
+
+// botaoNavDia é o ‹ ou o ›: um link para o dia (funciona sem JS) ou,
+// desabilitado, sem href e com aria-disabled.
+templ botaoNavDia(n navDia, anterior bool) {
+	if n.Desligar {
+		<a role="link" aria-disabled="true" aria-label={ n.Rotulo } class="botao botao-fantasma shrink-0 px-0">
+			@iconeNavDia(anterior)
+		</a>
+	} else {
+		<a href={ templ.SafeURL(n.Href) } aria-label={ n.Rotulo } class="botao botao-fantasma shrink-0 px-0">
+			@iconeNavDia(anterior)
+		</a>
+	}
+}
+
+templ iconeNavDia(anterior bool) {
+	if anterior {
+		@IconeChevronLeft("size-5")
+	} else {
+		@IconeChevronRight("size-5")
 	}
 }
 
@@ -146,6 +205,7 @@ templ CardHoje(c cardHoje) {
 				<input type="hidden" name="acao" value={ AcaoDefinir }/>
 				<input type="hidden" name="feito" value={ c.feitoDesejado() }/>
 				<input type="hidden" name="data" value={ c.Dia.String() }/>
+				@campoVoltar(c)
 				@BotaoCheckin(OpCheckin{
 					Rotulo:    c.rotuloCheckin(),
 					Feito:     c.Valor > 0,
@@ -179,10 +239,10 @@ templ CardHoje(c cardHoje) {
 				}
 				if c.temMais() {
 					<a
-						href={ templ.SafeURL(URLRegistrar(c.Atividade.ID, c.Dia)) }
+						href={ templ.SafeURL(c.urlRegistrar()) }
 						class="botao botao-secundario px-0"
 						aria-label={ c.rotuloMais() }
-						{ AlvoFolha(URLRegistrar(c.Atividade.ID, c.Dia))... }
+						{ AlvoFolha(c.urlRegistrar())... }
 					>
 						@IconeEllipsis("size-5")
 					</a>
@@ -248,8 +308,18 @@ templ seloSequencia(c cardHoje) {
 templ camposCheckin(c cardHoje, acao, origem string) {
 	<input type="hidden" name="acao" value={ acao }/>
 	<input type="hidden" name="data" value={ c.Dia.String() }/>
+	@campoVoltar(c)
 	if origem != "" {
 		<input type="hidden" name="origem" value={ origem }/>
+	}
+}
+
+// campoVoltar: sem JS, o check-in volta para cardHoje.voltar(): a página de
+// onde veio (página da atividade) ou, fora de hoje, a Hoje do dia exibido
+// (/?data=…), não para hoje.
+templ campoVoltar(c cardHoje) {
+	if v := c.voltar(); v != "" {
+		<input type="hidden" name="voltar" value={ v }/>
 	}
 }
 
@@ -397,7 +467,7 @@ templ PaginaRegistrar(p Pagina, h domain.Hoje, hoje domain.Data, id int64, op Op
 	@Base(semBarra(p)) {
 		if c, ok := h.Card(id); ok {
 			@Cartao("mx-auto max-w-md") {
-				@corpoRegistrar(cardHoje{CardHoje: c, Dia: h.Dia, EhHoje: h.Dia == hoje}, op, false)
+				@corpoRegistrar(cardHoje{CardHoje: c, Dia: h.Dia, EhHoje: h.Dia == hoje, Voltar: op.Voltar}, op, false)
 			}
 		}
 	}
@@ -416,7 +486,7 @@ templ corpoRegistrar(c cardHoje, op OpValor, emFolha bool) {
 					<h1 class="text-lg font-semibold break-words">{ c.tituloFolha() }</h1>
 					<p class="text-sm font-medium text-texto-secundario tabular-nums">{ c.progressoDia() }</p>
 				</div>
-				<a href={ templ.SafeURL(URLHoje) } class="botao botao-fantasma -mr-2 -mt-1 px-0" aria-label="Fechar">
+				<a href={ templ.SafeURL(c.destinoFechar()) } class="botao botao-fantasma -mr-2 -mt-1 px-0" aria-label="Fechar">
 					@IconeX("size-5")
 				</a>
 			</div>

@@ -1,0 +1,170 @@
+package views
+
+import "checkin/internal/domain"
+
+// FolhaDia é o editor de dia na folha (docs/UX.md §3.5), carregado no
+// <dialog> por htmx a partir do dia do calendário.
+templ FolhaDia(o OpDia) {
+	@ConteudoFolha(o.titulo()) {
+		@corpoDia(o, true)
+	}
+}
+
+// PaginaDia é o mesmo editor como página, sem JS: o ✕ e o salvar voltam
+// para o calendário no mês do dia (ou para o voltar).
+templ PaginaDia(p Pagina, o OpDia) {
+	@Base(semBarra(p)) {
+		@Cartao("mx-auto max-w-md") {
+			<div class="mb-4 flex items-start justify-between gap-3">
+				<h1 class="min-w-0 text-lg font-semibold break-words">{ o.titulo() }</h1>
+				<a href={ templ.SafeURL(o.destino()) } class="botao botao-fantasma -mr-2 -mt-1 px-0" aria-label="Fechar">
+					@IconeX("size-5")
+				</a>
+			</div>
+			@corpoDia(o, false)
+		}
+	}
+}
+
+// corpoDia: a meta do dia (na folha, a descrição do diálogo) e o controle
+// do tipo: interruptor (Sim/não), [−] n [+] (Contagem) ou "Total do dia" com
+// valores rápidos e [Zerar dia] (Quantidade).
+templ corpoDia(o OpDia, emFolha bool) {
+	<div class="space-y-4">
+		if emFolha {
+			<p id={ IDFolhaDescricao } class="-mt-2 text-sm font-medium text-texto-secundario">{ o.descricao() }</p>
+		} else {
+			<p class="-mt-2 text-sm font-medium text-texto-secundario">{ o.descricao() }</p>
+		}
+		switch o.Atividade.Tipo {
+			case domain.TipoSimNao:
+				@interruptorDia(o, emFolha)
+			default:
+				@totalDia(o, emFolha)
+		}
+	</div>
+}
+
+// camposDia: os campos ocultos comuns aos formulários do editor.
+templ camposDia(o OpDia, emFolha bool) {
+	if emFolha {
+		<input type="hidden" name="origem" value={ OrigemFolha }/>
+	} else if o.Voltar != "" {
+		<input type="hidden" name="voltar" value={ o.Voltar }/>
+	}
+}
+
+// interruptorDia: um toque grava (e, na folha, fecha). É um botão de envio
+// com role="switch": funciona sem JS e o estado fica no aria-checked.
+templ interruptorDia(o OpDia, emFolha bool) {
+	<form method="post" action={ templ.SafeURL(o.url()) } { o.atributosForm(emFolha)... }>
+		@camposDia(o, emFolha)
+		<input type="hidden" name="feito" value={ o.feitoDesejado() }/>
+		<button type="submit" role="switch" aria-checked={ simNao(o.Valor > 0) } class="interruptor" autofocus>
+			<span class="min-w-0 flex-1 text-left">{ o.rotuloInterruptor() }</span>
+			<span class="interruptor-trilho" aria-hidden="true">
+				<span class="interruptor-botao"></span>
+			</span>
+		</button>
+	</form>
+}
+
+// totalDia: o "Total do dia" de Contagem ([−] n [+]) e Quantidade (campo,
+// valores rápidos que somam no campo e [Zerar dia]). Salvar grava o total
+// (DefinirCheckin).
+templ totalDia(o OpDia, emFolha bool) {
+	<form method="post" action={ templ.SafeURL(o.url()) } novalidate { o.atributosForm(emFolha)... }>
+		@camposDia(o, emFolha)
+		<label for={ IDTotalDia } class="rotulo">Total do dia</label>
+		if o.contagem() {
+			<div class="stepper" data-stepper>
+				@Botao(OpBotao{
+					Tipo:      "button",
+					Classe:    "px-0",
+					Atributos: templ.Attributes{"data-passo": "-1", "aria-label": "Menos 1", "aria-controls": IDTotalDia, "hidden": true},
+				}) {
+					@IconeMinus("size-5")
+				}
+				<input
+					{ o.atributosTotal()... }
+					type="number"
+					inputmode="numeric"
+					min="0"
+					max={ o.maximoContagem() }
+					step="1"
+					value={ o.valorCampo() }
+					class="campo w-24 text-center tabular-nums"
+				/>
+				@Botao(OpBotao{
+					Tipo:      "button",
+					Classe:    "px-0",
+					Atributos: templ.Attributes{"data-passo": "1", "aria-label": "Mais 1", "aria-controls": IDTotalDia, "hidden": true},
+				}) {
+					@IconePlus("size-5")
+				}
+				if u := o.Atividade.UnidadeExibida(); u != "" {
+					<span class="text-texto-secundario">{ u }</span>
+				}
+			</div>
+		} else {
+			<span class="flex items-center gap-2">
+				<input
+					{ o.atributosTotal()... }
+					type="text"
+					inputmode="decimal"
+					autocomplete="off"
+					placeholder="0"
+					value={ o.valorCampo() }
+					class="campo tabular-nums"
+				/>
+				<span class="text-texto-secundario">{ o.Atividade.UnidadeExibida() }</span>
+			</span>
+		}
+		if o.Erro != "" {
+			<p id={ IDTotalDia + "-erro" } class="erro-campo">{ o.Erro }</p>
+		}
+		if !o.contagem() && len(o.Atividade.ValoresRapidos) > 0 {
+			<div class="mt-3 flex flex-wrap gap-2" { o.atributosSomas()... }>
+				for _, v := range o.Atividade.ValoresRapidos {
+					@ChipRapido(OpChip{
+						Rotulo:          o.rotuloSomar(v),
+						RotuloAcessivel: o.rotuloAcessivelSomar(v),
+						Tipo:            "button",
+						Atributos:       templ.Attributes{"data-somar": v.Entrada(), "aria-controls": IDTotalDia},
+					})
+				}
+				<p class="sr-only" aria-live="polite" data-eco-total></p>
+			</div>
+		}
+		<div class="mt-4 flex flex-wrap items-center justify-end gap-3">
+			// [Zerar dia] envia o formulário dele (fora deste): o Enter no
+			// campo continua sendo o [Salvar].
+			if !o.contagem() && o.Valor > 0 {
+				@Botao(OpBotao{Classe: "mr-auto", Atributos: templ.Attributes{"form": idFormZerar}}) {
+					Zerar dia
+				}
+			}
+			@Botao(OpBotao{Variante: BotaoPrimario}) {
+				Salvar
+			}
+		</div>
+	</form>
+	if !o.contagem() && o.Valor > 0 {
+		<form id={ idFormZerar } method="post" action={ templ.SafeURL(o.url()) } { o.atributosForm(emFolha)... }>
+			@camposDia(o, emFolha)
+			<input type="hidden" name="acao" value={ AcaoZerar }/>
+		</form>
+	}
+}
+
+// RespostaDia é a resposta htmx do salvar, vinda da página da atividade:
+// nada é trocado no lugar (a folha fecha) e, por OOB, o corpo do calendário
+// (a célula do dia, com o mesmo id: o foco volta a ela), os números, o
+// bloco Hoje (o selo da sequência) e, se a correção religou a sequência, o
+// aviso "Sequência recuperada".
+templ RespostaDia(o OpAtividade, aviso OpAviso) {
+	@corpoCalendario(o, true)
+	@numerosAtividade(o, true)
+	@blocoHoje(o, true)
+	@AvisoOOB(aviso)
+}

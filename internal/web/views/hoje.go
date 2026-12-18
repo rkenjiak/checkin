@@ -2,6 +2,7 @@ package views
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 	"sync/atomic"
 
@@ -64,6 +65,64 @@ var nomesMes = [...]string{
 func dataPorExtenso(d domain.Data) string {
 	dia := strings.TrimSuffix(domain.NomeDia(d.DiaSemana()), "-feira")
 	return strings.ToUpper(dia[:1]) + dia[1:] + fmt.Sprintf(", %d de %s", d.Dia(), nomesMes[d.Mes()-1])
+}
+
+// URLHojeDia é a Hoje do dia d: / (hoje) ou /?data=AAAA-MM-DD (um dos
+// últimos 7 dias, RF-12).
+func URLHojeDia(d, hoje domain.Data) string {
+	if d == hoje {
+		return URLHoje
+	}
+	return URLHoje + "?data=" + d.String()
+}
+
+// navDia é um dos botões ‹ › do cabeçalho da Hoje (RF-12): o dia para onde
+// vai e se está desabilitado (‹ em hoje−7, › em hoje).
+type navDia struct {
+	Href     string
+	Rotulo   string
+	Desligar bool
+}
+
+// navegacaoDia são o ‹ (dia anterior) e o › (dia seguinte) do dia exibido.
+func navegacaoDia(dia, hoje domain.Data) (anterior, proximo navDia) {
+	antes, depois := dia.SomarDias(-1), dia.SomarDias(1)
+	anterior = navDia{Rotulo: "Dia anterior"}
+	if !dia.Depois(domain.PrimeiroDiaHoje(hoje)) {
+		anterior.Desligar = true
+	} else {
+		anterior.Href = URLHojeDia(antes, hoje)
+		anterior.Rotulo += ", " + dataPorExtenso(antes)
+	}
+	proximo = navDia{Rotulo: "Dia seguinte"}
+	if !dia.Antes(hoje) {
+		proximo.Desligar = true
+	} else {
+		proximo.Href = URLHojeDia(depois, hoje)
+		if depois == hoje {
+			proximo.Rotulo += ", hoje"
+		} else {
+			proximo.Rotulo += ", " + dataPorExtenso(depois)
+		}
+	}
+	return anterior, proximo
+}
+
+// diasAtras: "Ontem", "Há 3 dias" (subtítulo da Hoje fora de hoje).
+func diasAtras(dia, hoje domain.Data) string {
+	n := 0
+	for d := dia; d.Antes(hoje); d = d.SomarDias(1) {
+		n++
+	}
+	if n == 1 {
+		return "Ontem"
+	}
+	return fmt.Sprintf("Há %d dias", n)
+}
+
+// textoEditando: "Editando seg, 15 dez" (faixa da Hoje fora de hoje).
+func textoEditando(d domain.Data) string {
+	return fmt.Sprintf("Editando %s, %d %s", domain.NomeCurtoDia(d.DiaSemana()), d.Dia(), nomesMes[d.Mes()-1][:3])
 }
 
 // diaCurto: "15/12".
@@ -226,6 +285,8 @@ type cardHoje struct {
 	// Celebrar marca o fragmento do registro que fechou o dia ou a semana
 	// (data-celebrar): só na resposta desse POST, nunca ao carregar a página.
 	Celebrar bool
+	// Voltar é para onde o check-in sem JS volta (vazio = a Hoje).
+	Voltar string
 }
 
 func cardsDe(h domain.Hoje, hoje domain.Data, cs []domain.CardHoje) []cardHoje {
@@ -250,6 +311,27 @@ func (c cardHoje) rotuloDia() string {
 		return "Hoje"
 	}
 	return diaCurto(c.Dia)
+}
+
+// voltar é para onde o check-in sem JS volta: o Voltar, se preenchido (a
+// página da atividade); senão a Hoje do dia exibido (/?data=…) fora de
+// hoje; "" hoje (o padrão, /).
+func (c cardHoje) voltar() string {
+	if c.Voltar != "" {
+		return c.Voltar
+	}
+	if c.EhHoje {
+		return ""
+	}
+	return c.urlHoje()
+}
+
+// urlHoje é a Hoje do dia exibido: / ou /?data=AAAA-MM-DD.
+func (c cardHoje) urlHoje() string {
+	if c.EhHoje {
+		return URLHoje
+	}
+	return URLHoje + "?data=" + c.Dia.String()
 }
 
 func (c cardHoje) simNao() bool { return c.Atividade.Tipo == domain.TipoSimNao }
@@ -526,10 +608,31 @@ func (c cardHoje) atributosFolha() templ.Attributes {
 }
 
 // OpValor é o estado de um campo livre de valor com erro: o texto digitado
-// e a mensagem.
+// e a mensagem. Voltar é a página de onde a folha sem JS foi aberta (vazio =
+// a Hoje), já validada pelo handler: o ✕ e o 303 do check-in levam a ela.
 type OpValor struct {
 	Digitado string
 	Erro     string
+	Voltar   string
+}
+
+// urlRegistrar é o [⋯] do card: a folha do dia exibido, levando o voltar
+// (sem JS, a página da folha volta para onde estava).
+func (c cardHoje) urlRegistrar() string {
+	u := URLRegistrar(c.Atividade.ID, c.Dia)
+	if c.Voltar != "" {
+		u += "&voltar=" + url.QueryEscape(c.Voltar)
+	}
+	return u
+}
+
+// destinoFechar é o ✕ da folha como página: o voltar (página da
+// atividade), ou a Hoje do dia exibido.
+func (c cardHoje) destinoFechar() string {
+	if c.Voltar != "" {
+		return c.Voltar
+	}
+	return c.urlHoje()
 }
 
 // atributosFormCheckin: com htmx, troca só o card (outerHTML) e ignora um

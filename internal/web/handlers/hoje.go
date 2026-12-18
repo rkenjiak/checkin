@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"checkin/internal/auth"
 	"checkin/internal/domain"
 	"checkin/internal/web/views"
 )
@@ -28,15 +29,25 @@ const avisoCheckin = "checkin."
 // check-in (dica: pode haver nas arquivadas). Seções, progresso, resumo,
 // sequência e recorde em Go puro, cada dia com a meta da época (RN-14,
 // RN-15, Q7).
+//
+// Com ?data=AAAA-MM-DD (de hoje−7 a hoje, RF-12), mostra aquele dia: seções,
+// progresso, resumo e check-ins no dia escolhido, com a meta da época; a
+// sequência continua a de hoje. Data inválida, futura ou além de 7 dias →
+// 303 para / (hoje).
 func (h *Handlers) Hoje(w http.ResponseWriter, r *http.Request) {
 	hoje := h.hoje()
+	dia, ok := domain.DiaDaHoje(r.URL.Query().Get("data"), hoje)
+	if !ok {
+		http.Redirect(w, r, views.URLHoje, http.StatusSeeOther)
+		return
+	}
 	u := usuario(r)
 	d, err := h.lerHoje(r.Context(), u.ID, domain.DataMinimaCheckin)
 	if err != nil {
 		h.erroInterno(w, r, err)
 		return
 	}
-	v := domain.MontarHoje(d.atividades, d.registros, d.anteriores, hoje, hoje)
+	v := domain.MontarHoje(d.atividades, d.registros, d.anteriores, dia, hoje)
 	op := views.OpHoje{Aviso: mensagemCheckin(r.URL.Query().Get("aviso"), v, hoje)}
 	switch {
 	case len(d.atividades) == 0:
@@ -273,9 +284,12 @@ func (h *Handlers) Checkin(w http.ResponseWriter, r *http.Request) {
 	// limpar-dica, sem consulta a mais. O app.js remove a dica se ela
 	// estiver na página; se não estava (check-ins só em arquivadas),
 	// o evento não faz nada.
+	// checkin-gravado: a página da atividade recarrega calendário e números.
+	gatilhos := views.EventoCheckinGravado
 	if len(antes.registros) == 0 && total > 0 {
-		w.Header().Set("HX-Trigger", views.EventoLimparDica)
+		gatilhos = views.EventoLimparDica + ", " + gatilhos
 	}
+	w.Header().Set("HX-Trigger", gatilhos)
 	// O card é recalculado no dia exibido: fica na mesma seção e no mesmo
 	// lugar. O antes do card é o total logo antes DESTE comando (o devolvido
 	// menos o que ele mudou), não o lido: com outro registro no meio, só o
@@ -304,7 +318,21 @@ func (h *Handlers) Checkin(w http.ResponseWriter, r *http.Request) {
 	if ok1 && ok2 {
 		reg.Fechou = domain.Fechou(cAntes, cDepois)
 	}
-	h.render(w, r, http.StatusOK, views.RespostaCheckin(v, hoje, a.ID, reg, resumoAntes != v.Resumo))
+	// O resumo "X de Y feitas" só existe na Hoje: de outra página (a da
+	// atividade), o OOB não teria alvo (htmx:oobErrorNoTarget).
+	resumo := resumoAntes != v.Resumo && pedidoDaHoje(r)
+	h.render(w, r, http.StatusOK, views.RespostaCheckin(v, hoje, a.ID, reg, resumo))
+}
+
+// pedidoDaHoje: o pedido htmx veio da Hoje (HX-Current-URL com o caminho
+// /). Sem o cabeçalho, como antes: da Hoje.
+func pedidoDaHoje(r *http.Request) bool {
+	atual := r.Header.Get("HX-Current-URL")
+	if atual == "" {
+		return true
+	}
+	u, err := url.Parse(atual)
+	return err == nil && u.Path == views.URLHoje
 }
 
 // gravou trata o erro de um comando de check-in; false = já respondeu.
@@ -341,7 +369,11 @@ func (h *Handlers) valorInvalido(w http.ResponseWriter, r *http.Request, id int6
 		h.erroInterno(w, r, errHoje)
 		return
 	}
-	op := views.OpValor{Digitado: r.PostForm.Get("valor"), Erro: ev[domain.CampoValorCheckin]}
+	op := views.OpValor{
+		Digitado: r.PostForm.Get("valor"),
+		Erro:     ev[domain.CampoValorCheckin],
+		Voltar:   voltarOpcional(r.PostForm.Get("voltar")),
+	}
 	switch {
 	case !ehHTMX(r):
 		h.render(w, r, statusInvalido, views.PaginaRegistrar(h.pagina(r, "Registrar"), v, hoje, id, op))
@@ -393,7 +425,8 @@ func (h *Handlers) Registrar(w http.ResponseWriter, r *http.Request) {
 		h.render(w, r, http.StatusOK, views.FolhaRegistrar(v, hoje, a.ID, views.OpValor{}))
 		return
 	}
-	h.render(w, r, http.StatusOK, views.PaginaRegistrar(h.pagina(r, "Registrar"), v, hoje, a.ID, views.OpValor{}))
+	op := views.OpValor{Voltar: voltarOpcional(r.URL.Query().Get("voltar"))}
+	h.render(w, r, http.StatusOK, views.PaginaRegistrar(h.pagina(r, "Registrar"), v, hoje, a.ID, op))
 }
 
 // checkinInvalido responde 422 com a mensagem do erro. Com htmx, nada é
@@ -414,13 +447,18 @@ func (h *Handlers) checkinInvalido(w http.ResponseWriter, r *http.Request, err e
 	h.paginaErro(w, r, statusInvalido, msg)
 }
 
+// voltarOpcional é o voltar validado (auth.VoltaSegura) para levar adiante
+// numa folha sem JS; vazio ou inválido fica vazio e cai no destino natural
+// da data exibida.
+func voltarOpcional(voltar string) string {
+	return auth.VoltaSegura(voltar)
+}
+
 // destinoVoltar é para onde o check-in sem JS volta: o caminho local pedido
 // em voltar (ex.: a página da atividade) ou a Hoje. Nunca outro site.
 func destinoVoltar(voltar string) string {
-	u, err := url.Parse(voltar)
-	if voltar == "" || err != nil || u.Scheme != "" || u.Host != "" || u.User != nil ||
-		!strings.HasPrefix(u.Path, "/") || strings.HasPrefix(voltar, "//") || strings.HasPrefix(u.Path, "//") || strings.Contains(voltar, `\`) {
-		return views.URLHoje
+	if v := auth.VoltaSegura(voltar); v != "" {
+		return v
 	}
-	return u.RequestURI()
+	return views.URLHoje
 }
