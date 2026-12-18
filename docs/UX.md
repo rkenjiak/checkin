@@ -450,6 +450,8 @@ Folha com htmx; página sem JS. Nada de `hx-confirm`/`window.confirm`.
 
 Sem seletor de tema (escuro automático). PC: a mesma coluna em `max-w-xl`.
 
+**Novidades** (`/novidades`): o CHANGELOG com só a versão mais recente aberta; as anteriores ficam num `<details>` recolhido "Ver versões anteriores (N)", que some quando há uma versão só.
+
 ### 3.9.1 Administração (`/admin`, só admin)
 
 ```
@@ -698,7 +700,7 @@ Estados comuns: **padrão · hover** (só `@media (hover:hover)`) **· foco vis�
 | Chips de unidade | km, min, h, ml, L, páginas, copos, outra | "outra" revela campo (`:has`) |
 | Campo | texto, número com sufixo, textarea | erro (`aria-invalid` + `aria-describedby`); **16 px sempre** |
 | Botão | primário, secundário, fantasma, perigo, ícone | carregando (após 400 ms) |
-| Seção recolhível | "Fora de hoje", "Mais opções" | contador no `<summary>` |
+| Seção recolhível | "Fora de hoje", "Mais opções", "Ver versões anteriores" | contador no `<summary>` |
 | Estatística | número + rótulo | vazio ("—") |
 | Estado vazio | ícone + título + texto + ação | — |
 | Cartão de modelo | nome + meta | é um `<a>` |
@@ -710,11 +712,17 @@ Estados comuns: **padrão · hover** (só `@media (hover:hover)`) **· foco vis�
   Ação na metade direita/inferior do card.
 - **Texto**: base 16 px, nada abaixo de 12 px; campos sempre 16 px (o iOS não dá
   zoom). Zoom 200 % e fonte grande do sistema sem cortar: o card quebra em 2
-  linhas e a área de ação desce. `tabular-nums` em todos os números.
+  linhas e a área de ação desce; grades de opções e os números da atividade
+  descem de linha (colunas com largura mínima em rem); palavra maior que a linha
+  quebra (`overflow-wrap`). `tabular-nums` em todos os números.
 - **Teclado**: "Pular para o conteúdo" primeiro; ordem cabeçalho → cards (corpo,
   ação) → seções → navegação. Foco visível em tudo e preservado após trocas htmx.
-  Calendário: Tab entra no dia de hoje; setas movem (roving tabindex no `app.js`;
-  sem JS, Tab passa por todos).
+  Calendário: Tab entra no dia de hoje (ou no último focado; em mês passado, no
+  dia 1); ←/→ um dia, ↑/↓ uma semana, Home/End começo/fim da semana,
+  PageUp/PageDown o mesmo dia no mês anterior/seguinte; passar do mês troca o mês
+  e o foco segue para o dia (roving tabindex no `app.js`; sem JS, Tab passa por
+  todos). O elemento focado nunca fica atrás da barra inferior nem da faixa
+  "Editando…" (`scroll-padding`).
 - **Leitor de tela**: check com `aria-pressed` e rótulo estável; "+1": "Adicionar
   1 copo a Beber água, 3 de 8"; chip: "Adicionar 250 ml a Beber água". O texto de
   progresso é a informação (barra e anel decorativos). Dia do calendário:
@@ -725,6 +733,8 @@ Estados comuns: **padrão · hover** (só `@media (hover:hover)`) **· foco vis�
 - **Movimento**: `prefers-reduced-motion` anula escalas e animações.
 - `lang="pt-BR"`; números pt-BR ("1.500 ml", "1,5 L"); ícones decorativos com
   `aria-hidden="true"`; emojis fora da interface.
+- Auditoria do MVP (CI-27): método, resultado e roteiro manual para leitor de tela
+  em [ACESSIBILIDADE.md](ACESSIBILIDADE.md).
 
 ## 8. PWA
 

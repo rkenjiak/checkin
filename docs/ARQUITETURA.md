@@ -593,6 +593,55 @@ END;
 
 `make test` roda tudo com `-race`.
 
+### Desempenho (RNF-04, CI-28)
+
+Cada consulta ao Turso é uma ida e volta HTTP (sem sessão, ver [Banco](#banco)),
+então o que importa é o **número de consultas** por pedido, não o tamanho do
+histórico. `internal/mcp/orcamento_test.go` sobe o app inteiro (web + `/mcp`,
+com cookie de sessão e chave de conexão) sobre 15 atividades ativas com 1 ano
+de `checkins_dia`, metas versionadas (linhas em `metas_anteriores`), uma arquivada e outro usuário no banco,
+e trava o orçamento de cada rota:
+
+| Rota | Orçamento | Hoje |
+|---|---:|---:|
+| `GET /` (e `?data=`) | ≤ 3 | 2 |
+| `GET /atividades/{id}` (e `?mes=`, calendário) | ≤ 3 | 3 |
+| `POST /atividades/{id}/checkin` com htmx (definir, somar, subtrair) | ≤ 4 | 4 |
+| `POST /atividades/{id}/checkin` sem JS (Sim/não; somar e subtrair) | ≤ 4 | 2–4 |
+| MCP `ver_dia`, `listar_atividades`, `ver_historico` | ≤ 3 | 2–3 |
+| MCP `registrar_checkin`, `corrigir_dia` | ≤ 4 | 4 |
+| Autenticação do MCP (nova sessão, cache quente) | 0 | 0 |
+
+O mesmo teste roda com 3 atividades e uma semana e exige o **mesmo** número
+de consultas (zero N+1). Baixar um orçamento é bem-vindo; subir exige rever o
+RNF-04 e o [MCP.md](MCP.md).
+
+Latência: `make bench` mede cada rota (p50/p95 e consultas por operação) em
+SQLite em memória, o tempo do servidor sem rede; `make bench-turso` faz o
+mesmo contra um `libsql-server` em Docker ou, com
+`CHECKIN_BENCH_LIBSQL_URL`/`CHECKIN_BENCH_LIBSQL_TOKEN`, contra um banco Turso
+**descartável** (o benchmark migra o schema e cria e apaga os próprios
+usuários). O relógio do app anda 2 s por requisição ao MCP (limite de uso);
+o dos caches de autenticação e da sessão fica parado, como numa instância
+quente. Estimativa no Turso real: tempo do `make bench-turso` + consultas ×
+ida e volta até a região do banco. Medido em 2026-12-18 (Ryzen 7 7700, 200
+iterações, p50/p95 em ms):
+
+| Rota | Em memória | libSQL local (HTTP) |
+|---|---:|---:|
+| `GET /` | 4,5 / 5,2 | 20,3 / 21,5 |
+| `GET /atividades/{id}` | 0,7 / 1,2 | 4,4 / 5,3 |
+| `POST …/checkin` (htmx) | 3,7 / 4,2 | 23,7 / 24,9 |
+| `POST …/checkin` (somar, sem JS) | 0,6 / 1,1 | 7,6 / 8,3 |
+| MCP `ver_dia` | 4,9 / 5,4 | 20,8 / 21,9 |
+| MCP `ver_historico` (todas, 31 dias) | 8,6 / 9,5 | 25,9 / 27,3 |
+| MCP `registrar_checkin` | 4,6 / 12,2 | 24,1 / 25,4 |
+| MCP autenticação (sessão nova, cache quente) | 1,0 / 1,4 | 0,9 / 1,4 |
+
+A Hoje lê o histórico inteiro das ativas (a sequência e o recorde olham desde
+o primeiro registro, RN-19, RN-20): ~3.800 linhas por pedido nesta carga. É o
+que domina o tempo no libSQL local e o que o Turso cobra como linhas lidas.
+
 ## Ferramentas
 
 Versões fixadas no `Makefile` e instaladas em `./bin` com a versão no nome
@@ -605,7 +654,9 @@ sempre a mesma versão.
 | `make dev` | templ watch + tailwind watch + air (hot reload) |
 | `make generate` | templ + sqlc + CSS minificado |
 | `make icones` | regera os PNG dos ícones (favicon, iOS, PWA) a partir dos SVG em `static/img` e `assets` (precisa do ImageMagick; os PNG são commitados) |
+| `make fonte` | regera o subset `static/fonts/plus-jakarta-sans.woff2` a partir do TTF oficial fixado (precisa do fonttools; o woff2 é commitado e trocar a fonte exige subir o `?v=` de `static.URLFonte`) |
 | `make test` | testes com race detector |
+| `make bench` / `make bench-turso` | latência e consultas por rota com 15 atividades e 1 ano de registros, em memória / contra libSQL ou Turso ([Desempenho](#desempenho-rnf-04-ci-28)) |
 | `make lint` | gofmt + go vet + golangci-lint |
 | `make vuln` | govulncheck: vulnerabilidades conhecidas que o código realmente chama (também no CI e toda segunda) |
 | `make build` | gera e compila `./bin/checkin` com versão/commit via `-ldflags` |

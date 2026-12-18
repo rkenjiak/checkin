@@ -301,7 +301,9 @@ func TestCalendario(t *testing.T) {
 		`href="/atividades/2?mes=2026-11"`, `hx-get="/atividades/2?mes=2026-11"`, `hx-push-url="true"`,
 		`hx-target="#calendario-corpo"`, `hx-trigger="checkin-gravado from:body"`,
 		`<h2 id="calendario-mes" class="titulo-mes" tabindex="-1" aria-live="polite" aria-atomic="true">dezembro 2026</h2>`,
-		"<table", `<th scope="col"><abbr title="segunda-feira">S</abbr></th>`,
+		"<table",
+		// Cabeçalho: o leitor de tela ouve o nome do dia, não a letra (CI-27).
+		`<th scope="col"><abbr title="segunda-feira" aria-hidden="true">S</abbr><span class="sr-only">segunda-feira</span></th>`,
 		"não cumprido", "parcial",
 	)
 	naoContemNenhum(t, html, "mes=2027-01", "Próximo mês", "opacity", "Semana cumprida", "extra")

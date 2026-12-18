@@ -152,13 +152,19 @@ reprova; por isso a troca de paleta entra já na 0.2.0.
 
 ## 4. Tipografia
 
-- **Fonte**: **Plus Jakarta Sans** (OFL-1.1), auto-hospedada, **opcional** (CI-25,
-  0.7.0). Até lá, e como reserva, a pilha do sistema; tudo aponta para
-  `--font-sans`, então a troca não mexe em templates.
-  - Só entra se tiver `tnum` no GSUB (conferir com `ttx -t GSUB`); sem isso, fica a do sistema.
-  - Subset `woff2` (latin + pt-BR + `‹ › ← → −`), `wght` 400–700, **≤ 40 KB**, com `OFL.txt` ao lado.
-  - URL literal com `?v=N` no `@font-face` e no `<link rel="preload" as="font" crossorigin>`;
-    `font-display: optional` (sem reflow durante os toques).
+- **Fonte**: **Plus Jakarta Sans** (OFL-1.1), auto-hospedada desde a 0.7.0 (CI-25).
+  Como reserva, a pilha do sistema; tudo aponta para `--font-sans`, então a
+  troca não mexe em templates.
+  - Tem `tnum` no GSUB (conferido com `ttx -t GSUB`: com `tnum`, os dígitos têm
+    a mesma largura; sem ele, são proporcionais).
+  - Subset `woff2` variável (latin + pt-BR + `‹ › ← → −`), `wght` 400–700, ~17 KB
+    (limite **≤ 40 KB**), em `static/fonts/` com `OFL.txt` ao lado. `make fonte`
+    regera o arquivo a partir do TTF fixado no repositório do Google Fonts,
+    com bytes idênticos.
+  - URL literal com `?v=N` (`static.URLFonte`) no `@font-face` e no
+    `<link rel="preload" as="font" crossorigin>`; `font-display: optional` (sem
+    reflow durante os toques). Trocar o arquivo exige subir o `?v=`
+    (`static/fonte_test.go` amarra o hash do conteúdo à versão).
 - **Pilha**: `"Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`.
 - **Números**: `tabular-nums` em contadores, sequências e calendário (nada "dança" quando 9 vira 10).
 
@@ -320,11 +326,11 @@ elemento.
 @source "../../internal/web/views/**/*.templ";
 @source "../js/app.js";
 
-/* 0. Fonte auto-hospedada (opcional, CI-25). URL literal com ?v= (cache immutable);
+/* 0. Fonte auto-hospedada (CI-25). URL literal com ?v= (cache immutable);
    o <link rel="preload" ... crossorigin> usa EXATAMENTE a mesma URL. */
 @font-face {
   font-family: "Plus Jakarta Sans";
-  src: url("../fonts/plus-jakarta-sans.woff2?v=1") format("woff2");
+  src: url("/static/fonts/plus-jakarta-sans.woff2?v=1") format("woff2");
   font-weight: 400 700;
   font-style: normal;
   font-display: optional;
@@ -574,8 +580,7 @@ elemento.
 <link rel="icon" href={ static.URL("img/favicon-32.png") } sizes="32x32" type="image/png"/>
 <link rel="apple-touch-icon" href={ static.URL("img/apple-touch-icon.png") }/>
 <link rel="manifest" href="/manifest.webmanifest"/>
-<!-- só com a CI-25: -->
-<link rel="preload" href="/static/fonts/plus-jakarta-sans.woff2?v=1" as="font" type="font/woff2" crossorigin/>
+<link rel="preload" href={ static.URLFonte } as="font" type="font/woff2" crossorigin="anonymous"/>
 ```
 
 ## 12. Regras de CSP

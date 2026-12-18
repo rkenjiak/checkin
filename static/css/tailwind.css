@@ -8,6 +8,22 @@
 @source "../../internal/web/views/**/*.templ";
 @source "../js/app.js";
 
+/* 0. Fonte auto-hospedada (CI-25): Plus Jakarta Sans, OFL-1.1 (fonts/OFL.txt).
+   Subset woff2 variável (wght 400–700, latin + pt-BR + ‹ › ← → −), com tnum.
+   URL literal com ?v= (cache immutable); o <link rel="preload" ... crossorigin>
+   do layout usa EXATAMENTE a mesma URL (static.URLFonte; static/fonte_test.go).
+   font-display: optional: sem a fonte no primeiro instante, fica a do sistema
+   até a próxima página, sem trocar de fonte (reflow) no meio dos toques. */
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("/static/fonts/plus-jakarta-sans.woff2?v=1") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: optional;
+  unicode-range: U+0020-007E, U+00A0-00FF, U+0152-0153, U+2013-2014, U+2018-201A,
+    U+201C-201E, U+2022, U+2026, U+2039-203A, U+2190-2192, U+2212;
+}
+
 /* 1. Tokens semânticos. Claro = padrão. */
 :root {
   color-scheme: light dark;
@@ -97,8 +113,8 @@
 /* 2. Ponte para utilitários. Raios: padrões do Tailwind (lg 8 · xl 12 · 2xl 16 · 3xl 24). */
 @theme inline {
   --color-*: initial;
-  /* Fonte do sistema; a "Plus Jakarta Sans" auto-hospedada entra na CI-25. */
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* Plus Jakarta Sans (§0) com a pilha do sistema de reserva. */
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 
   --color-fundo: var(--cor-fundo);
   --color-superficie: var(--cor-superficie);
@@ -161,6 +177,9 @@
     html, body { overscroll-behavior-y: contain; }
   }
   body { @apply bg-fundo font-sans text-base text-texto antialiased; }
+  /* Texto grande (zoom 200 %, fonte do sistema) e 320 px: palavra maior que
+     a linha quebra em vez de vazar da caixa (CI-27). Só age nesse caso. */
+  body { overflow-wrap: break-word; }
   :focus-visible { outline: 2px solid var(--cor-marca); outline-offset: 2px; }
   .htmx-swapping { opacity: 0; transition: opacity 150ms ease-out; }
   summary { list-style: none; }
@@ -291,6 +310,28 @@
     [data-barra-inferior] .conteudo { padding-bottom: calc(3.5rem + env(safe-area-inset-bottom) + 2rem); }
     [data-barra-inferior] .avisos { bottom: calc(3.5rem + env(safe-area-inset-bottom) + 0.5rem); }
   }
+  /* Foco nunca escondido atrás do que fica fixo na tela (WCAG 2.4.11,
+     CI-27): ao focar com Tab, o navegador rola o elemento para fora da
+     barra inferior e da faixa "Editando…" presa no topo. */
+  @media (width < 48rem) {
+    html:has(> body[data-barra-inferior]) { scroll-padding-bottom: calc(3.5rem + env(safe-area-inset-bottom) + 0.5rem); }
+  }
+  /* A faixa tem 3,4rem numa linha e quebra em 2 ou 3 linhas com texto grande
+     em tela estreita (até ~7,3rem com o top de 0,5rem): 8rem cobre todos os
+     casos e, por ser em rem, cresce com a fonte. Folga sobrando numa linha
+     só faz a rolagem parar um pouco mais abaixo. */
+  html:has(.faixa-fixa) { scroll-padding-top: calc(env(safe-area-inset-top) + 8rem); }
+
+  /* Faixa de conexão (UX §3.11): role="status" fixo no layout, vazio quando há
+     rede; o app.js põe o texto ao ficar offline (e "Conexão de volta." por 3 s).
+     Vazia ela fica com altura 0, mas NA árvore de acessibilidade (display:none
+     a tiraria, e o leitor de tela poderia não anunciar o texto inserido). */
+  .faixa-conexao {
+    @apply border-b border-aviso-borda bg-aviso-suave py-2 text-center text-sm font-medium text-aviso-texto;
+    padding-left: max(1rem, env(safe-area-inset-left));
+    padding-right: max(1rem, env(safe-area-inset-right));
+  }
+  .faixa-conexao:empty { @apply h-0 overflow-hidden border-0 p-0; }
 
   /* Região ÚNICA de avisos (UX §5.2): #avisos role="status" + filho role="alert".
      Celular: largura total − 32 px, acima da área segura; PC: canto inferior direito, 360 px. */
@@ -425,15 +466,17 @@
   .barra-progresso[data-estado="feito"]::-webkit-progress-value { background: var(--cor-sucesso); }
   .barra-progresso[data-estado="feito"]::-moz-progress-bar { background: var(--cor-sucesso); }
 
-  /* Página da atividade (UX §3.4): conteúdo largo no PC, números em 3 colunas. */
+  /* Página da atividade (UX §3.4): conteúdo largo no PC, números em 3 colunas.
+     Com texto grande (zoom, fonte do sistema), as colunas passam para a linha
+     de baixo em vez de vazar da tela (CI-27): mínimo de 5,5rem cada. */
   .conteudo-largo { @apply lg:max-w-5xl; }
-  .numeros { @apply grid auto-cols-fr grid-flow-col gap-2; }
+  .numeros { @apply grid grid-cols-[repeat(auto-fit,minmax(min(100%,5.5rem),1fr))] gap-2; }
   .numero {
     @apply flex flex-col-reverse justify-end gap-0.5 rounded-xl border border-borda bg-superficie px-3 py-2
       shadow-cartao;
   }
   .numero-valor { @apply flex items-center gap-1 text-2xl font-semibold tabular-nums text-texto; }
-  .numero-rotulo { @apply text-xs leading-tight text-texto-secundario; }
+  .numero-rotulo { @apply text-xs leading-tight break-words text-texto-secundario; }
 
   /* Calendário (UX §3.4): sem cartão no celular (7 colunas em 328 px úteis);
      cartão no PC, com células de 64 px que mostram o total. */

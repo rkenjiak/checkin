@@ -47,10 +47,10 @@ templ cartaoChaveNova(d DadosAssistentes) {
 templ campoCopiavel(id, rotulo, valor, rotuloBotao, aviso string) {
 	<div>
 		<label for={ id } class="rotulo">{ rotulo }</label>
-		<div class="flex items-start gap-2">
+		<div class="flex flex-wrap items-start gap-2">
 			<input
 				id={ id }
-				class="campo min-w-0 flex-1 font-mono"
+				class="campo min-w-0 grow basis-48 font-mono"
 				type="text"
 				readonly
 				value={ valor }
@@ -119,7 +119,7 @@ templ formNovaConexao(f FormChave) {
 		}
 		{{ validade := f.campo("validade", "Validade") }}
 		@Grupo(validade) {
-			<div class="grid grid-cols-3 gap-2">
+			<div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,max(5.5rem,calc(33.333%_-_0.5rem))),1fr))] gap-2">
 				for i, v := range opcoesValidade {
 					@Opcao(OpOpcao{
 						Variante:  OpcaoSegmento,
@@ -150,7 +150,7 @@ templ ListaConexoes(d DadosAssistentes, oob, focarTitulo bool) {
 			<ul class="divide-y divide-borda overflow-hidden rounded-2xl border border-borda bg-superficie shadow-cartao">
 				for _, c := range d.Chaves {
 					<li class="flex flex-wrap items-end justify-between gap-3 px-4 py-3 lg:px-5">
-						<div class="min-w-0 flex-1 space-y-0.5">
+						<div class="min-w-0 grow basis-40 space-y-0.5">
 							<p class="font-medium break-words">
 								{ c.Nome }
 								<span class="font-mono text-sm font-normal text-texto-suave">· { sufixoVisivel(c) }</span>

@@ -180,34 +180,43 @@ func (q *Queries) SomarCheckin(ctx context.Context, arg SomarCheckinParams) (int
 }
 
 const subtrairCheckin = `-- name: SubtrairCheckin :one
-UPDATE checkins_dia
-SET valor = max(valor - CAST(?1 AS INTEGER), 0),
-    atualizado_em = CAST(?2 AS INTEGER)
-WHERE atividade_id = ?3
-  AND data = CAST(?4 AS TEXT)
-  AND atividade_id IN (
-      SELECT a.id FROM atividades AS a
-      WHERE a.usuario_id = ?5 AND a.arquivada_em IS NULL)
+INSERT INTO checkins_dia (atividade_id, data, valor, atualizado_em)
+SELECT a.id, CAST(?1 AS TEXT),
+       CASE WHEN EXISTS (SELECT 1 FROM checkins_dia AS c
+                         WHERE c.atividade_id = a.id AND c.data = CAST(?1 AS TEXT))
+            THEN min(CAST(?2 AS INTEGER), 99999999) ELSE 0 END,
+       CAST(?3 AS INTEGER)
+FROM atividades AS a
+WHERE a.id = ?4 AND a.usuario_id = ?5 AND a.arquivada_em IS NULL
+ON CONFLICT (atividade_id, data) DO UPDATE
+    SET valor = max(checkins_dia.valor - excluded.valor, 0),
+        atualizado_em = excluded.atualizado_em
 RETURNING valor
 `
 
 type SubtrairCheckinParams struct {
+	Data        string
 	Delta       int64
 	Agora       int64
 	AtividadeID int64
-	Data        string
 	UsuarioID   int64
 }
 
-// Subtrai do total do dia (o "-" e o desfazer), com piso 0. Nenhuma linha
-// devolvida = dia sem linha, atividade inexistente, de outro usuario ou
-// arquivada (o store distingue depois).
+// Subtrai do total do dia (o "-" e o desfazer), com piso 0. Mesma forma do
+// SomarCheckin, para o comando SEMPRE devolver o total quando a atividade
+// aceita registro: dia sem linha ganha uma com valor 0 (que conta como "sem
+// registro"); com linha, a candidata leva o delta (no teto do CHECK, como
+// no SomarCheckin: subtrair mais que o teto ja zera) e o DO UPDATE o subtrai
+// (o sqlc nao enxerga parametros no DO UPDATE; o comando e atomico, entao o
+// EXISTS e o conflito veem o mesmo estado). Nenhuma linha devolvida =
+// atividade inexistente, de outro usuario ou arquivada: o caminho comum nao
+// precisa de uma consulta a mais (RNF-04).
 func (q *Queries) SubtrairCheckin(ctx context.Context, arg SubtrairCheckinParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, subtrairCheckin,
+		arg.Data,
 		arg.Delta,
 		arg.Agora,
 		arg.AtividadeID,
-		arg.Data,
 		arg.UsuarioID,
 	)
 	var valor int64

@@ -36,7 +36,7 @@ templ FormularioAdminEmail(form FormAdminEmail) {
 		{{ c := form.campo() }}
 		<label for={ c.ID } class="rotulo">{ c.Rotulo }</label>
 		<div class="flex flex-wrap items-start gap-2">
-			<div class="min-w-0 flex-1">
+			<div class="min-w-0 grow basis-48">
 				<input
 					{ c.Controle()... }
 					type="email"
@@ -67,7 +67,7 @@ templ ListaEmailsAdmin(d DadosAdmin, oob, focarTitulo bool) {
 			<ul class="divide-y divide-borda overflow-hidden rounded-2xl border border-borda bg-superficie shadow-cartao">
 				for _, email := range d.Admins {
 					<li class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 lg:px-5">
-						<div class="min-w-0 flex-1">
+						<div class="min-w-0 grow basis-48">
 							<p class="font-medium break-all">{ email }</p>
 							<p class="text-xs text-texto-suave">{ d.origemAdmin() }</p>
 						</div>
@@ -78,7 +78,7 @@ templ ListaEmailsAdmin(d DadosAdmin, oob, focarTitulo bool) {
 				}
 				for _, email := range d.Legado {
 					<li class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 lg:px-5">
-						<div class="min-w-0 flex-1">
+						<div class="min-w-0 grow basis-48">
 							<p class="font-medium break-all">{ email }</p>
 							<p class="text-xs text-texto-suave">ALLOWED_EMAILS</p>
 						</div>
@@ -89,7 +89,7 @@ templ ListaEmailsAdmin(d DadosAdmin, oob, focarTitulo bool) {
 				}
 				for _, e := range d.Autorizados {
 					<li class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 lg:px-5">
-						<div class="min-w-0 flex-1 space-y-0.5">
+						<div class="min-w-0 grow basis-48 space-y-0.5">
 							<p class="font-medium break-all">{ e.Email }</p>
 							<p class="text-sm text-texto-secundario tabular-nums">{ statusAcessoEmail(e) }</p>
 							<p class="text-xs break-words text-texto-suave tabular-nums">{ origemEmail(e) }</p>

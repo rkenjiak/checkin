@@ -35,6 +35,7 @@ make release versao=0.2.0   # gitflow: abre release/0.2.0 e o PR para main
 
 - [docs/REQUISITOS.md](docs/REQUISITOS.md): o que o MVP precisa fazer, decisões, regras e exemplos de teste.
 - [docs/UX.md](docs/UX.md): navegação, telas (wireframes celular e PC), fluxos, microinterações, acessibilidade e PWA.
+- [docs/ACESSIBILIDADE.md](docs/ACESSIBILIDADE.md): auditoria de acessibilidade do MVP (método, resultado) e roteiro manual com leitor de tela e texto grande.
 - [docs/IDENTIDADE_VISUAL.md](docs/IDENTIDADE_VISUAL.md): identidade "Caderno Vivo": voz, paleta, tipografia, ícones e tokens do Tailwind.
 - [docs/BACKLOG.md](docs/BACKLOG.md): épicos, roadmap e issues em ordem de execução até a 1.0.
 - [docs/ARQUITETURA.md](docs/ARQUITETURA.md): decisões técnicas, modelo de dados, rotas, convenções, segurança e deploy.

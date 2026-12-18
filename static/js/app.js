@@ -14,8 +14,13 @@ document.addEventListener("htmx:responseError", (evento) => {
   mostrarErro(mensagem);
 });
 
+// Pedido que nem chegou ao servidor (sem rede): o htmx não troca nada, então
+// o card fica como estava; só avisamos (docs/UX.md §3.11). O aviso de erro
+// não some sozinho.
+const MENSAGEM_SEM_CONEXAO = "Sem conexão. Tente de novo.";
+
 document.addEventListener("htmx:sendError", () => {
-  mostrarErro("Sem conexão com o servidor.");
+  mostrarErro(MENSAGEM_SEM_CONEXAO);
 });
 
 function mostrarErro(mensagem) {
@@ -528,13 +533,144 @@ window.addEventListener("pageshow", (evento) => {
   if (evento.persisted) conferirViradaDoDia();
 });
 
-// Calendário da página da atividade (docs/UX.md §3.4): o ‹ mês › troca o
-// corpo e, por OOB, o título (aria-live) e as setas. Se a seta usada deixa
-// de existir (mês atual ou 2000-01), o foco iria para o <body>: vai para o
-// título do mês, que é anunciado.
+// Calendário da página da atividade (docs/UX.md §3.4 e §7): roving
+// tabindex. Só um dia (link, até hoje) fica no Tab: o último focado, senão
+// hoje, senão o 1º dia do mês; as setas andam entre os dias (←/→ um dia,
+// ↑/↓ uma semana), Home/End vão ao começo/fim da semana e PageUp/PageDown
+// ao mesmo dia no mês anterior/seguinte. Passar do mês (setas ou PageUp/
+// PageDown) usa o ‹ mês › (htmx, hx-push-url) e, depois da troca, o foco
+// vai para o dia pedido (ou o mais próximo com link). Dia futuro não tem
+// link: a seta não sai do lugar. Sem JS, nada disso: Tab passa por todos.
+let idDiaCalendario = ""; // id ("dia-AAAA-MM-DD") do último dia focado
+// "AAAA-MM-DD" a focar depois de trocar o mês. Só vale durante o
+// seta.click() de irParaData: o htmx:beforeRequest (síncrono) o prende ao
+// xhr do pedido. Um pedido que falha (sem rede, 4xx/5xx, abortado) leva a
+// data junto e não deixa resto para um clique seguinte no ‹ mês ›.
+let dataDiaPendente = "";
+const datasPorPedidoMes = new WeakMap(); // xhr → "AAAA-MM-DD"
+
+function diasDoCalendario(tabela) {
+  return Array.from(tabela.querySelectorAll('a.dia[id^="dia-"]'));
+}
+
+function prepararCalendario(raiz) {
+  if (!raiz.querySelectorAll) return;
+  const tabelas = raiz.matches && raiz.matches(".calendario-tabela") ? [raiz] : raiz.querySelectorAll(".calendario-tabela");
+  tabelas.forEach((tabela) => {
+    const dias = diasDoCalendario(tabela);
+    const atual =
+      dias.find((d) => d.id === idDiaCalendario) ||
+      dias.find((d) => d.getAttribute("aria-current") === "date") ||
+      dias[0];
+    dias.forEach((d) => {
+      d.tabIndex = d === atual ? 0 : -1;
+    });
+  });
+}
+
+document.addEventListener("DOMContentLoaded", () => prepararCalendario(document));
+document.addEventListener("htmx:load", (evento) => prepararCalendario(evento.detail.elt));
+
+document.addEventListener("focusin", (evento) => {
+  const dia = evento.target.closest && evento.target.closest(".calendario-tabela a.dia");
+  if (!dia) return;
+  idDiaCalendario = dia.id;
+  diasDoCalendario(dia.closest(".calendario-tabela")).forEach((d) => {
+    d.tabIndex = d === dia ? 0 : -1;
+  });
+});
+
+// "AAAA-MM-DD" ± n dias (em UTC: sem horário de verão no meio).
+function somarDias(data, n) {
+  const d = new Date(data + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+// O mesmo dia em outro mês; dia 31 num mês de 30 vira o último dia.
+function somarMeses(data, n) {
+  const [ano, mes, dia] = data.split("-").map(Number);
+  const ultimo = new Date(Date.UTC(ano, mes - 1 + n + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(ano, mes - 1 + n, Math.min(dia, ultimo))).toISOString().slice(0, 10);
+}
+
+function focarDia(dia) {
+  dia.focus(); // o focusin move o tabindex
+}
+
+// Leva o foco à data; se ela é de outro mês, troca o mês pelo ‹ mês ›
+// (se existe: não há seta além do mês atual nem antes de 2000-01).
+function irParaData(origem, data) {
+  const alvo = document.getElementById("dia-" + data);
+  if (alvo && alvo.matches("a.dia")) {
+    focarDia(alvo);
+    return;
+  }
+  const mesAtual = origem.id.slice(4, 11);
+  const mesAlvo = data.slice(0, 7);
+  if (mesAlvo === mesAtual) return; // dia futuro deste mês: fica
+  const seta = document.getElementById(mesAlvo < mesAtual ? "mes-anterior" : "mes-proximo");
+  if (!seta || !(seta.getAttribute("href") || "").endsWith("mes=" + mesAlvo)) return;
+  dataDiaPendente = data;
+  try {
+    seta.click();
+  } finally {
+    dataDiaPendente = "";
+  }
+}
+
+document.addEventListener("htmx:beforeRequest", (evento) => {
+  const { elt, xhr } = evento.detail;
+  const data = dataDiaPendente;
+  dataDiaPendente = "";
+  if (data && xhr && elt && elt.hasAttribute && elt.hasAttribute("data-nav-mes")) {
+    datasPorPedidoMes.set(xhr, data);
+  }
+});
+
+document.addEventListener("keydown", (evento) => {
+  if (evento.altKey || evento.ctrlKey || evento.metaKey || evento.shiftKey) return;
+  const dia = evento.target.closest && evento.target.closest(".calendario-tabela a.dia");
+  if (!dia) return;
+  const data = dia.id.slice(4);
+  const linha = () => Array.from(dia.closest("tr").querySelectorAll("a.dia"));
+  let destino = "";
+  switch (evento.key) {
+    case "ArrowLeft": destino = somarDias(data, -1); break;
+    case "ArrowRight": destino = somarDias(data, 1); break;
+    case "ArrowUp": destino = somarDias(data, -7); break;
+    case "ArrowDown": destino = somarDias(data, 7); break;
+    case "Home": destino = linha()[0].id.slice(4); break;
+    case "End": destino = linha().at(-1).id.slice(4); break;
+    case "PageUp": destino = somarMeses(data, -1); break;
+    case "PageDown": destino = somarMeses(data, 1); break;
+    default: return;
+  }
+  evento.preventDefault();
+  irParaData(dia, destino);
+});
+
+// O ‹ mês › troca o corpo e, por OOB, o título (aria-live) e as setas.
+// Vindo do teclado num dia (acima), o foco vai para o dia pedido ou o mais
+// próximo com link. Se a seta usada deixa de existir (mês atual ou
+// 2000-01), o foco iria para o <body>: vai para o título do mês, que é
+// anunciado.
 document.addEventListener("htmx:afterSettle", (evento) => {
   const elt = evento.detail.requestConfig && evento.detail.requestConfig.elt;
   if (!elt || !elt.hasAttribute || !elt.hasAttribute("data-nav-mes")) return;
+  const xhr = evento.detail.xhr;
+  const pendente = xhr ? datasPorPedidoMes.get(xhr) : "";
+  if (xhr) datasPorPedidoMes.delete(xhr);
+  if (pendente) {
+    const tabela = document.querySelector(".calendario-tabela");
+    const dias = tabela ? diasDoCalendario(tabela) : [];
+    const antes = dias.filter((d) => d.id.slice(4) <= pendente);
+    const dia = antes.length > 0 ? antes[antes.length - 1] : dias[0];
+    if (dia) {
+      focarDia(dia);
+      return;
+    }
+  }
   const ativo = document.activeElement;
   if (ativo && ativo !== document.body && ativo.isConnected) return;
   const titulo = document.getElementById("calendario-mes");
@@ -612,4 +748,55 @@ document.addEventListener("click", (evento) => {
       mostrarAviso("Não deu para copiar. O texto está selecionado: copie pelo sistema.", "erro");
     },
   );
+});
+
+// PWA (docs/UX.md §8 e §3.11). O service worker (/sw.js, na raiz) só guarda
+// os assets com ?v= e a /offline; sem rede, a navegação mostra a /offline.
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {
+      // Sem service worker o app funciona igual, só sem a /offline.
+    });
+  });
+}
+
+// Faixa de conexão (#faixa-conexao, role="status"): vazia com rede (o CSS a
+// esconde); com texto ao ficar offline; "Conexão de volta." por 3 s ao
+// voltar. Na /offline (<body data-offline>), a volta da rede recarrega a
+// página: a URL ainda é a que se tentou abrir.
+// A /offline não tem a faixa (a página já diz que não há rede).
+const DURACAO_FAIXA_ONLINE = 3000;
+const TEXTO_FAIXA_OFFLINE = "Você está sem internet. Os check-ins não serão salvos até a conexão voltar.";
+let timerFaixa = null;
+
+function atualizarFaixa(texto) {
+  const faixa = document.getElementById("faixa-conexao");
+  if (!faixa) return;
+  clearTimeout(timerFaixa);
+  faixa.textContent = texto;
+}
+
+// Faixa conforme navigator.onLine agora: na carga e na volta do bfcache
+// (a página congelada perdeu os eventos online/offline).
+function sincronizarFaixa() {
+  atualizarFaixa(navigator.onLine === false ? TEXTO_FAIXA_OFFLINE : "");
+}
+
+window.addEventListener("offline", () => atualizarFaixa(TEXTO_FAIXA_OFFLINE));
+
+window.addEventListener("online", () => {
+  if (document.body && document.body.hasAttribute("data-offline")) {
+    // Fallback do service worker: a URL é a que se tentou abrir, recarrega.
+    // A /offline aberta direto vai para a Hoje.
+    if (window.location.pathname === "/offline") window.location.replace("/");
+    else window.location.reload();
+    return;
+  }
+  atualizarFaixa("Conexão de volta.");
+  timerFaixa = setTimeout(() => atualizarFaixa(""), DURACAO_FAIXA_ONLINE);
+});
+
+document.addEventListener("DOMContentLoaded", sincronizarFaixa);
+window.addEventListener("pageshow", (evento) => {
+  if (evento.persisted) sincronizarFaixa();
 });

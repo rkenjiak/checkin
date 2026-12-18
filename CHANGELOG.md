@@ -13,6 +13,22 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ## [Não lançado]
 
+## [0.7.0] - 2026-12-18
+
+### Adicionado
+
+- **Sem internet**: o app instalado agora abre a página "Você está sem internet." com [Tentar de novo] quando não há conexão, em vez da tela de erro do navegador, e recarrega sozinho quando a rede volta. Uma faixa no topo avisa quando a conexão cai ("Conexão de volta." ao voltar), e um check-in que não chegou ao servidor mostra "Sem conexão. Tente de novo." sem mudar o card. Nenhuma página com seus dados fica guardada no aparelho, e sair limpa o que o navegador tinha em cache.
+
+### Modificado
+
+- **Acessibilidade revisada em todas as telas** (claro e escuro): no calendário da atividade, as setas do teclado andam entre os dias (Home/End na semana, PageUp/PageDown entre meses) e o leitor de tela ouve o nome de cada dia da semana; o item focado com Tab não fica mais escondido atrás da barra inferior; com zoom ou texto grande do sistema, títulos e listas não quebram letra a letra e os números e opções descem de linha em vez de sair da tela. Resultado e roteiro em [docs/ACESSIBILIDADE.md](docs/ACESSIBILIDADE.md).
+- **Novidades** mostra aberta só a versão mais recente; as anteriores ficam em "Ver versões anteriores", que abre e fecha com toque ou teclado.
+- **Fonte Plus Jakarta Sans** em todo o app, servida pelo próprio CheckIn (sem depender de serviço externo) e com números de largura fixa, para que contadores e sequências não "dancem" quando 9 vira 10. Na primeira visita, se a fonte não chegar a tempo, a página fica com a fonte do sistema até a próxima, sem trocar de letra no meio do uso.
+
+### Corrigido
+
+- Tirar de uma contagem ou quantidade num dia ainda sem registro (o "−" na Hoje ou o "tira 1 copo" do assistente) volta a responder tão rápido quanto os outros registros: deixou de fazer uma consulta a mais ao banco.
+
 ## [0.6.0] - 2026-12-18
 
 ### Adicionado
@@ -102,7 +118,8 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 - Banco Turso/libSQL remoto (`TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`); o SQLite em arquivo continua para dev e Docker/VPS. Como o Turso por HTTP não guarda sessão, não há transações interativas: as do goose vão num lote atômico e a criação de atividade com limite é um comando SQL só.
 - Deploy na Vercel como Container: só `main` (produção) e `develop` (preview) fazem deploy. Na produção o app recusa subir sem Turso; no preview sem Turso usa um SQLite descartável e roda sem login. A `BASE_URL` e o commit vêm do ambiente da Vercel.
 
-[Não lançado]: https://github.com/rkenjiak/checkin/compare/v0.6.0...develop
+[Não lançado]: https://github.com/rkenjiak/checkin/compare/v0.7.0...develop
+[0.7.0]: https://github.com/rkenjiak/checkin/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/rkenjiak/checkin/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/rkenjiak/checkin/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/rkenjiak/checkin/compare/v0.3.0...v0.4.0

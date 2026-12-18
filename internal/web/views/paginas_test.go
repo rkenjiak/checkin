@@ -155,6 +155,7 @@ func paginas() map[string]templ.Component {
 		"entrar":                     PaginaEntrar(Pagina{Titulo: "Entrar"}, OpEntrar{}),
 		"entrar com erro":            PaginaEntrar(Pagina{Titulo: "Entrar"}, OpEntrar{Erro: "Não deu para entrar. Tente de novo."}),
 		"erro":                       PaginaErro(p, 404, "Página não encontrada."),
+		"offline":                    PaginaOffline(Pagina{Titulo: "Sem internet", Offline: true}),
 		"hoje vazia":                 PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, domain.MontarHoje(nil, nil, nil, dia16, dia16), dia16, OpHoje{}),
 		"hoje primeiro uso":          PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, domain.MontarHoje(nil, nil, nil, dia16, dia16), dia16, OpHoje{Modelos: comModelos.Atalhos}),
 		"hoje só arquivadas":         PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, domain.MontarHoje(nil, nil, nil, dia16, dia16), dia16, OpHoje{Arquivadas: 2}),
