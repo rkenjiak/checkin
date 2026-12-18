@@ -85,6 +85,7 @@ func executar() error {
 		Store:   st,
 		Sessoes: auth.NovasSessoes(cfg.SegredoAuth, cfg.CookiesSeguros()),
 		HTTPS:   cfg.CookiesSeguros(),
+		BaseURL: cfg.BaseURL,
 		Log:     log,
 		Versao:  versao,
 		Commit:  commit,

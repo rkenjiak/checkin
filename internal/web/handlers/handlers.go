@@ -32,7 +32,11 @@ type Handlers struct {
 	app     *app.Servico // casos de uso de Hoje, check-in, correção e histórico
 	sessoes *auth.Sessoes
 	acesso  *auth.Acesso
+	tokens  *auth.Tokens
+	agora   func() time.Time // relógio (criação e validade das chaves)
 	semAuth bool
+	https   bool
+	baseURL string
 	log     *slog.Logger
 	versao  string
 	commit  string
@@ -43,7 +47,14 @@ type Deps struct {
 	Store   *store.Store
 	Sessoes *auth.Sessoes
 	Acesso  *auth.Acesso
+	// Tokens gera, verifica e desconecta as chaves de conexão (MCP).
+	Tokens  *auth.Tokens
 	SemAuth bool
+	// HTTPS liga Secure no cookie flash da chave nova.
+	HTTPS bool
+	// BaseURL é a origem pública do app (endereço do /mcp mostrado ao criar
+	// uma chave); vazia = deduzida da requisição.
+	BaseURL string
 	Log     *slog.Logger
 	Versao  string
 	Commit  string
@@ -53,10 +64,15 @@ type Deps struct {
 
 // Novo cria os handlers.
 func Novo(d Deps) *Handlers {
+	agora := d.Agora
+	if agora == nil {
+		agora = time.Now
+	}
 	return &Handlers{
-		store: d.Store, app: app.Novo(d.Store, d.Agora),
-		sessoes: d.Sessoes, acesso: d.Acesso, semAuth: d.SemAuth,
-		log: d.Log, versao: d.Versao, commit: d.Commit,
+		store: d.Store, app: app.Novo(d.Store, agora),
+		sessoes: d.Sessoes, acesso: d.Acesso, tokens: d.Tokens, semAuth: d.SemAuth,
+		https: d.HTTPS, baseURL: strings.TrimRight(d.BaseURL, "/"),
+		log: d.Log, versao: d.Versao, commit: d.Commit, agora: agora,
 	}
 }
 
@@ -87,6 +103,7 @@ var avisos = map[string]views.OpAviso{
 	avisoExcluida:        {Tipo: views.AvisoSucesso, Mensagem: "Atividade excluída."},
 	avisoEmailAdicionado: {Tipo: views.AvisoSucesso, Mensagem: "E-mail adicionado."},
 	avisoEmailRemovido:   {Tipo: views.AvisoSucesso, Mensagem: "E-mail removido."},
+	avisoDesconectada:    {Tipo: views.AvisoSucesso, Mensagem: "Conexão desconectada."},
 }
 
 const (
@@ -94,6 +111,7 @@ const (
 	avisoExcluida        = "excluida"
 	avisoEmailAdicionado = "email-adicionado"
 	avisoEmailRemovido   = "email-removido"
+	avisoDesconectada    = "desconectada"
 )
 
 // comAviso acrescenta aviso=<chave> à query do destino de um redirect.
@@ -132,7 +150,7 @@ func abaDoCaminho(caminho string) views.Aba {
 		return views.AbaHoje
 	case caminho == views.URLAtividades || strings.HasPrefix(caminho, views.URLAtividades+"/"):
 		return views.AbaAtividades
-	case caminho == views.URLConta || caminho == views.URLNovidades ||
+	case caminho == views.URLConta || strings.HasPrefix(caminho, views.URLConta+"/") || caminho == views.URLNovidades ||
 		caminho == views.URLAdmin || strings.HasPrefix(caminho, views.URLAdmin+"/"):
 		return views.AbaConta
 	}
