@@ -391,8 +391,21 @@ coluna corresponde a um passo do [roteiro](#81-roteiro-de-validação-com-o-clie
 
 | Cliente | Versão / Canal | Transporte JSON | Bearer fixo | `destructiveHint` | Retry em timeout | `instructions` |
 |---|---|---|---|---|---|---|
-| Muse | conector MCP remoto (17/12/2026) | *(a confirmar na CI-37, passo 2)* | ✅ | *(passo 5)* | *(passo 6)* | *(passo 3)* |
-| Grokbot | *(a validar, se houver acesso)* | — | — | — | — | — |
+| Muse | conector MCP remoto, preview da `CI-37` (18/12/2026) | ✅ | ✅ | ❌ (corrigiu sem pedir confirmação) | — (não observado) | ✅ (usou "sem registro", datas do servidor e tom neutro) |
+| Grokbot | *(não validado; fora do texto do app)* | — | — | — | — | — |
+
+**Resultado da validação com o Muse (18/12/2026, preview da `CI-37`):**
+passos 1 (conectar), 2 (`ver_dia`), 4 (`registrar_checkin` hoje, sem pedir
+confirmação, e com `data` de ontem), 5 (`corrigir_dia` de ontem para 1.500 ml,
+**sem** pedir confirmação apesar de `destructiveHint: true`) e 8 (desconectar:
+recusa com 401 na consulta seguinte, sem fluxo de OAuth; o Muse oferece
+reconectar por uma página segura própria para colar o token novo) ✅. Passos
+6 (timeout) e 7 (limite) não observados; o passo 9 (remover e-mail em
+`/admin`) não foi executado à mão — o corte fica coberto pelos testes
+automatizados (trigger `apaga_tokens_ao_remover_email`, `PodeEntrar` em toda
+verificação e invalidação do cache ao mudar a allow list). Como o Muse não
+pede confirmação em tools destrutivas, a proteção do `corrigir_dia` continua
+sendo a idempotência e o recibo com `total_anterior`.
 
 ### 8.1 Roteiro de validação com o cliente real
 
