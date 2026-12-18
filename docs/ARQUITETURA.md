@@ -49,11 +49,11 @@ internal/store/            → repositórios: convertem sqlc ⇄ domínio; trans
 internal/store/queries/    → SQL das queries (entrada do sqlc)
 internal/store/db/         → código GERADO pelo sqlc (não editar)
 internal/store/migrations/ → SQL do goose, embutido no binário
-internal/mcp/              → servidor MCP (SDK Go, Streamable HTTP stateless, tools e instruções)
+internal/mcp/              → servidor MCP (SDK Go, Streamable HTTP stateless, Bearer, tools e instruções)
 internal/web/web.go        → roteador + cadeia de middlewares
 internal/web/handlers/     → handlers HTTP: parse → valida → app/domain → store → render
 internal/web/views/        → componentes Templ (páginas, layout, fragmentos htmx)
-internal/web/middleware/   → log, recover, cabeçalhos de segurança, CSRF, auth (sessão e Bearer)
+internal/web/middleware/   → log, recover, cabeçalhos de segurança, CSRF, auth (sessão)
 internal/auth/             → sessão (cookie HMAC), OIDC Google, allow list, chaves de API, usuário no contexto
 static/                    → CSS gerado, htmx, app.js, ícone (embed) + URLs com hash
 ```
@@ -269,7 +269,12 @@ Só `GET` e `POST`, para que tudo funcione também sem JavaScript.
   - **Montagem**: `POST /mcp` fica fora de `RequerUsuario` (nunca responde 303
     HTML nem aceita o cookie `checkin_sessao`), mas dentro da cadeia global
     (`Recuperar`, `Log`, `CabecalhosSeguranca`, `CSRF`), protegido por rate
-    limit e verificador Bearer.
+    limit (CI-37) e verificador Bearer. O Bearer é conferido no próprio
+    `internal/mcp` (401/503 em JSON, com o relógio do app); o
+    `auth.RequireBearerToken` do SDK (`AllowMissingExpiration`, para "Sem
+    vencimento") só leva a credencial já verificada às tools
+    (`RequestExtra.TokenInfo`). Web e MCP compartilham a mesma instância de
+    `app.Servico`, criada em `web.Handler`.
   - **CSRF e Host**: o `mw.CSRF` permanece ativo (clientes servidor-a-servidor
     não enviam `Origin`/`Sec-Fetch-Site`). Se algum cliente legítimo enviar
     `Origin`, `AddInsecureBypassPattern("/mcp")` é seguro porque `/mcp` nunca

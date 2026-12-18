@@ -58,9 +58,15 @@ Princípios do contrato:
 - **Armazenamento:** apenas o hash SHA-256 e os 4 últimos caracteres (`sufixo`),
   na tabela `tokens_api`. Nunca vai em URL nem em log.
 - **Falha de autenticação:** `401 Unauthorized` em JSON (nunca redirect 303 para
-  `/entrar`, nunca HTML). Enquanto houver apenas chave de conexão (PAT), o 401
-  **não** anuncia `resource_metadata` (evita descoberta OAuth quebrada no
-  cliente).
+  `/entrar`, nunca HTML), com `WWW-Authenticate: Bearer realm="checkin"`
+  (mais `error="invalid_token"` quando veio uma chave) e corpo
+  `{ "erro": "CHAVE_AUSENTE" | "CHAVE_INVALIDA", "mensagem": "<pt-BR>" }`.
+  Chave vencida, desconectada ou de e-mail fora da allow list dão
+  `CHAVE_INVALIDA` (a vencida com mensagem própria: "Esta chave de conexão
+  venceu..."). Enquanto houver apenas chave de conexão (PAT), o 401 **não**
+  anuncia `resource_metadata` (evita descoberta OAuth quebrada no cliente).
+  Sem conseguir conferir a chave (banco ou allow list fora do ar): `503` em
+  JSON (`"erro": "INDISPONIVEL"`) com `Retry-After`.
 - **Cookie de sessão ignorado:** uma requisição com `checkin_sessao` válido e
   sem `Authorization: Bearer` recebe **401**.
 - **Modo sem auth (`ALLOW_NO_AUTH`):** **não** abre `/mcp`. Em dev/preview, o
@@ -87,12 +93,18 @@ Princípios do contrato:
 - **Último uso (`ultimo_uso_em`):** gravado no máximo **1× por hora** (guarda
   em memória + `WHERE` condicional no SQL), em paralelo com a tool
   (`sync.WaitGroup.Go`) e aguardado antes de responder — nunca goroutine solta
-  após a resposta (serverless congela o processo).
+  após a resposta (serverless congela o processo). Até a `CI-37`, a gravação
+  é síncrona, logo depois de conferir a chave (com a guarda de 1×/hora, só a
+  primeira requisição da hora vai ao banco).
 
 ## 4. Instruções do servidor (`InitializeResult.instructions`)
 
 O campo `instructions` enviado no handshake carrega o contexto mínimo de domínio
-e o princípio P2:
+e o princípio P2. As duas últimas frases (sobre `registrar_checkin` e
+`corrigir_dia`) só vão no servidor `ESCRITA` quando ele tiver essas tools
+(`CI-37`); até lá, e sempre no `LEITURA`, elas dão lugar a "Esta conexão só
+consulta: para registrar, use o app." O texto também lembra que o campo
+`calendario` de cada resposta traz hoje, ontem e o início da semana:
 
 > O CheckIn registra hábitos pessoais no fuso horário de Brasília
 > (`America/Sao_Paulo`), com semana de segunda a domingo. Use sempre as datas,
@@ -109,8 +121,12 @@ e o princípio P2:
 ## 5. Catálogo de tools (MVP — 5 tools)
 
 Nomes de tools e chaves JSON usam ASCII `snake_case` sem acentos. Nenhuma tool
-recebe `usuario_id` (sempre derivado da chave). O servidor retorna
-`structuredContent` **e** representação textual equivalente em `content`.
+recebe `usuario_id` (sempre derivado da chave); os `inputSchema` têm
+`additionalProperties: false`. O servidor retorna `structuredContent` **e**
+representação textual equivalente em `content` (o mesmo JSON, como texto).
+As tools não declaram `outputSchema` (`total` é boolean ou number conforme o
+tipo). O `tools/list` está travado por um teste golden
+(`internal/mcp/testdata/tools_list.golden.json`).
 
 | # | Tool | Escopo | Annotations MCP | Uso típico |
 |---|---|---|---|---|
@@ -144,8 +160,14 @@ aceitando qualquer data válida para leitura.
     (pt-BR do domínio), `situacao` (`feito` | `parcial` | `nao_cumprido` |
     `pendente` | `extra` | `nao_programado` | `sem_registro`),
     `progresso_semana` (só em `SEMANAL`: `{ dias_cumpridos, vezes_semana, cumprida }`),
-    `sequencia` (`{ valor, unidade, em_risco, recorde }` ou `null` em `SEM_META`),
-    `dias_no_mes` (em `SEM_META`).
+    `sequencia` (`{ valor, unidade, em_risco, recorde }` ou `null` em `SEM_META`;
+    `unidade`: `dias` em `DIARIA`, `semanas` em `SEMANAL`, `dias_programados`
+    em `DIAS_FIXOS`), `dias_no_mes` (em `SEM_META`).
+  - `unidade` é a unidade exibida (`"vezes"` em `CONTAGEM` sem unidade) e
+    `null` em `SIM_NAO`. `situacao` vem do estado do dia do calendário, com a
+    meta da época: o neutro vira `nao_programado` num dia que os `DIAS_FIXOS`
+    não pedem e `sem_registro` nos demais. `resumo.texto`: `"2 de 3 feitas."`,
+    `"Tudo feito hoje."` ou `"Nenhuma atividade com meta para este dia."`.
 - **Orçamento de consultas:** ≤ 3 consultas ao banco (mesmo orçamento da tela
   Hoje, RNF-04) + 0 de autenticação com cache quente.
 
@@ -165,8 +187,8 @@ aceitando qualquer data válida para leitura.
 Cobre retrospectivas semanais/mensais e conferência de dias sem N+1.
 
 - **Entrada:**
-  - `inicio` (`string`, opcional, `YYYY-MM-DD`): padrão = `hoje - 6 dias` (últimos
-    7 dias).
+  - `inicio` (`string`, opcional, `YYYY-MM-DD`): padrão = `fim - 6 dias` (últimos
+    7 dias; sem `fim`, `hoje - 6 dias`).
   - `fim` (`string`, opcional, `YYYY-MM-DD`): padrão = `hoje`.
   - `atividade_id` (`integer`, opcional): quando omitido, retorna todas as
     atividades ativas (e arquivadas que possuam registro no intervalo).
@@ -174,10 +196,17 @@ Cobre retrospectivas semanais/mensais e conferência de dias sem N+1.
     **31 dias** (inclusivo).
 - **Saída:**
   - `calendario`, `inicio`, `fim`.
-  - `atividades[]`: `atividade_id`, `nome`, `tipo`, `unidade`, `arquivada`,
-    `sequencia` (ou `null`), `recorde` (ou `null`), `cumpridos_no_periodo`,
-    `metas_no_periodo[]` (versões vigentes no intervalo), `dias[]` com
-    `{ data, tem_registro, total, alvo_vigente, situacao, meta_modo }`.
+  - `atividades[]` (ativas em ordem alfabética, depois as arquivadas com
+    registro no intervalo): `atividade_id`, `nome`, `tipo`, `unidade`,
+    `arquivada`, `sequencia` (inteiro em hoje, ou `null` em `SEM_META`),
+    `recorde` (idem), `cumpridos_no_periodo`, `metas_no_periodo[]` (versões
+    vigentes no intervalo, em ordem: `{ desde, ate, meta }`, `ate` exclusivo e
+    `null` na atual), `dias[]` com
+    `{ data, tem_registro, total, alvo_vigente, situacao, meta_modo }`
+    (`alvo_vigente` é `null` em `SIM_NAO` e em `SEM_META`).
+- **Consultas:** três (atividades ativas com metas, registros delas e
+  arquivadas com registro no intervalo, já com metas e registros); com
+  `atividade_id`, três (a atividade, as metas e os registros).
 - **Sem rótulo punitivo:** o servidor devolve os fatos avaliados com a meta da
   época (RN-15); não retorna contagem de "falhas" nem percentual de culpa.
 
@@ -255,9 +284,12 @@ Para evitar campos irrelevantes com `null` ou bitmasks expostos à LLM:
 
 ### Erros de domínio (`isError: true`)
 
-Erros HTTP/protocolo (401, 405, 429, JSON-RPC inválido) ficam na camada HTTP/MCP.
-Erros de domínio voltam no resultado da tool com `isError: true`, código estável
-e mensagem em pt-BR (sem vazar existência de atividade de outro usuário):
+Erros HTTP/protocolo (401, 405, 429, 503, JSON-RPC inválido) ficam na camada
+HTTP/MCP. Erros de domínio voltam no resultado da tool com `isError: true`,
+código estável e mensagem em pt-BR (sem vazar existência de atividade de outro
+usuário). O `structuredContent` do erro é
+`{ "erro": { "codigo", "mensagem", "sugestao" }, "calendario": {...} }` e o
+texto é `"<CODIGO>: <mensagem> <sugestão>"`:
 
 | Código | Quando ocorre | Sugestão ao cliente |
 |---|---|---|
@@ -268,6 +300,7 @@ e mensagem em pt-BR (sem vazar existência de atividade de outro usuário):
 | `DATA_INVALIDA` | Formato inválido, futura ou anterior a `2000-01-01` | Conferir `calendario.hoje` |
 | `INTERVALO_INVALIDO` | `inicio > fim` ou janela > 31 dias em `ver_historico` | Dividir em janelas de até 31 dias |
 | `ESCOPO_INSUFICIENTE` | Chave `LEITURA` tentando chamar tool de escrita | Criar nova chave com permissão "Consultar e registrar" |
+| `INDISPONIVEL` | Falha de infraestrutura (banco fora do ar); a mensagem nunca leva o erro interno | Tentar de novo em instantes |
 
 ## 7. Fora do escopo do MVP
 

@@ -342,6 +342,88 @@ func (q *Queries) ListarArquivadas(ctx context.Context, usuarioID int64) ([]Ativ
 	return items, nil
 }
 
+const listarArquivadasComRegistro = `-- name: ListarArquivadasComRegistro :many
+SELECT a.id, a.usuario_id, a.nome, a.nome_chave, a.descricao, a.tipo, a.unidade, a.valores_rapidos, a.modo_meta, a.alvo_dia, a.vezes_semana, a.dias_semana, a.meta_desde, a.sequencia_desde, a.arquivada_em, a.criado_em, a.atualizado_em,
+       CAST(coalesce((
+           SELECT json_group_array(json_array(m.id, m.desde, m.ate, m.modo_meta, m.alvo_dia, m.vezes_semana, m.dias_semana))
+           FROM metas_anteriores AS m
+           WHERE m.atividade_id = a.id
+       ), '[]') AS TEXT) AS metas_anteriores,
+       CAST(coalesce((
+           SELECT json_group_array(json_array(c.data, c.valor))
+           FROM checkins_dia AS c
+           WHERE c.atividade_id = a.id AND c.valor > 0
+       ), '[]') AS TEXT) AS checkins
+FROM atividades AS a
+WHERE a.usuario_id = ?1
+  AND a.arquivada_em IS NOT NULL
+  AND EXISTS (
+      SELECT 1 FROM checkins_dia AS p
+      WHERE p.atividade_id = a.id AND p.valor > 0
+        AND p.data >= CAST(?2 AS TEXT) AND p.data <= CAST(?3 AS TEXT))
+ORDER BY a.nome_chave, a.id
+`
+
+type ListarArquivadasComRegistroParams struct {
+	UsuarioID int64
+	Inicio    string
+	Fim       string
+}
+
+type ListarArquivadasComRegistroRow struct {
+	Atividade       Atividade
+	MetasAnteriores string
+	Checkins        string
+}
+
+// As atividades arquivadas que tem registro (valor > 0) entre inicio e fim,
+// com as versoes anteriores da meta (como ListarAtividadesComMetas) e, numa
+// segunda coluna JSON, todos os registros delas ([[data, valor], ...]): o
+// historico de um periodo sem atividade_id inclui as arquivadas com registro
+// no intervalo (docs/MCP.md 5.3) em UMA consulta a mais, sem N+1 (RNF-04).
+func (q *Queries) ListarArquivadasComRegistro(ctx context.Context, arg ListarArquivadasComRegistroParams) ([]ListarArquivadasComRegistroRow, error) {
+	rows, err := q.db.QueryContext(ctx, listarArquivadasComRegistro, arg.UsuarioID, arg.Inicio, arg.Fim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListarArquivadasComRegistroRow{}
+	for rows.Next() {
+		var i ListarArquivadasComRegistroRow
+		if err := rows.Scan(
+			&i.Atividade.ID,
+			&i.Atividade.UsuarioID,
+			&i.Atividade.Nome,
+			&i.Atividade.NomeChave,
+			&i.Atividade.Descricao,
+			&i.Atividade.Tipo,
+			&i.Atividade.Unidade,
+			&i.Atividade.ValoresRapidos,
+			&i.Atividade.ModoMeta,
+			&i.Atividade.AlvoDia,
+			&i.Atividade.VezesSemana,
+			&i.Atividade.DiasSemana,
+			&i.Atividade.MetaDesde,
+			&i.Atividade.SequenciaDesde,
+			&i.Atividade.ArquivadaEm,
+			&i.Atividade.CriadoEm,
+			&i.Atividade.AtualizadoEm,
+			&i.MetasAnteriores,
+			&i.Checkins,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listarAtividades = `-- name: ListarAtividades :many
 SELECT id, usuario_id, nome, nome_chave, descricao, tipo, unidade, valores_rapidos, modo_meta, alvo_dia, vezes_semana, dias_semana, meta_desde, sequencia_desde, arquivada_em, criado_em, atualizado_em FROM atividades
 WHERE usuario_id = ?1 AND arquivada_em IS NULL

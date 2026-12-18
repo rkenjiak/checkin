@@ -44,7 +44,10 @@ type Handlers struct {
 
 // Deps são as dependências para criar os handlers.
 type Deps struct {
-	Store   *store.Store
+	Store *store.Store
+	// App são os casos de uso, compartilhados com o MCP; nil = criado
+	// aqui sobre o Store, com o relógio Agora.
+	App     *app.Servico
 	Sessoes *auth.Sessoes
 	Acesso  *auth.Acesso
 	// Tokens gera, verifica e desconecta as chaves de conexão (MCP).
@@ -68,8 +71,12 @@ func Novo(d Deps) *Handlers {
 	if agora == nil {
 		agora = time.Now
 	}
+	svc := d.App
+	if svc == nil {
+		svc = app.Novo(d.Store, agora)
+	}
 	return &Handlers{
-		store: d.Store, app: app.Novo(d.Store, agora),
+		store: d.Store, app: svc,
 		sessoes: d.Sessoes, acesso: d.Acesso, tokens: d.Tokens, semAuth: d.SemAuth,
 		https: d.HTTPS, baseURL: strings.TrimRight(d.BaseURL, "/"),
 		log: d.Log, versao: d.Versao, commit: d.Commit, agora: agora,

@@ -7,8 +7,10 @@ import (
 	"net/http"
 	"time"
 
+	"checkin/internal/app"
 	"checkin/internal/auth"
 	"checkin/internal/domain"
+	"checkin/internal/mcp"
 	"checkin/internal/store"
 	"checkin/internal/web/handlers"
 	mw "checkin/internal/web/middleware"
@@ -46,8 +48,11 @@ func Handler(d Deps) http.Handler {
 	if tokens == nil {
 		tokens = novosTokens(d)
 	}
+	// Uma instância dos casos de uso para a web e o MCP: o mesmo relógio e
+	// as mesmas regras dos dois lados.
+	svc := app.Novo(d.Store, d.Agora)
 	h := handlers.Novo(handlers.Deps{
-		Store: d.Store, Sessoes: d.Sessoes, Acesso: d.Acesso, Tokens: tokens, SemAuth: d.UsuarioLocal != nil,
+		Store: d.Store, App: svc, Sessoes: d.Sessoes, Acesso: d.Acesso, Tokens: tokens, SemAuth: d.UsuarioLocal != nil,
 		HTTPS: d.HTTPS, BaseURL: d.BaseURL,
 		Log: d.Log, Versao: d.Versao, Commit: d.Commit, Agora: d.Agora,
 	})
@@ -78,6 +83,11 @@ func Handler(d Deps) http.Handler {
 		mux.HandleFunc("GET "+auth.CaminhoGoogle, d.Google.Entrar)
 		mux.HandleFunc("GET "+auth.CaminhoCallback, d.Google.Callback)
 	}
+
+	// Servidor MCP (docs/MCP.md): fora de RequerUsuario (nunca 303 nem cookie
+	// de sessão, nem no modo sem autenticação), sempre com chave de conexão.
+	// Todos os métodos vão ao handler, que responde 405 com Allow: POST.
+	mux.Handle(mcp.Caminho, mcp.Novo(mcp.Deps{App: svc, Tokens: tokens, Log: d.Log, Versao: d.Versao}))
 
 	// Protegidas
 	mux.Handle("GET /{$}", p(h.Hoje))
