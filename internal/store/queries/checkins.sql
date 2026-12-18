@@ -56,17 +56,26 @@ ON CONFLICT (atividade_id, data) DO UPDATE
 RETURNING valor;
 
 -- name: SubtrairCheckin :one
--- Subtrai do total do dia (o "-" e o desfazer), com piso 0. Nenhuma linha
--- devolvida = dia sem linha, atividade inexistente, de outro usuario ou
--- arquivada (o store distingue depois).
-UPDATE checkins_dia
-SET valor = max(valor - CAST(@delta AS INTEGER), 0),
-    atualizado_em = CAST(@agora AS INTEGER)
-WHERE atividade_id = @atividade_id
-  AND data = CAST(@data AS TEXT)
-  AND atividade_id IN (
-      SELECT a.id FROM atividades AS a
-      WHERE a.usuario_id = @usuario_id AND a.arquivada_em IS NULL)
+-- Subtrai do total do dia (o "-" e o desfazer), com piso 0. Mesma forma do
+-- SomarCheckin, para o comando SEMPRE devolver o total quando a atividade
+-- aceita registro: dia sem linha ganha uma com valor 0 (que conta como "sem
+-- registro"); com linha, a candidata leva o delta (no teto do CHECK, como
+-- no SomarCheckin: subtrair mais que o teto ja zera) e o DO UPDATE o subtrai
+-- (o sqlc nao enxerga parametros no DO UPDATE; o comando e atomico, entao o
+-- EXISTS e o conflito veem o mesmo estado). Nenhuma linha devolvida =
+-- atividade inexistente, de outro usuario ou arquivada: o caminho comum nao
+-- precisa de uma consulta a mais (RNF-04).
+INSERT INTO checkins_dia (atividade_id, data, valor, atualizado_em)
+SELECT a.id, CAST(@data AS TEXT),
+       CASE WHEN EXISTS (SELECT 1 FROM checkins_dia AS c
+                         WHERE c.atividade_id = a.id AND c.data = CAST(@data AS TEXT))
+            THEN min(CAST(@delta AS INTEGER), 99999999) ELSE 0 END,
+       CAST(@agora AS INTEGER)
+FROM atividades AS a
+WHERE a.id = @atividade_id AND a.usuario_id = @usuario_id AND a.arquivada_em IS NULL
+ON CONFLICT (atividade_id, data) DO UPDATE
+    SET valor = max(checkins_dia.valor - excluded.valor, 0),
+        atualizado_em = excluded.atualizado_em
 RETURNING valor;
 
 -- name: TemCheckin :one

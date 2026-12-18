@@ -198,6 +198,8 @@ func testarSomarSubtrair(t *testing.T, st *store.Store) {
 	subtrair(dia(16), 2000_00, 0) // piso 0
 	subtrair(dia(16), 1_00, 0)
 	subtrair(dia(15), 1_00, 0) // dia sem linha: nada a subtrair, sem erro
+	somar(dia(11), 5_00, 5_00)
+	subtrair(dia(11), 1<<40, 0) // delta acima do CHECK: zera, sem violar a restrição
 
 	// Teto: o total nunca passa de 99.999.999 centésimos (o CHECK do banco).
 	somar(dia(14), domain.ValorMaximoDia-1_00, domain.ValorMaximoDia-1_00)

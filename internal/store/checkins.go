@@ -54,27 +54,20 @@ func (s *Store) SomarCheckin(ctx context.Context, usuarioID, atividadeID int64, 
 }
 
 // SubtrairCheckin subtrai delta do total do dia (o "−" e o desfazer), com
-// piso 0. Dia sem registro continua 0 (nada a subtrair, sem erro). Devolve o
-// total novo. Mesmos erros de DefinirCheckin.
+// piso 0. Dia sem registro continua 0 (nada a subtrair, sem erro; fica uma
+// linha com valor 0, que conta como "sem registro"). Devolve o total novo.
+// Um comando só no caminho comum, como SomarCheckin (RNF-04). Mesmos erros
+// de DefinirCheckin.
 func (s *Store) SubtrairCheckin(ctx context.Context, usuarioID, atividadeID int64, data domain.Data, delta domain.Centesimos) (domain.Centesimos, error) {
 	v, err := s.q.SubtrairCheckin(ctx, db.SubtrairCheckinParams{
-		Delta:       int64(delta),
+		Data:        data.String(),
 		Agora:       s.agoraMs(),
 		AtividadeID: atividadeID,
-		Data:        data.String(),
 		UsuarioID:   usuarioID,
+		Delta:       int64(delta),
 	})
 	if errors.Is(err, sql.ErrNoRows) {
-		// Sem linha no dia: ou a atividade não aceita registro (erro), ou
-		// simplesmente não havia nada para subtrair (total 0).
-		a, err := s.ObterAtividade(ctx, usuarioID, atividadeID)
-		if err != nil {
-			return 0, err
-		}
-		if a.Arquivada() {
-			return 0, domain.ErrAtividadeArquivada
-		}
-		return 0, nil
+		return 0, s.porQueNaoRegistrou(ctx, usuarioID, atividadeID)
 	}
 	if err != nil {
 		return 0, fmt.Errorf("subtrair check-in da atividade %d em %s: %w", atividadeID, data, err)
