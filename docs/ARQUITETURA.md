@@ -289,9 +289,9 @@ Só `GET` e `POST`, para que tudo funcione também sem JavaScript.
     coloca a chave gerada num cookie flash (`HttpOnly`, `Secure`,
     `SameSite=Strict`, `Path=/conta/assistentes`, `Max-Age=60`) e responde 303;
     o GET seguinte exibe a chave com `Cache-Control: no-store` e apaga o cookie.
-  - **Evolução para OAuth 2.1**: se o spike `CI-33` mostrar que o cliente-alvo
-    exige OAuth, o fluxo entra via `CI-38` sobre o mesmo verificador de token
-    (`auth.TokenVerifier`) e tabela, sem alterar as tools. Detalhes do contrato
+  - **Sem OAuth 2.1 no MVP** (Q12 fechada; `CI-38` descartada): o Muse aceita
+    Bearer fixo. Se um cliente futuro exigir OAuth, ele entra sobre o mesmo
+    verificador de token (`auth.TokenVerifier`) e tabela, sem alterar as tools. Detalhes do contrato
     em [MCP.md](MCP.md).
 
 ## Banco
