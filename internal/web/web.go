@@ -75,6 +75,8 @@ func Handler(d Deps) http.Handler {
 	mux.HandleFunc("GET /health", h.Health)
 	mux.Handle("GET /static/", static.Handler())
 	mux.Handle("GET "+static.CaminhoManifest, static.ManifestHandler())
+	mux.Handle("GET "+static.CaminhoServiceWorker, static.ServiceWorkerHandler(d.Versao))
+	mux.HandleFunc("GET "+static.CaminhoOffline, h.Offline)
 	mux.Handle("GET /apple-touch-icon.png", static.AppleTouchIconHandler())
 	mux.Handle("GET /apple-touch-icon-precomposed.png", static.AppleTouchIconHandler())
 	mux.HandleFunc("GET "+auth.CaminhoLogin, h.Entrar)

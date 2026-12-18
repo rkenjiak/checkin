@@ -36,6 +36,9 @@ type Pagina struct {
 	// Larga: no PC (≥ 1024 px), o conteúdo vai a 64rem (página da atividade:
 	// calendário e números lado a lado, docs/UX.md §3.4).
 	Larga bool
+	// Offline marca a /offline (<body data-offline>): com JS, ela recarrega
+	// quando a conexão volta.
+	Offline bool
 }
 
 // Aba é uma das 3 abas da navegação principal (docs/UX.md §2).

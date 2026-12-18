@@ -14,8 +14,13 @@ document.addEventListener("htmx:responseError", (evento) => {
   mostrarErro(mensagem);
 });
 
+// Pedido que nem chegou ao servidor (sem rede): o htmx não troca nada, então
+// o card fica como estava; só avisamos (docs/UX.md §3.11). O aviso de erro
+// não some sozinho.
+const MENSAGEM_SEM_CONEXAO = "Sem conexão. Tente de novo.";
+
 document.addEventListener("htmx:sendError", () => {
-  mostrarErro("Sem conexão com o servidor.");
+  mostrarErro(MENSAGEM_SEM_CONEXAO);
 });
 
 function mostrarErro(mensagem) {
@@ -612,4 +617,56 @@ document.addEventListener("click", (evento) => {
       mostrarAviso("Não deu para copiar. O texto está selecionado: copie pelo sistema.", "erro");
     },
   );
+});
+
+// PWA (docs/UX.md §8 e §3.11). O service worker (/sw.js, na raiz) só guarda
+// os assets com ?v= e a /offline; sem rede, a navegação mostra a /offline.
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {
+      // Sem service worker o app funciona igual, só sem a /offline.
+    });
+  });
+}
+
+// Faixa de conexão (#faixa-conexao, role="status"): vazia com rede (o CSS a
+// esconde); com texto ao ficar offline; "Conexão de volta." por 3 s ao
+// voltar. Na /offline (<body data-offline>), a volta da rede recarrega a
+// página: a URL ainda é a que se tentou abrir.
+const DURACAO_FAIXA_ONLINE = 3000;
+let timerFaixa = null;
+
+function atualizarFaixa(texto) {
+  const faixa = document.getElementById("faixa-conexao");
+  if (!faixa) return;
+  clearTimeout(timerFaixa);
+  faixa.textContent = texto;
+}
+
+window.addEventListener("offline", () => {
+  atualizarFaixa("Você está sem internet. Os check-ins não serão salvos até a conexão voltar.");
+});
+
+window.addEventListener("online", () => {
+  if (document.body && document.body.hasAttribute("data-offline")) {
+    window.location.reload();
+    return;
+  }
+  atualizarFaixa("Conexão de volta.");
+  timerFaixa = setTimeout(() => atualizarFaixa(""), DURACAO_FAIXA_ONLINE);
+});
+
+document.addEventListener("DOMContentLoaded", () => {
+  if (navigator.onLine === false) {
+    atualizarFaixa("Você está sem internet. Os check-ins não serão salvos até a conexão voltar.");
+  }
+});
+
+// Voltar/avançar depois de um hx-push-url: com historyCacheSize 0, o htmx
+// busca a página por XHR e, se ela falha na rede, nada acontece (a URL muda
+// e o conteúdo, não). Aí recarregamos: a navegação passa pelo service
+// worker, que mostra a /offline se continuar sem rede.
+document.addEventListener("htmx:historyCacheMiss", (evento) => {
+  const xhr = evento.detail.xhr;
+  if (xhr) xhr.addEventListener("error", () => window.location.reload());
 });
