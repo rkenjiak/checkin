@@ -540,3 +540,48 @@ document.addEventListener("htmx:afterSettle", (evento) => {
   const titulo = document.getElementById("calendario-mes");
   if (titulo) titulo.focus();
 });
+
+// Editor de dia (docs/UX.md §3.5): os valores rápidos da Quantidade somam
+// no campo "Total do dia" (não gravam: o [Salvar] grava o total). O grupo
+// [data-somas="<id do campo>"] nasce hidden e só aparece com JS; sem JS,
+// digita-se o total. O campo aceita o formato pt-BR ("1.250,5", "1250.5"),
+// como o servidor (domain.ParseCentesimos); algo ilegível conta como 0.
+function prepararSomas(raiz) {
+  if (!raiz.querySelectorAll) return;
+  raiz.querySelectorAll("[data-somas]").forEach((grupo) => {
+    grupo.hidden = false;
+  });
+}
+
+document.addEventListener("DOMContentLoaded", () => prepararSomas(document));
+document.addEventListener("htmx:load", (evento) => prepararSomas(evento.detail.elt));
+
+function lerCentesimos(texto) {
+  let s = texto.trim();
+  if (s.includes(",") && s.includes(".")) s = s.replaceAll(".", "");
+  s = s.replace(",", ".");
+  const n = Number(s);
+  return s === "" || !Number.isFinite(n) || n < 0 ? 0 : Math.round(n * 100);
+}
+
+// O inverso, como domain.Centesimos.Entrada: "1250", "1250,5", "0,25".
+function formatarEntrada(centesimos) {
+  const inteiro = Math.floor(centesimos / 100);
+  const fracao = centesimos % 100;
+  if (fracao === 0) return String(inteiro);
+  return `${inteiro},${String(fracao).padStart(2, "0").replace(/0$/, "")}`;
+}
+
+document.addEventListener("click", (evento) => {
+  const chip = evento.target.closest("[data-somar]");
+  const grupo = chip && chip.closest("[data-somas]");
+  const campo = grupo && document.getElementById(grupo.dataset.somas);
+  if (!campo) return;
+  const maximo = Number(grupo.dataset.maximo) || Infinity;
+  const total = Math.min(lerCentesimos(campo.value) + lerCentesimos(chip.dataset.somar), maximo);
+  campo.value = formatarEntrada(total);
+  campo.dispatchEvent(new Event("input", { bubbles: true }));
+  // O foco fica no chip (vários toques seguidos); o total é anunciado.
+  const eco = grupo.querySelector("[data-eco-total]");
+  if (eco) eco.textContent = `Total do dia: ${campo.value} ${grupo.dataset.unidade || ""}`.trim();
+});
