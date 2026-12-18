@@ -26,6 +26,7 @@ templ Base(p Pagina) {
 			<link rel="icon" href={ static.URL("img/favicon-32.png") } sizes="32x32" type="image/png"/>
 			<link rel="apple-touch-icon" href={ static.URL("img/apple-touch-icon.png") }/>
 			<link rel="manifest" href={ static.CaminhoManifest }/>
+			<link rel="preload" href={ static.URLFonte } as="font" type="font/woff2" crossorigin="anonymous"/>
 			<link rel="stylesheet" href={ static.URL("css/app.css") }/>
 			<script src={ static.URL("js/htmx.min.js") } defer></script>
 			<script src={ static.URL("js/app.js") } defer></script>

@@ -1,4 +1,4 @@
-// Package static embute CSS, JS e imagens no binário e gera URLs com hash do
+// Package static embute CSS, JS, imagens e a fonte no binário e gera URLs com hash do
 // conteúdo, para que possam ser servidos com cache "immutable".
 package static
 
@@ -11,7 +11,7 @@ import (
 	"sync"
 )
 
-//go:embed css/app.css js img
+//go:embed css/app.css js img fonts
 var arquivos embed.FS
 
 // FS expõe os arquivos embutidos (caminhos relativos, ex. "css/app.css").
@@ -19,6 +19,13 @@ var FS fs.FS = arquivos
 
 // Prefixo é onde os arquivos são servidos.
 const Prefixo = "/static/"
+
+// URLFonte é a URL literal da Plus Jakarta Sans (subset em fonts/). O
+// @font-face do tailwind.css não tem como calcular o hash do conteúdo, então
+// a versão é manual: o <link rel="preload"> do layout e o @font-face usam
+// EXATAMENTE esta string (senão o navegador baixa a fonte duas vezes). Ao
+// trocar o arquivo, suba o ?v= aqui e no tailwind.css (fonte_test.go cobra).
+const URLFonte = Prefixo + "fonts/plus-jakarta-sans.woff2?v=1"
 
 var (
 	hashes   = map[string]string{}

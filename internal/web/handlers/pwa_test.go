@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"regexp"
 	"testing"
+
+	"checkin/static"
 )
 
 // Manifest e apple-touch-icon ficam na raiz e são públicos (o navegador os
@@ -56,4 +58,25 @@ func TestPWA_HeadComIconesEMetas(t *testing.T) {
 		`<meta name="apple-mobile-web-app-title" content="CheckIn">`,
 		`<meta name="apple-mobile-web-app-status-bar-style" content="default">`,
 	)
+}
+
+// A fonte (CI-25) é pré-carregada em toda página, inclusive no login, com a
+// mesma URL do @font-face e crossorigin (fonte sempre é buscada em modo CORS;
+// sem o atributo o preload é descartado e a fonte baixa duas vezes). A
+// resposta passa pelo middleware real (CSP default-src 'self' cobre a fonte).
+func TestFonte_PreloadNoHeadEServida(t *testing.T) {
+	a, _ := novoApp(t, false)
+	corpo := esperarStatus(t, a.req("GET", "/entrar", nil, opcoes{}), http.StatusOK)
+	contem(t, corpo,
+		`<link rel="preload" href="`+static.URLFonte+`" as="font" type="font/woff2" crossorigin="anonymous">`,
+	)
+
+	res := a.req("GET", static.URLFonte, nil, opcoes{})
+	esperarStatus(t, res, http.StatusOK)
+	if ct := res.Header.Get("Content-Type"); ct != "font/woff2" {
+		t.Errorf("Content-Type = %q", ct)
+	}
+	if cc := res.Header.Get("Cache-Control"); cc != "public, max-age=31536000, immutable" {
+		t.Errorf("Cache-Control = %q", cc)
+	}
 }
