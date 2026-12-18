@@ -188,7 +188,7 @@ func FormularioAdminEmail(form FormAdminEmail) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "</label><div class=\"flex flex-wrap items-start gap-2\"><div class=\"min-w-0 flex-1\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "</label><div class=\"flex flex-wrap items-start gap-2\"><div class=\"min-w-0 grow basis-48\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -368,7 +368,7 @@ func ListaEmailsAdmin(d DadosAdmin, oob, focarTitulo bool) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			for _, email := range d.Admins {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 25, "<li class=\"flex flex-wrap items-center justify-between gap-2 px-4 py-3 lg:px-5\"><div class=\"min-w-0 flex-1\"><p class=\"font-medium break-all\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 25, "<li class=\"flex flex-wrap items-center justify-between gap-2 px-4 py-3 lg:px-5\"><div class=\"min-w-0 grow basis-48\"><p class=\"font-medium break-all\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -426,7 +426,7 @@ func ListaEmailsAdmin(d DadosAdmin, oob, focarTitulo bool) templ.Component {
 				}
 			}
 			for _, email := range d.Legado {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 30, "<li class=\"flex flex-wrap items-center justify-between gap-2 px-4 py-3 lg:px-5\"><div class=\"min-w-0 flex-1\"><p class=\"font-medium break-all\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 30, "<li class=\"flex flex-wrap items-center justify-between gap-2 px-4 py-3 lg:px-5\"><div class=\"min-w-0 grow basis-48\"><p class=\"font-medium break-all\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -471,7 +471,7 @@ func ListaEmailsAdmin(d DadosAdmin, oob, focarTitulo bool) templ.Component {
 				}
 			}
 			for _, e := range d.Autorizados {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "<li class=\"flex flex-wrap items-center justify-between gap-3 px-4 py-3 lg:px-5\"><div class=\"min-w-0 flex-1 space-y-0.5\"><p class=\"font-medium break-all\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "<li class=\"flex flex-wrap items-center justify-between gap-3 px-4 py-3 lg:px-5\"><div class=\"min-w-0 grow basis-48 space-y-0.5\"><p class=\"font-medium break-all\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

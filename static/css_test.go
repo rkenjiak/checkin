@@ -136,3 +136,37 @@ func TestCSS_InstalarEscondidoNoModoStandalone(t *testing.T) {
 	}
 	t.Error("nenhuma regra standalone esconde o bloco de instalação")
 }
+
+// Auditoria de acessibilidade (CI-27, docs/UX.md §7):
+//   - WCAG 2.4.11: o foco por Tab não fica atrás da barra inferior fixa do
+//     celular nem da faixa "Editando…" presa no topo (scroll-padding);
+//   - WCAG 1.4.4/1.4.10: com texto grande (zoom 200 %, fonte do sistema) e
+//     320 px, palavra maior que a linha quebra (overflow-wrap) e os números
+//     da página da atividade descem para a linha de baixo (auto-fit) em vez
+//     de vazar da tela.
+func TestCSS_TextoGrandeEFocoVisivel(t *testing.T) {
+	css := lerAppCSS(t)
+	declaracoes := func(trechoSeletor string) string {
+		var todas []string
+		for _, m := range reRegra.FindAllStringSubmatch(css, -1) {
+			if strings.Contains(m[1], trechoSeletor) {
+				todas = append(todas, m[2])
+			}
+		}
+		return strings.Join(todas, ";")
+	}
+	casos := []struct {
+		seletor, quer string
+	}{
+		{"body[data-barra-inferior]", "scroll-padding-bottom:calc(3.5rem"},
+		{":has(.faixa-fixa)", "scroll-padding-top:"},
+		{"body", "overflow-wrap:break-word"},
+		{".numeros", "grid-template-columns:repeat(auto-fit,minmax(min(100%,5.5rem),1fr))"},
+		{".numero-rotulo", "overflow-wrap:break-word"},
+	}
+	for _, c := range casos {
+		if d := declaracoes(c.seletor); !strings.Contains(d, c.quer) {
+			t.Errorf("regra de %q sem %q; declarações: %s", c.seletor, c.quer, d)
+		}
+	}
+}

@@ -85,7 +85,7 @@ templ PaginaArquivadas(p Pagina, arquivadas []domain.Atividade) {
 				<ul class="divide-y divide-borda overflow-hidden rounded-2xl border border-borda bg-superficie shadow-cartao">
 					for _, a := range arquivadas {
 						<li class="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
-							<a href={ templ.SafeURL(urlAtividade(a.ID)) } class="alvo min-w-0 flex-1 flex-col items-start justify-center">
+							<a href={ templ.SafeURL(urlAtividade(a.ID)) } class="alvo min-w-0 grow basis-48 flex-col items-start justify-center">
 								<span class="block font-medium break-words">{ a.Nome }</span>
 								<span class="block text-sm text-texto-secundario">{ arquivadaEm(a) }</span>
 							</a>
@@ -187,7 +187,7 @@ templ CartaoModelo(m AtalhoModelo, atributos templ.Attributes) {
 templ atalhosModelos(form FormAtividade) {
 	<section class="mb-8" aria-labelledby="modelos-titulo">
 		<h2 id="modelos-titulo" class="rotulo">Comece de um modelo</h2>
-		<ul class="grid grid-cols-2 gap-2 lg:grid-cols-3">
+		<ul class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,max(8rem,calc(50%_-_0.5rem))),1fr))] gap-2 lg:grid-cols-3">
 			for _, m := range form.Atalhos {
 				<li>
 					@CartaoModelo(m, form.atributosAtalho(m))
@@ -274,7 +274,7 @@ templ FormularioAtividade(form FormAtividade) {
 templ campoTipo(form FormAtividade) {
 	{{ tipo := form.campo("tipo", "Como você registra?") }}
 	@Grupo(tipo) {
-		<div class="grid grid-cols-1 gap-2 min-[380px]:grid-cols-3">
+		<div class="grid grid-cols-1 gap-2 min-[380px]:grid-cols-[repeat(auto-fit,minmax(min(100%,max(6.5rem,calc(33.333%_-_0.5rem))),1fr))]">
 			for i, o := range opcoesTipo {
 				@Opcao(OpOpcao{
 					Variante:  OpcaoCartao,

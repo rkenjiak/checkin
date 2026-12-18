@@ -364,7 +364,7 @@ func PaginaArquivadas(p Pagina, arquivadas []domain.Atividade) templ.Component {
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "\" class=\"alvo min-w-0 flex-1 flex-col items-start justify-center\"><span class=\"block font-medium break-words\">")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "\" class=\"alvo min-w-0 grow basis-48 flex-col items-start justify-center\"><span class=\"block font-medium break-words\">")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -837,7 +837,7 @@ func atalhosModelos(form FormAtividade) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 52, "<section class=\"mb-8\" aria-labelledby=\"modelos-titulo\"><h2 id=\"modelos-titulo\" class=\"rotulo\">Comece de um modelo</h2><ul class=\"grid grid-cols-2 gap-2 lg:grid-cols-3\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 52, "<section class=\"mb-8\" aria-labelledby=\"modelos-titulo\"><h2 id=\"modelos-titulo\" class=\"rotulo\">Comece de um modelo</h2><ul class=\"grid grid-cols-[repeat(auto-fit,minmax(min(100%,max(8rem,calc(50%_-_0.5rem))),1fr))] gap-2 lg:grid-cols-3\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1290,7 +1290,7 @@ func campoTipo(form FormAtividade) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 86, "<div class=\"grid grid-cols-1 gap-2 min-[380px]:grid-cols-3\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 86, "<div class=\"grid grid-cols-1 gap-2 min-[380px]:grid-cols-[repeat(auto-fit,minmax(min(100%,max(6.5rem,calc(33.333%_-_0.5rem))),1fr))]\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

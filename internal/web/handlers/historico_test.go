@@ -53,6 +53,33 @@ func TestPaginaAtividade_Calendario(t *testing.T) {
 	naoContem(t, recarga, "<html", `id="calendario-mes"`)
 }
 
+// Teclado no calendário (docs/UX.md §7, CI-27): o servidor não põe
+// tabindex nos dias (sem JS, Tab passa por todos); o roving tabindex do
+// app.js depende do contrato abaixo: a tabela .calendario-tabela, os links
+// a.dia com id "dia-AAAA-MM-DD" e as setas #mes-anterior/#mes-proximo com
+// href terminando em "mes=AAAA-MM" e data-nav-mes.
+func TestPaginaAtividade_CalendarioContratoTeclado(t *testing.T) {
+	a, u := novoApp(t, true)
+	at := a.diaria(u, "Academia")
+	a.marcar(u, at, dia14)
+	url := "/atividades/" + itoa(at.ID)
+
+	corpo := esperarStatus(t, a.req("GET", url+"?mes=2026-11", nil, opcoes{}), http.StatusOK)
+	contem(t, corpo, `class="calendario-tabela"`,
+		`<a href="`+url+`/dias/2026-11-01" class="dia"`, `id="dia-2026-11-01"`, `id="dia-2026-11-30"`,
+		`id="mes-anterior"`, `id="mes-proximo"`, `href="`+url+`?mes=2026-10"`, `href="`+url+`?mes=2026-12"`, "data-nav-mes")
+	if strings.Count(corpo, "tabindex") != 1 {
+		// O único tabindex é o do título do mês (tabindex="-1", foco por script).
+		t.Errorf("tabindex no HTML do servidor (sem JS os dias precisam estar no Tab): %d ocorrências", strings.Count(corpo, "tabindex"))
+	}
+	contem(t, corpo, `id="calendario-mes" class="titulo-mes" tabindex="-1"`)
+
+	// Hoje (15/12) é o dia que recebe o Tab primeiro: aria-current="date".
+	dez := esperarStatus(t, a.req("GET", url, nil, opcoes{}), http.StatusOK)
+	contem(t, dez, `aria-current="date"`, `id="dia-2026-12-15"`)
+	naoContem(t, dez, `id="dia-2026-12-16"`) // futuro: sem link, fora do Tab
+}
+
 func contemValor(vs []string, quer string) bool {
 	for _, v := range vs {
 		if v == quer {

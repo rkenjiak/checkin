@@ -202,7 +202,7 @@ func campoCopiavel(id, rotulo, valor, rotuloBotao, aviso string) templ.Component
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "\" class=\"campo min-w-0 flex-1 font-mono\" type=\"text\" readonly value=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "\" class=\"campo min-w-0 grow basis-48 font-mono\" type=\"text\" readonly value=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -508,7 +508,7 @@ func formNovaConexao(f FormChave) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "<div class=\"grid grid-cols-3 gap-2\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "<div class=\"grid grid-cols-[repeat(auto-fit,minmax(min(100%,max(5.5rem,calc(33.333%_-_0.5rem))),1fr))] gap-2\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -674,7 +674,7 @@ func ListaConexoes(d DadosAssistentes, oob, focarTitulo bool) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			for _, c := range d.Chaves {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, "<li class=\"flex flex-wrap items-end justify-between gap-3 px-4 py-3 lg:px-5\"><div class=\"min-w-0 flex-1 space-y-0.5\"><p class=\"font-medium break-words\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, "<li class=\"flex flex-wrap items-end justify-between gap-3 px-4 py-3 lg:px-5\"><div class=\"min-w-0 grow basis-48 space-y-0.5\"><p class=\"font-medium break-words\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

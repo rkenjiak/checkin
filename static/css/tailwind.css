@@ -177,6 +177,9 @@
     html, body { overscroll-behavior-y: contain; }
   }
   body { @apply bg-fundo font-sans text-base text-texto antialiased; }
+  /* Texto grande (zoom 200 %, fonte do sistema) e 320 px: palavra maior que
+     a linha quebra em vez de vazar da caixa (CI-27). Só age nesse caso. */
+  body { overflow-wrap: break-word; }
   :focus-visible { outline: 2px solid var(--cor-marca); outline-offset: 2px; }
   .htmx-swapping { opacity: 0; transition: opacity 150ms ease-out; }
   summary { list-style: none; }
@@ -307,6 +310,13 @@
     [data-barra-inferior] .conteudo { padding-bottom: calc(3.5rem + env(safe-area-inset-bottom) + 2rem); }
     [data-barra-inferior] .avisos { bottom: calc(3.5rem + env(safe-area-inset-bottom) + 0.5rem); }
   }
+  /* Foco nunca escondido atrás do que fica fixo na tela (WCAG 2.4.11,
+     CI-27): ao focar com Tab, o navegador rola o elemento para fora da
+     barra inferior e da faixa "Editando…" presa no topo. */
+  @media (width < 48rem) {
+    html:has(> body[data-barra-inferior]) { scroll-padding-bottom: calc(3.5rem + env(safe-area-inset-bottom) + 0.5rem); }
+  }
+  html:has(.faixa-fixa) { scroll-padding-top: calc(env(safe-area-inset-top) + 4rem); }
 
   /* Faixa de conexão (UX §3.11): role="status" fixo no layout, vazio quando há
      rede; o app.js põe o texto ao ficar offline (e "Conexão de volta." por 3 s).
@@ -452,15 +462,17 @@
   .barra-progresso[data-estado="feito"]::-webkit-progress-value { background: var(--cor-sucesso); }
   .barra-progresso[data-estado="feito"]::-moz-progress-bar { background: var(--cor-sucesso); }
 
-  /* Página da atividade (UX §3.4): conteúdo largo no PC, números em 3 colunas. */
+  /* Página da atividade (UX §3.4): conteúdo largo no PC, números em 3 colunas.
+     Com texto grande (zoom, fonte do sistema), as colunas passam para a linha
+     de baixo em vez de vazar da tela (CI-27): mínimo de 5,5rem cada. */
   .conteudo-largo { @apply lg:max-w-5xl; }
-  .numeros { @apply grid auto-cols-fr grid-flow-col gap-2; }
+  .numeros { @apply grid grid-cols-[repeat(auto-fit,minmax(min(100%,5.5rem),1fr))] gap-2; }
   .numero {
     @apply flex flex-col-reverse justify-end gap-0.5 rounded-xl border border-borda bg-superficie px-3 py-2
       shadow-cartao;
   }
   .numero-valor { @apply flex items-center gap-1 text-2xl font-semibold tabular-nums text-texto; }
-  .numero-rotulo { @apply text-xs leading-tight text-texto-secundario; }
+  .numero-rotulo { @apply text-xs leading-tight break-words text-texto-secundario; }
 
   /* Calendário (UX §3.4): sem cartão no celular (7 colunas em 328 px úteis);
      cartão no PC, com células de 64 px que mostram o total. */
