@@ -103,8 +103,11 @@ func semBarra(p Pagina) Pagina {
 // liberamos o 422 para exibir os erros de validação do formulário.
 // includeIndicatorStyles=false evita o <style> inline e allowEval=false
 // desliga hx-on, filtros em hx-trigger e js: em hx-vals (CSP script-src 'self',
-// docs/IDENTIDADE_VISUAL.md §12).
-const htmxConfig = `{"allowEval":false,"includeIndicatorStyles":false,"responseHandling":[` +
+// docs/IDENTIDADE_VISUAL.md §12). historyCacheSize=0: o Voltar do navegador
+// depois de um hx-push-url busca a página fresca no servidor em vez de um
+// retrato velho do <body> no sessionStorage (que também guardaria HTML de
+// página autenticada).
+const htmxConfig = `{"allowEval":false,"includeIndicatorStyles":false,"historyCacheSize":0,"responseHandling":[` +
 	`{"code":"204","swap":false},{"code":"[23]..","swap":true},` +
 	`{"code":"422","swap":true},{"code":"[45]..","swap":false,"error":true}]}`
 

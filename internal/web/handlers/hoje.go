@@ -447,13 +447,11 @@ func (h *Handlers) checkinInvalido(w http.ResponseWriter, r *http.Request, err e
 	h.paginaErro(w, r, statusInvalido, msg)
 }
 
-// voltarOpcional é o voltar validado (destinoVoltar) para levar adiante
-// numa folha sem JS; vazio continua vazio (a Hoje).
+// voltarOpcional é o voltar validado (auth.VoltaSegura) para levar adiante
+// numa folha sem JS; vazio ou inválido fica vazio e cai no destino natural
+// da data exibida.
 func voltarOpcional(voltar string) string {
-	if voltar == "" {
-		return ""
-	}
-	return destinoVoltar(voltar)
+	return auth.VoltaSegura(voltar)
 }
 
 // destinoVoltar é para onde o check-in sem JS volta: o caminho local pedido

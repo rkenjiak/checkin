@@ -185,9 +185,9 @@ func (h *Handlers) CriarAtividade(w http.ResponseWriter, r *http.Request) {
 // ou antes de 2000 → 404; antes da criação é permitido. Três consultas: a
 // atividade (ativa ou arquivada), as versões anteriores da meta (a meta da
 // época de cada dia, RN-14) e todo o histórico de registros dela (sequência
-// e recorde, RN-19, RN-20). Com htmx e HX-Target: calendario (‹ mês ›), só
+// e recorde, RN-19, RN-20). Com htmx e HX-Target: calendario-corpo (‹ mês ›), só
 // o calendário; na recarga depois de um check-in na página (o próprio
-// calendário dispara: HX-Trigger: calendario), os números também (OOB).
+// calendário dispara: HX-Trigger: calendario-corpo), os números também (OOB).
 func (h *Handlers) VerAtividade(w http.ResponseWriter, r *http.Request) {
 	hoje := h.hoje()
 	a, ok := h.obterAtividade(w, r)
