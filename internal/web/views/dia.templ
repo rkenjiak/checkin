@@ -73,7 +73,7 @@ templ interruptorDia(o OpDia, emFolha bool) {
 // valores rápidos que somam no campo e [Zerar dia]). Salvar grava o total
 // (DefinirCheckin).
 templ totalDia(o OpDia, emFolha bool) {
-	<form method="post" action={ templ.SafeURL(o.url()) } { o.atributosForm(emFolha)... }>
+	<form method="post" action={ templ.SafeURL(o.url()) } novalidate { o.atributosForm(emFolha)... }>
 		@camposDia(o, emFolha)
 		<label for={ IDTotalDia } class="rotulo">Total do dia</label>
 		if o.contagem() {

@@ -135,6 +135,12 @@ func paginas() map[string]templ.Component {
 		"arquivadas":                 PaginaArquivadas(p, []domain.Atividade{arquivada}),
 		"arquivadas vazia":           PaginaArquivadas(p, nil),
 		"atividade":                  PaginaAtividade(p, opAtividade(atividades[1], dia16)),
+		"dia sim/não (folha)":        FolhaDia(OpDia{Atividade: atividades[0], Dia: dia15, Hoje: dia16, Meta: atividades[0].Meta(), Valor: 100}),
+		"dia contagem (folha)":       FolhaDia(OpDia{Atividade: hojeAtividade(hoje, 7), Dia: dia15, Hoje: dia16, Meta: hojeAtividade(hoje, 7).Meta(), Valor: 300}),
+		"dia quantidade (folha)":     FolhaDia(OpDia{Atividade: atividades[1], Dia: dia15, Hoje: dia16, Meta: atividades[1].Meta(), Valor: 120000}),
+		"dia quantidade com erro":    FolhaDia(OpDia{Atividade: atividades[1], Dia: dia15, Hoje: dia16, Meta: atividades[1].Meta(), Digitado: "abc", Erro: "Use só números."}),
+		"dia (página sem JS)":        PaginaDia(p, OpDia{Atividade: atividades[1], Dia: dia15, Hoje: dia16, Meta: atividades[1].Meta(), Valor: 120000}),
+		"dia salvo (htmx)":           RespostaDia(opAtividade(atividades[1], dia16), OpAviso{Tipo: AvisoSucesso, Mensagem: "Sequência recuperada: 5 dias"}),
 		"atividade semanal":          PaginaAtividade(p, opAtividade(hojeAtividade(hoje, 5), dia16)),
 		"atividade dias fixos":       PaginaAtividade(p, opAtividade(atividades[0], dia16)),
 		"atividade arquivada":        PaginaAtividade(p, opAtividade(arquivada, dia16)),
@@ -222,7 +228,7 @@ func TestPaginas_CompativeisComCSP(t *testing.T) {
 // classesAlvo garantem alvo ≥ 44 × 44 px no tailwind.css (min-h-11/size-11+).
 // Checkbox/radio do Marcador e da Opcao não contam: o alvo é o <label> em
 // volta (TestPaginas_InterativosComAlvoMinimo os pula por isso).
-var classesAlvo = []string{"dia", "botao", "chip-rapido", "botao-checkin", "aviso-fechar", "campo", "alvo", "pular-conteudo", "aba-topo", "aba-inferior", "card-hoje-corpo", "folha-fechar", "aviso-acao"}
+var classesAlvo = []string{"dia", "botao", "chip-rapido", "botao-checkin", "aviso-fechar", "campo", "alvo", "pular-conteudo", "aba-topo", "aba-inferior", "card-hoje-corpo", "folha-fechar", "aviso-acao", "interruptor"}
 
 func TestPaginas_InterativosComAlvoMinimo(t *testing.T) {
 	for nome, c := range paginas() {

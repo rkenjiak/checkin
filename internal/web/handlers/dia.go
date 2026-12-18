@@ -55,15 +55,15 @@ func (h *Handlers) historicoDia(r *http.Request, a domain.Atividade) ([]domain.V
 func opDia(a domain.Atividade, anteriores []domain.VersaoMeta, r domain.Registros, dia, hoje domain.Data) views.OpDia {
 	return views.OpDia{
 		Atividade: a, Dia: dia, Hoje: hoje,
-		Meta:  domain.MetaDaEpoca(a, anteriores)(dia),
+		Meta:  domain.MetaDoCard(domain.MetaDaEpoca(a, anteriores), dia, hoje),
 		Valor: r[dia],
 	}
 }
 
 // EditorDia: GET /atividades/{id}/dias/{AAAA-MM-DD} — o editor do dia
 // (RF-12, docs/UX.md §3.5): com htmx, o conteúdo da folha; sem JS, a mesma
-// tela como página (voltar opcional, validado). Quatro consultas no máximo:
-// a atividade, as metas anteriores e os registros dela.
+// tela como página (voltar opcional, validado). Três consultas: a
+// atividade, as metas anteriores e os registros dela.
 func (h *Handlers) EditorDia(w http.ResponseWriter, r *http.Request) {
 	hoje := h.hoje()
 	a, dia, ok := h.diaDoEditor(w, r, hoje)

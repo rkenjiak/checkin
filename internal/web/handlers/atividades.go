@@ -227,7 +227,7 @@ func (h *Handlers) VerAtividade(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := h.paginaComAviso(r, a.Nome)
-	if s := op.Historico.Hoje.Sequencia; r.URL.Query().Get("aviso") == avisoSequenciaRecuperada && s.Atual > 0 {
+	if s := op.Historico.Hoje.Sequencia; r.URL.Query().Get("aviso") == avisoSequenciaRecuperada && s.Atual >= 2 {
 		// O editor de dia sem JS religou a sequência: o número é o de agora.
 		p.Aviso = views.OpAviso{Tipo: views.AvisoSucesso, Mensagem: views.MensagemSequenciaRecuperada(s)}
 	}

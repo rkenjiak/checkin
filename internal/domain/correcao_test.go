@@ -26,6 +26,7 @@ func TestLerTotalDia(t *testing.T) {
 		{TipoQuantidade, "1500", 1500_00, ""},
 		{TipoQuantidade, "1.250,5", 1250_50, ""},
 		{TipoQuantidade, "0,25", 25, ""},
+		{TipoQuantidade, "5.2", 5_20, ""},
 		{TipoQuantidade, "999999,99", 99_999_999, ""},
 		{TipoQuantidade, "1000000", 0, "Use um valor de 0 a 999.999,99."},
 		{TipoQuantidade, "1,555", 0, "Use no máximo 2 casas decimais."},
@@ -63,6 +64,13 @@ func TestSequenciaRecuperada(t *testing.T) {
 	semanal := Atividade{Tipo: TipoSimNao, ModoMeta: MetaSemanal, AlvoDia: 100, VezesSemana: 1}
 	semAnteriores := Registros{NovaData(2026, time.November, 30): 100, dez(14): 100} // semana de 07/12 vazia
 	semMeta := Atividade{Tipo: TipoSimNao, ModoMeta: MetaSemMeta}
+	// Dias fixos seg e qui: qui 10/12 esquecida quebra 03–14; qua 09/12 é extra.
+	fixos := Atividade{Tipo: TipoSimNao, ModoMeta: MetaDiasFixos, AlvoDia: 100,
+		DiasSemana: BitDia(time.Monday) | BitDia(time.Thursday)}
+	fixosR := Registros{dez(3): 100, dez(7): 100, dez(14): 100}
+	// 2× por semana: a semana de 07/12 ficou com 1.
+	duasVezes := Atividade{Tipo: TipoSimNao, ModoMeta: MetaSemanal, AlvoDia: 100, VezesSemana: 2}
+	duasR := Registros{dez(1): 100, dez(2): 100, dez(8): 100, dez(14): 100, dez(15): 100}
 
 	casos := []struct {
 		nome string
@@ -79,6 +87,9 @@ func TestSequenciaRecuperada(t *testing.T) {
 		{"E12: 14/12 estende pela ponta", diaria, Registros{dez(15): 100}, dez(14), 100, false, 2},
 		{"ontem esquecido religa", diaria, Registros{dez(13): 100, dez(14): 100}, dez(15), 100, true, 3},
 		{"semana esquecida religa", semanal, semAnteriores, dez(9), 100, true, 3},
+		{"dias fixos: programado esquecido religa", fixos, fixosR, dez(10), 100, true, 4},
+		{"dias fixos: extra não religa", fixos, fixosR, dez(9), 100, false, 1},
+		{"2× por semana: 2º da semana religa", duasVezes, duasR, dez(9), 100, true, 3},
 		{"sem meta não tem sequência", semMeta, Registros{dez(13): 100, dez(15): 100}, dez(14), 100, false, 0},
 		{"mesmo valor: nada muda", agua, e1, dez(13), 2000_00, false, 4},
 	}
