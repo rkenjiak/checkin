@@ -15,7 +15,7 @@
 | Épico | Nome | Issues | Versões |
 |---|---|---|---|
 | E0 | Requisitos e contratos | — (concluído: estes documentos) | 0.2.0 |
-| E1 | Design system e navegação | CI-01, CI-02, CI-03, CI-10, CI-25 | 0.2.0, 0.3.0, 0.7.0 |
+| E1 | Design system e navegação | CI-01, CI-02, CI-03, CI-10, CI-25, #85 | 0.2.0, 0.3.0, 0.7.0 |
 | E2 | Atividades configuráveis | CI-04, CI-05, CI-06, CI-07, CI-08, CI-09, CI-18, CI-30 | 0.2.0, 0.3.0, 1.1.0 |
 | E3 | Hoje e check-in rápido | CI-14, CI-15, CI-16, CI-17 | 0.3.0 |
 | E4 | Sequência e recorde | CI-19, CI-20, CI-21 | 0.4.0 |
@@ -37,10 +37,10 @@ IDENTIDADE_VISUAL, ARQUITETURA e este BACKLOG) e não vira issue.
 | 0.4.0 | Sequência e recorde | CI-19, CI-20, CI-21 | 1 | 2 |
 | 0.5.0 | Histórico e correção | CI-22, CI-23, CI-24 | 1 | 2 |
 | 0.6.0 | Assistentes (MCP) | CI-33, CI-34, CI-35, CI-36, CI-37 | 1 | 4 |
-| 0.7.0 | Polimento | CI-25, CI-26, CI-27, CI-28 | 2 | 2 |
+| 0.7.0 | Polimento | CI-25, CI-26, CI-27, CI-28, #85 | 3 | 2 |
 | 1.0.0 | Lançamento | CI-29 | 1 | 0 |
 | 1.1.0 | Depois do MVP | CI-30 | 1 | 0 |
-| **Total** | | **37** | **17** | **20** |
+| **Total** | | **38** | **18** | **20** |
 
 Depois da 1.1 (sem issue ainda): exportar CSV/JSON e excluir a conta pela
 interface; ordem manual na Hoje se a Q5 pedir; meta de soma semanal; pausa
@@ -119,6 +119,7 @@ flowchart LR
     CI26["CI-26"]
     CI27["CI-27"]
     CI28["CI-28"]
+    I85["#85"]
   end
   subgraph v1_0_0["1.0.0"]
     CI29["CI-29"]
@@ -686,6 +687,19 @@ Cada consulta ao Turso por HTTP custa uma ida e volta de rede; N+1 estoura o RNF
 - [ ] Teste automatizado conta as consultas de `GET /` e das tools MCP e impede regressão.
 
 Referências: [REQUISITOS › 10. Requisitos não funcionais](REQUISITOS.md#10-requisitos-não-funcionais) · [ARQUITETURA › Modelo de dados](ARQUITETURA.md#modelo-de-dados-alvo-do-mvp)
+
+#### #85 · `feat(novidades): exibir apenas a última versão por padrão com expansão para versões anteriores`
+
+**E1 · 0.7.0 · P · depende de: —** · issue [#85](https://github.com/rkenjiak/checkin/issues/85)
+
+A cada release `/novidades` cresce e tira o foco do que acabou de chegar. Mostrar aberta só a versão mais recente e guardar as anteriores numa seção recolhível.
+
+- [ ] `/novidades` mostra aberta só a versão mais recente do CHANGELOG.
+- [ ] Versões anteriores num `<details>` nativo ("Ver versões anteriores (N)"), recolhido, sem JS; sem o controle quando há uma versão só.
+- [ ] Teclado (Tab até o `<summary>`, Enter/Espaço abre e fecha) e os dois temas conferidos.
+- [ ] Testes de view cobrindo várias versões e versão única.
+
+Referências: [UX › 6. Componentes e estados](UX.md#6-componentes-e-estados)
 
 ### 1.0.0 — Lançamento
 
