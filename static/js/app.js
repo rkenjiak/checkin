@@ -612,8 +612,11 @@ function irParaData(origem, data) {
   const seta = document.getElementById(mesAlvo < mesAtual ? "mes-anterior" : "mes-proximo");
   if (!seta || !(seta.getAttribute("href") || "").endsWith("mes=" + mesAlvo)) return;
   dataDiaPendente = data;
-  seta.click();
-  dataDiaPendente = "";
+  try {
+    seta.click();
+  } finally {
+    dataDiaPendente = "";
+  }
 }
 
 document.addEventListener("htmx:beforeRequest", (evento) => {
