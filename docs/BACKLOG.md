@@ -7,7 +7,7 @@
 > [REQUISITOS.md](REQUISITOS.md); como, em [ARQUITETURA.md](ARQUITETURA.md),
 > [MCP.md](MCP.md), [UX.md](UX.md) e [IDENTIDADE_VISUAL.md](IDENTIDADE_VISUAL.md).
 >
-> As issues do GitHub ([#6–#37, #73–#77](https://github.com/rkenjiak/checkin/issues?q=is%3Aissue+CI-), marcos por versão e etiquetas por épico/tamanho) foram abertas a partir desta lista, com o mesmo id, título,
+> As issues do GitHub ([#6–#37, #73–#77, #97–#99](https://github.com/rkenjiak/checkin/issues?q=is%3Aissue+CI-), marcos por versão e etiquetas por épico/tamanho) foram abertas a partir desta lista, com o mesmo id, título,
 > critérios e ordem. Ao mudar uma issue, mude aqui e lá.
 
 ## Épicos
@@ -19,9 +19,9 @@
 | E2 | Atividades configuráveis | CI-04, CI-05, CI-06, CI-07, CI-08, CI-09, CI-18, CI-30 | 0.2.0, 0.3.0, 1.1.0 |
 | E3 | Hoje e check-in rápido | CI-14, CI-15, CI-16, CI-17 | 0.3.0 |
 | E4 | Sequência e recorde | CI-19, CI-20, CI-21 | 0.4.0 |
-| E5 | Histórico e correção retroativa | CI-22, CI-23, CI-24 | 0.5.0 |
-| E6 | PWA, conta, acesso e administração | CI-11, CI-12, CI-13, CI-31, CI-32, CI-26 | 0.3.0, 0.7.0 |
-| E7 | Qualidade e lançamento | CI-27, CI-28, CI-29 | 0.7.0, 1.0.0 |
+| E5 | Histórico e correção retroativa | CI-22, CI-23, CI-24, CI-40 | 0.5.0, 1.0.0 |
+| E6 | PWA, conta, acesso e administração | CI-11, CI-12, CI-13, CI-31, CI-32, CI-26, CI-39 | 0.3.0, 0.7.0, 1.0.0 |
+| E7 | Qualidade e lançamento | CI-27, CI-28, CI-41, CI-29 | 0.7.0, 1.0.0 |
 | E8 | Assistentes de IA (MCP) | CI-33, CI-34, CI-35, CI-36, CI-37 | 0.6.0 |
 
 O antigo item "docs: consolida decisões Q1–Q11, regras e modelo de dados" (M-01)
@@ -38,14 +38,11 @@ IDENTIDADE_VISUAL, ARQUITETURA e este BACKLOG) e não vira issue.
 | 0.5.0 | Histórico e correção | CI-22, CI-23, CI-24 | 1 | 2 |
 | 0.6.0 | Assistentes (MCP) | CI-33, CI-34, CI-35, CI-36, CI-37 | 1 | 4 |
 | 0.7.0 | Polimento | CI-25, CI-26, CI-27, CI-28, #85 | 3 | 2 |
-| 1.0.0 | Lançamento | CI-29 | 1 | 0 |
+| 1.0.0 | Lançamento | CI-39, CI-40, CI-41, CI-29 | 4 | 0 |
 | 1.1.0 | Depois do MVP | CI-30 | 1 | 0 |
-| **Total** | | **38** | **18** | **20** |
+| **Total** | | **41** | **21** | **20** |
 
-Depois da 1.1 (sem issue ainda): exportar CSV/JSON e excluir a conta pela
-interface; ordem manual na Hoje se a Q5 pedir; meta de soma semanal; pausa
-planejada; melhorias do MCP (CRUD de atividades, lote de check-ins, chave de
-idempotência, `stdio`, Resources e Prompts).
+Depois da 1.1 (sem marco fixo ainda): issues de avaliação/evolução já abertas no GitHub ([#86](https://github.com/rkenjiak/checkin/issues/86) exportar dados, [#87](https://github.com/rkenjiak/checkin/issues/87) melhorias MCP + `idempotency_key`, [#88](https://github.com/rkenjiak/checkin/issues/88) PIN no `/admin`, [#100](https://github.com/rkenjiak/checkin/issues/100) leituras em paralelo, [#101](https://github.com/rkenjiak/checkin/issues/101) resumo materializado, [#102](https://github.com/rkenjiak/checkin/issues/102) `checkin migrate`, [#103](https://github.com/rkenjiak/checkin/issues/103) revogação seletiva de sessões e [#104](https://github.com/rkenjiak/checkin/issues/104) cache negativo de tokens MCP); além de itens sem issue ainda: excluir a conta pela interface, ordem manual na Hoje se a Q5 pedir, meta de soma semanal, pausa planejada e demais melhorias do MCP (CRUD de atividades, lote de check-ins, `stdio`, Resources e Prompts).
 
 ## Grafo de dependências
 
@@ -66,7 +63,7 @@ Resumo (as setas apontam para quem depende):
 0.6.0  CI-33 ────────→ CI-35 ┐
        CI-23 → CI-34 ────────┴→ CI-36 → CI-37
 0.7.0  CI-03 → CI-25    CI-12 + CI-16 + CI-35 → CI-26    CI-24 + CI-26 + CI-35 → CI-27    CI-22 + CI-37 → CI-28
-1.0.0  CI-27 + CI-28 + CI-37 → CI-29 → CI-30 (1.1)
+1.0.0  CI-39 → CI-41    CI-27 + CI-28 + CI-37 + CI-39 + CI-40 + CI-41 → CI-29 → CI-30 (1.1)
 ```
 
 Completo (o GitHub desenha o Mermaid):
@@ -122,6 +119,9 @@ flowchart LR
     I85["#85"]
   end
   subgraph v1_0_0["1.0.0"]
+    CI39["CI-39"]
+    CI40["CI-40"]
+    CI41["CI-41"]
     CI29["CI-29"]
   end
   subgraph v1_1_0["1.1.0"]
@@ -175,6 +175,10 @@ flowchart LR
   CI27 --> CI29
   CI28 --> CI29
   CI37 --> CI29
+  CI39 --> CI41
+  CI39 --> CI29
+  CI40 --> CI29
+  CI41 --> CI29
   CI29 --> CI30
 ```
 
@@ -703,15 +707,57 @@ Referências: [UX › 6. Componentes e estados](UX.md#6-componentes-e-estados)
 
 ### 1.0.0 — Lançamento
 
+#### CI-39 · `fix(auth): adia discovery OIDC para o login e aplica timeouts de boot e rede`
+
+**E6 · 1.0.0 · P · depende de: —** · issue [#97](https://github.com/rkenjiak/checkin/issues/97)
+
+Na subida ([cmd/app/main.go](../cmd/app/main.go)), `store.Abrir`, `store.Migrar`, `auth.NovoGoogle` e `st.SalvarUsuario` usam `signal.NotifyContext` sem deadline, e `NovoGoogle` chama `oidc.NewProvider` na rede antes de o servidor subir — uma falha do Google impede o app inteiro de iniciar (`/`, `/health`, `/mcp`). Além disso, `txRemota.Commit()` descarta `ctx` usando `context.Background()`, e o `RemoteKeySet` do `go-oidc` cai no `http.DefaultClient` sem timeout sem `oidc.ClientContext`. Complementa a [#96](https://github.com/rkenjiak/checkin/issues/96) (retry do ping inicial em `abrirRemoto`).
+
+- [ ] `auth.NovoGoogle` não faz rede na subida; discovery (`oidc.NewProvider`) passa a rodar sob demanda em `Entrar`/`Callback` (*lazy discovery* com `sync.Mutex`, tentando de novo após erro — nunca `sync.Once`) e `&http.Client{Timeout: 10 * time.Second}` via `oidc.ClientContext` (inclusive para `RemoteKeySet`).
+- [ ] `Google.Callback` roda `Exchange`, `Verify` e eventual discovery sob timeout próprio (10 s) e `oidc.ClientContext`, redirecionando limpo para `/entrar?erro=falhou`.
+- [ ] `cmd/app/main.go` aplica deadline único de boot (ex.: 20 s) em `Abrir`, `Migrar` e `SalvarUsuario`.
+- [ ] `internal/store/remoto.go` propaga o `ctx` de `BeginTx` para `txRemota.Commit()` e aplica timeout defensivo (ex.: 15 s) em `comConexao` quando `ctx` não tem deadline, preservando prazos menores (`/health`, `RegistrarUso`, `#96`, boot/escrita MCP).
+- [ ] Testes sem rede cobrindo `NovoGoogle` offline, retry após erro no lazy discovery, timeout no `Callback` e cancelamento/expiração de `ctx` em `txRemota.Commit()`; atualizar [ARQUITETURA.md](ARQUITETURA.md).
+
+Referências: [ARQUITETURA › Segurança](ARQUITETURA.md#segurança) · [ARQUITETURA › Banco](ARQUITETURA.md#banco)
+
+#### CI-40 · `fix(ui): valores rápidos do editor de dia seguem o parser do servidor`
+
+**E5 · 1.0.0 · P · depende de: —** · issue [#98](https://github.com/rkenjiak/checkin/issues/98)
+
+Em [static/js/app.js](../static/js/app.js), `lerCentesimos` usa `Number()`/`Math.round` e diverge de `domain.ParseCentesimos`: digitar `"1.000"` e clicar `+250 ml` converte para `"251"` em silêncio, e entradas inválidas são zeradas em vez de avisar.
+
+- [ ] `lerCentesimos` em `static/js/app.js` reescrita em aritmética inteira espelhando `domain.ParseCentesimos` (rejeita `"1.000"`, `"5,255"`, sinal, `1e2`, `0x10`, `".5"`, > 12 dígitos inteiros; comentário de `app.js` corrigido).
+- [ ] Ao clicar num chip `[data-somar]`: campo vazio conta como `0`; valor válido `≤ maximo` soma até o teto e limpa erro; valor inválido (ou `> maximo`) **preserva `campo.value`**, mostra a mensagem de `domain.LerTotalDia` em `#total-dia-erro`, aplica `aria-invalid="true"` + `aria-describedby="total-dia-erro"` e foca `#total-dia` (limpa no evento `input`).
+- [ ] `internal/web/views/dia.templ` renderiza `#total-dia-erro` com `role="alert"` e `hidden?={ o.Erro == "" }` (sem HTML em JS); testes em `dia_test.go`, conferência manual no navegador e linha no `CHANGELOG.md`.
+
+Referências: [UX › 3.5 Editor de dia](UX.md#35-editor-de-dia-atividadesiddiasdata) · [REQUISITOS › 9. Exemplos para testes de domínio](REQUISITOS.md#9-exemplos-para-testes-de-domínio)
+
+#### CI-41 · `chore(arquitetura): trava camadas no depguard, fixa libsql-server e alinha docs`
+
+**E7 · 1.0.0 · P · depende de: CI-39** · issue [#99](https://github.com/rkenjiak/checkin/issues/99)
+
+Fechar pequenos desvios entre arquitetura documentada, lint, CI e código antes da `1.0.0`.
+
+- [ ] Remover `checkin/internal/config` de `internal/store/store.go` com `ehURLRemota` privada em `store.go` (preservando `store.Abrir`) e desexportar `ehURLRemota` em `internal/config/config.go`.
+- [ ] Ampliar `depguard` em `.golangci.yml` travando `internal/domain` (sem `checkin/*`, `net/http`, `database/sql`) e `internal/store` (sem `app`, `auth`, `config`, `mcp`, `web`, `net/http`).
+- [ ] Consolidar `valorDoTipo` duplicada (`handlers/hoje.go` e `app/checkin.go`) em `internal/domain` sem colidir com `domain.ValorDoTipo` (ex.: `domain.ValorCheckinValido`), com testes.
+- [ ] Trocar o separador de lote em `internal/store/remoto.go` para `"\n;\n"` (e `"\n;\nCOMMIT"`), com teste cobrindo `--` no fim de comando.
+- [ ] Fixar a mesma versão/digest de `ghcr.io/tursodatabase/libsql-server` em `.github/workflows/ci.yml` e `Makefile`, e atualizar [ARQUITETURA.md](ARQUITETURA.md) (§Camadas, §Banco, §Modelo de dados e §Ferramentas).
+
+Referências: [ARQUITETURA › Camadas](ARQUITETURA.md#camadas) · [ARQUITETURA › Banco](ARQUITETURA.md#banco)
+
 #### CI-29 · `chore(release): critérios de aceite e lançamento da 1.0.0`
 
-**E7 · 1.0.0 · P · depende de: CI-27, CI-28, CI-37** · issue [#36](https://github.com/rkenjiak/checkin/issues/36)
+**E7 · 1.0.0 · P · depende de: CI-27, CI-28, CI-37, CI-39, CI-40, CI-41** · issue [#36](https://github.com/rkenjiak/checkin/issues/36)
 
-A 1.0.0 sai quando o MVP (web + MCP) estiver completo **e em uso** (FLUXO_GIT). Validar o MVP com uso real e lançar.
+A 1.0.0 sai quando o MVP (web + MCP) estiver completo **e em uso** (FLUXO_GIT). Validar o MVP com uso real, latência/região em produção e segurança operacional antes de lançar.
 
-- [ ] ≥ 2 semanas de uso real por ≥ 2 pessoas (incluindo uso do MCP no assistente) sem perda de dados, duplicação sistemática, acesso indevido nem cálculo errado; medir volume de linhas lidas no Turso pelo assistente.
+- [ ] ≥ 2 semanas de uso real por ≥ 2 pessoas (incluindo uso do MCP no assistente) sem perda de dados, duplicação sistemática, acesso indevido nem cálculo errado; medir volume de linhas lidas no Turso (**web + assistente**) e observar se há duplicidade por retry em timeout no cliente MCP ([MCP.md](MCP.md#8-clientes-verificados), passo 6) ou reenvio web em rede instável.
+- [ ] Conferir colocalização de região entre Vercel (Container / *Function Regions*) e o banco Turso (junto com `CI-28`) e medir **p50/p95 real** em produção de `GET /`, `POST /atividades/{id}/checkin` e `/mcp` contra o RNF-04 (< 200 ms servidor; < 1 s 4G e tool MCP).
 - [ ] "Teste da mesa de jantar": 1 pessoa sem ajuda entra, instala, cria 2 atividades e registra hoje e ontem (a linha "Assistentes de IA" em `/conta` não confunde; o dono consegue conectar um assistente em < 2 min).
 - [ ] Backup e restauração do Turso validados num banco descartável (incluindo `tokens_api` e triggers).
+- [ ] Conferir **Deployment Protection** ativa no ambiente Preview da Vercel (repositório público desde `#95` com `ALLOW_NO_AUTH=true`) e executar/registrar o roteiro manual de OAuth no PWA instalado ([ARQUITETURA.md](ARQUITETURA.md#segurança)).
 - [ ] `docs/REQUISITOS.md` sem 🔶 pendentes de decisão do dono (inclusive Q12 fechada); CHANGELOG da 1.0.0 escrito para quem usa.
 
 Referências: [REQUISITOS › 4. Decisões](REQUISITOS.md#4-decisões) · [REQUISITOS › 12. Roadmap](REQUISITOS.md#12-roadmap)
