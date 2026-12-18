@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"checkin/internal/auth"
 	"checkin/internal/domain"
 	"checkin/internal/web/views"
 )
@@ -427,10 +428,8 @@ func (h *Handlers) checkinInvalido(w http.ResponseWriter, r *http.Request, err e
 // destinoVoltar é para onde o check-in sem JS volta: o caminho local pedido
 // em voltar (ex.: a página da atividade) ou a Hoje. Nunca outro site.
 func destinoVoltar(voltar string) string {
-	u, err := url.Parse(voltar)
-	if voltar == "" || err != nil || u.Scheme != "" || u.Host != "" || u.User != nil ||
-		!strings.HasPrefix(u.Path, "/") || strings.HasPrefix(voltar, "//") || strings.HasPrefix(u.Path, "//") || strings.Contains(voltar, `\`) {
-		return views.URLHoje
+	if v := auth.VoltaSegura(voltar); v != "" {
+		return v
 	}
-	return u.RequestURI()
+	return views.URLHoje
 }
