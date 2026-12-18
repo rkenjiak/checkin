@@ -18,6 +18,10 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 - **Novidades** mostra aberta só a versão mais recente; as anteriores ficam em "Ver versões anteriores", que abre e fecha com toque ou teclado.
 - **Fonte Plus Jakarta Sans** em todo o app, servida pelo próprio CheckIn (sem depender de serviço externo) e com números de largura fixa, para que contadores e sequências não "dancem" quando 9 vira 10. Na primeira visita, se a fonte não chegar a tempo, a página fica com a fonte do sistema até a próxima, sem trocar de letra no meio do uso.
 
+### Corrigido
+
+- Tirar de uma contagem ou quantidade num dia ainda sem registro (o "−" na Hoje ou o "tira 1 copo" do assistente) volta a responder tão rápido quanto os outros registros: deixou de fazer uma consulta a mais ao banco.
+
 ## [0.6.0] - 2026-12-18
 
 ### Adicionado
