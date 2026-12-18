@@ -284,6 +284,8 @@ type cardHoje struct {
 	// Celebrar marca o fragmento do registro que fechou o dia ou a semana
 	// (data-celebrar): só na resposta desse POST, nunca ao carregar a página.
 	Celebrar bool
+	// Voltar é para onde o check-in sem JS volta (vazio = a Hoje).
+	Voltar string
 }
 
 func cardsDe(h domain.Hoje, hoje domain.Data, cs []domain.CardHoje) []cardHoje {
@@ -310,9 +312,13 @@ func (c cardHoje) rotuloDia() string {
 	return diaCurto(c.Dia)
 }
 
-// voltar é para onde o check-in sem JS volta: a Hoje do dia exibido
-// (/?data=…) fora de hoje; "" hoje (o padrão, /).
+// voltar é para onde o check-in sem JS volta: o Voltar, se preenchido (a
+// página da atividade); senão a Hoje do dia exibido (/?data=…) fora de
+// hoje; "" hoje (o padrão, /).
 func (c cardHoje) voltar() string {
+	if c.Voltar != "" {
+		return c.Voltar
+	}
 	if c.EhHoje {
 		return ""
 	}

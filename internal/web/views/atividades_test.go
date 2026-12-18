@@ -265,14 +265,82 @@ func TestPaginaAtividade(t *testing.T) {
 		ID: 9, Nome: "Leitura", Descricao: "Antes de dormir", Tipo: domain.TipoContagem,
 		ModoMeta: domain.MetaSemanal, AlvoDia: 1000, VezesSemana: 3, ValoresRapidos: domain.ValoresRapidos{500},
 	}
-	html := renderizar(t, PaginaAtividade(Pagina{Titulo: a.Nome}, a))
+	dia16 := domain.NovaData(2026, 12, 16)
+	html := renderizar(t, PaginaAtividade(Pagina{Titulo: a.Nome}, opAtividade(a, dia16)))
 	contemTodos(t, html, "<h1", "Leitura", "Contagem · 10 vezes por dia, 3x por semana", "Antes de dormir",
-		`href="/atividades/9/editar"`, "Editar", "5 vezes")
+		`href="/atividades/9/editar"`, "Editar", `id="calendario"`, "dezembro 2026", "<table",
+		`lg:grid-cols-[2fr_1fr]`, `conteudo-largo`, "Meta: 10 vezes por dia, 3x por semana desde 26/11",
+		"até 25/11: 10 vezes por dia, 3x por semana", `name="voltar" value="/atividades/9"`)
 	naoContemNenhum(t, html, "Atividade arquivada", "/desarquivar")
 
-	// Arquivada: faixa com [Desarquivar] e somente leitura (sem [Editar]).
+	// Arquivada: faixa com [Desarquivar] e somente leitura (sem [Editar], sem
+	// controle de check-in, dias sem link).
 	a.ArquivadaEm = time.Date(2026, 12, 2, 15, 0, 0, 0, time.UTC)
-	html = renderizar(t, PaginaAtividade(Pagina{Titulo: a.Nome}, a))
+	html = renderizar(t, PaginaAtividade(Pagina{Titulo: a.Nome}, opAtividade(a, dia16)))
 	contemTodos(t, html, `role="status"`, "Atividade arquivada", `action="/atividades/9/desarquivar"`, "Desarquivar", "Leitura")
-	naoContemNenhum(t, html, "/editar", `name="voltar"`)
+	naoContemNenhum(t, html, "/editar", `name="voltar"`, "/checkin", `<a href="/atividades/9/dias/`)
+}
+
+// Calendário (RF-11, IDENTIDADE_VISUAL §8): cada dia até hoje é um <a
+// class="dia"> com o rótulo completo; hoje tem aria-current="date"; o futuro
+// não tem link nem opacidade; ‹ mês › com htmx e sem JS; sem "próximo" no
+// mês de hoje.
+func TestCalendario(t *testing.T) {
+	a := domain.Atividade{ID: 2, Nome: "Beber água", Tipo: domain.TipoQuantidade, Unidade: "ml",
+		ModoMeta: domain.MetaDiaria, AlvoDia: 2000_00}
+	dia16 := domain.NovaData(2026, 12, 16)
+	r := domain.Registros{domain.NovaData(2026, 12, 10): 1250_00, domain.NovaData(2026, 12, 9): 2000_00, dia16: 500_00}
+	op := OpAtividade{Atividade: a, Hoje: dia16, Historico: domain.MontarHistorico(a, nil, r, dia16, dia16)}
+	html := renderizar(t, Calendario(op))
+	contemTodos(t, html,
+		`<a href="/atividades/2/dias/2026-12-10" class="dia" aria-label="10 de dezembro, quinta-feira: parcial, 1.250 de 2.000 ml" data-estado="parcial">`,
+		`aria-label="9 de dezembro, quarta-feira: feito, 2.000 de 2.000 ml" data-estado="feito"`,
+		`aria-label="11 de dezembro, sexta-feira: não cumprido, 0 de 2.000 ml" data-estado="nao-cumprido"`,
+		`aria-current="date" aria-label="Hoje, 16 de dezembro, quarta-feira: parcial, 500 de 2.000 ml"`,
+		`<span class="dia" data-estado="futuro"><span class="dia-numero">17</span></span>`,
+		`href="/atividades/2?mes=2026-11"`, `hx-get="/atividades/2?mes=2026-11"`, `hx-push-url="true"`,
+		`hx-target="#calendario"`, `hx-trigger="checkin-gravado from:body"`,
+		"<table", `<th scope="col"><abbr title="segunda-feira">S</abbr></th>`,
+		"não cumprido", "parcial",
+	)
+	naoContemNenhum(t, html, "mes=2027-01", "Próximo mês", "opacity", "Semana cumprida", "extra")
+
+	// Mês passado: tem "próximo".
+	op.Historico = domain.MontarHistorico(a, nil, r, domain.NovaData(2026, 11, 1), dia16)
+	contemTodos(t, renderizar(t, Calendario(op)), `href="/atividades/2?mes=2026-12"`, "Próximo mês, dezembro 2026")
+}
+
+func TestCalendario_SemanaCumpridaEExtra(t *testing.T) {
+	dia16 := domain.NovaData(2026, 12, 16)
+	semanal := domain.Atividade{ID: 4, Nome: "Yoga", Tipo: domain.TipoSimNao, ModoMeta: domain.MetaSemanal, AlvoDia: 100, VezesSemana: 2}
+	r := domain.Registros{domain.NovaData(2026, 12, 7): 100, domain.NovaData(2026, 12, 9): 100}
+	html := renderizar(t, Calendario(OpAtividade{Atividade: semanal, Hoje: dia16,
+		Historico: domain.MontarHistorico(semanal, nil, r, dia16, dia16)}))
+	contemTodos(t, html, `class="semana-cumprida"`, "Semana cumprida", "semana cumprida")
+	naoContemNenhum(t, html, "não cumprido", "parcial")
+
+	fixos := domain.Atividade{ID: 1, Nome: "Academia", Tipo: domain.TipoSimNao, ModoMeta: domain.MetaDiasFixos,
+		AlvoDia: 100, DiasSemana: domain.BitDia(time.Monday)}
+	r = domain.Registros{domain.NovaData(2026, 12, 15): 100}
+	html = renderizar(t, Calendario(OpAtividade{Atividade: fixos, Hoje: dia16,
+		Historico: domain.MontarHistorico(fixos, nil, r, dia16, dia16)}))
+	contemTodos(t, html, `aria-label="15 de dezembro, terça-feira: extra" data-estado="extra"`,
+		`aria-label="10 de dezembro, quinta-feira: não programado" data-estado="nao-programado"`)
+	naoContemNenhum(t, html, "Semana cumprida")
+}
+
+func TestNumerosAtividade(t *testing.T) {
+	dia16 := domain.NovaData(2026, 12, 16)
+	semMeta := domain.Atividade{ID: 6, Nome: "Corrida", Tipo: domain.TipoQuantidade, Unidade: "km", ModoMeta: domain.MetaSemMeta}
+	r := domain.Registros{domain.NovaData(2026, 12, 2): 5_00, domain.NovaData(2026, 12, 3): 3_00}
+	html := renderizar(t, numerosAtividade(OpAtividade{Atividade: semMeta, Hoje: dia16,
+		Historico: domain.MontarHistorico(semMeta, nil, r, dia16, dia16)}, false))
+	contemTodos(t, html, "dias neste mês", `numero-valor">2`)
+	naoContemNenhum(t, html, "recorde", "sequência")
+
+	diaria := domain.Atividade{ID: 3, Nome: "Meditar", Tipo: domain.TipoSimNao, ModoMeta: domain.MetaDiaria, AlvoDia: 100}
+	r = domain.Registros{dia16: 100, domain.NovaData(2026, 12, 15): 100}
+	html = renderizar(t, numerosAtividade(OpAtividade{Atividade: diaria, Hoje: dia16,
+		Historico: domain.MontarHistorico(diaria, nil, r, dia16, dia16)}, true))
+	contemTodos(t, html, `hx-swap-oob="true"`, "dias de sequência", "recorde", "cumpridos neste mês", ", recorde")
 }

@@ -409,11 +409,38 @@
   .barra-progresso[data-estado="feito"]::-webkit-progress-value { background: var(--cor-sucesso); }
   .barra-progresso[data-estado="feito"]::-moz-progress-bar { background: var(--cor-sucesso); }
 
+  /* Página da atividade (UX §3.4): conteúdo largo no PC, números em 3 colunas. */
+  .conteudo-largo { @apply lg:max-w-5xl; }
+  .numeros { @apply grid auto-cols-fr grid-flow-col gap-2; }
+  .numero {
+    @apply flex flex-col-reverse justify-end gap-0.5 rounded-xl border border-borda bg-superficie px-3 py-2
+      shadow-cartao;
+  }
+  .numero-valor { @apply flex items-center gap-1 text-2xl font-semibold tabular-nums text-texto; }
+  .numero-rotulo { @apply text-xs leading-tight text-texto-secundario; }
+
+  /* Calendário (UX §3.4): sem cartão no celular (7 colunas em 328 px úteis);
+     cartão no PC, com células de 64 px que mostram o total. */
+  .calendario { @apply space-y-3 lg:rounded-2xl lg:border lg:border-borda lg:bg-superficie lg:p-5 lg:shadow-cartao; }
+  .calendario-nav { @apply flex items-center justify-between gap-2; }
+  .calendario-tabela { @apply w-full table-fixed border-separate border-spacing-0.5 lg:border-spacing-1.5; }
+  .calendario-tabela th { @apply pb-1 text-xs font-semibold text-texto-secundario; }
+  .calendario-tabela abbr { @apply no-underline; }
+  .calendario-tabela td { @apply p-0 align-middle; }
+  .calendario-coluna-semana { @apply w-6 text-sucesso-texto lg:w-8; }
+  .semana-cumprida { @apply grid place-items-center text-sucesso-texto; }
+
   /* Calendário: forma + ícone por estado (seção 8) */
   .dia {
-    @apply relative flex aspect-square min-h-11 flex-col items-center justify-center gap-0.5 rounded-lg
-      border-2 border-transparent text-sm font-semibold tabular-nums text-texto;
+    @apply relative flex aspect-square min-h-11 w-full flex-col items-center justify-center gap-0.5 rounded-lg
+      border-2 border-transparent text-sm font-semibold tabular-nums text-texto lg:min-h-16;
   }
+  a.dia { @apply transition-colors duration-150 hover:border-borda-forte; }
+  .dia-numero { @apply leading-none; }
+  .dia-icone { @apply size-3.5 lg:size-4; }
+  .dia-icone-pequeno { @apply size-3 lg:size-3; }
+  /* O total só cabe na célula de 64 px do PC. */
+  .dia-total { @apply hidden text-xs leading-none font-medium lg:block; }
   .dia[data-estado="feito"]          { @apply border-sucesso bg-sucesso text-sobre-marca; }
   .dia[data-estado="parcial"]        { @apply border-parcial text-parcial-texto;
                                        background: linear-gradient(to top, var(--cor-parcial-suave) 50%, var(--cor-superficie) 50%); }
@@ -421,7 +448,13 @@
   .dia[data-estado="extra"]          { @apply border-sucesso text-sucesso-texto; }
   .dia[data-estado="nao-programado"] { @apply font-normal text-texto-suave; }
   .dia[data-estado="futuro"]         { @apply font-normal text-texto-suave; }
-  .dia[aria-current="date"]          { box-shadow: 0 0 0 2px var(--cor-superficie), 0 0 0 4px var(--cor-marca); }
+  .dia[aria-current="date"],
+  .dia[data-legenda-hoje]                  { box-shadow: 0 0 0 2px var(--cor-superficie), 0 0 0 4px var(--cor-marca); }
+
+  .legenda { @apply flex flex-wrap gap-x-4 gap-y-2 text-sm text-texto-secundario; }
+  .legenda-item { @apply inline-flex items-center gap-2; }
+  .dia-legenda { @apply size-6 min-h-0 w-6 rounded-md lg:min-h-0; }
+  .dia-legenda[data-estado="nao-programado"] { @apply border-borda; }
 }
 
 /* 5. Formulário de atividade (docs/UX.md §3.6): campos que não se aplicam somem

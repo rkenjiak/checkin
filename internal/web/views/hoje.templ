@@ -314,8 +314,9 @@ templ camposCheckin(c cardHoje, acao, origem string) {
 	}
 }
 
-// campoVoltar: sem JS, o check-in fora de hoje volta para a Hoje do dia
-// exibido (/?data=…), não para hoje.
+// campoVoltar: sem JS, o check-in volta para cardHoje.voltar(): a página de
+// onde veio (página da atividade) ou, fora de hoje, a Hoje do dia exibido
+// (/?data=…), não para hoje.
 templ campoVoltar(c cardHoje) {
 	if v := c.voltar(); v != "" {
 		<input type="hidden" name="voltar" value={ v }/>

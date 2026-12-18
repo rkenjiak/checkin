@@ -284,9 +284,12 @@ func (h *Handlers) Checkin(w http.ResponseWriter, r *http.Request) {
 	// limpar-dica, sem consulta a mais. O app.js remove a dica se ela
 	// estiver na página; se não estava (check-ins só em arquivadas),
 	// o evento não faz nada.
+	// checkin-gravado: a página da atividade recarrega calendário e números.
+	gatilhos := views.EventoCheckinGravado
 	if len(antes.registros) == 0 && total > 0 {
-		w.Header().Set("HX-Trigger", views.EventoLimparDica)
+		gatilhos = views.EventoLimparDica + ", " + gatilhos
 	}
+	w.Header().Set("HX-Trigger", gatilhos)
 	// O card é recalculado no dia exibido: fica na mesma seção e no mesmo
 	// lugar. O antes do card é o total logo antes DESTE comando (o devolvido
 	// menos o que ele mudou), não o lido: com outro registro no meio, só o

@@ -180,13 +180,52 @@ func (h *Handlers) CriarAtividade(w http.ResponseWriter, r *http.Request) {
 	redirecionar(w, r, destinoAposCriar)
 }
 
-// VerAtividade: GET /atividades/{id} — página da atividade.
+// VerAtividade: GET /atividades/{id}?mes=AAAA-MM — página da atividade com
+// o calendário do mês (RF-11; sem mes, o mês de hoje). Mês inválido, futuro
+// ou antes de 2000 → 404; antes da criação é permitido. Três consultas: a
+// atividade (ativa ou arquivada), as versões anteriores da meta (a meta da
+// época de cada dia, RN-14) e todo o histórico de registros dela (sequência
+// e recorde, RN-19, RN-20). Com htmx e HX-Target: calendario (‹ mês ›), só
+// o calendário; na recarga depois de um check-in na página (o próprio
+// calendário dispara: HX-Trigger: calendario), os números também (OOB).
 func (h *Handlers) VerAtividade(w http.ResponseWriter, r *http.Request) {
+	hoje := h.hoje()
 	a, ok := h.obterAtividade(w, r)
 	if !ok {
 		return
 	}
-	h.render(w, r, http.StatusOK, views.PaginaAtividade(h.paginaComAviso(r, a.Nome), a))
+	mes := domain.InicioMes(hoje)
+	if q := r.URL.Query(); q.Has("mes") {
+		m, err := domain.ParseMes(q.Get("mes"), hoje)
+		if err != nil {
+			h.naoEncontrado(w, r)
+			return
+		}
+		mes = m
+	}
+	u := usuario(r)
+	anteriores, err := h.store.ListarMetasAnteriores(r.Context(), u.ID, a.ID)
+	if err != nil {
+		h.erroInterno(w, r, err)
+		return
+	}
+	registros, err := h.store.ListarCheckinsAtividade(r.Context(), u.ID, a.ID)
+	if err != nil {
+		h.erroInterno(w, r, err)
+		return
+	}
+	op := views.OpAtividade{
+		Atividade:  a,
+		Anteriores: anteriores,
+		Historico:  domain.MontarHistorico(a, anteriores, registros, mes, hoje),
+		Hoje:       hoje,
+	}
+	w.Header().Add("Vary", "HX-Target")
+	if ehHTMX(r) && r.Header.Get("HX-Target") == views.IDCalendario {
+		h.render(w, r, http.StatusOK, views.RespostaCalendario(op, r.Header.Get("HX-Trigger") == views.IDCalendario))
+		return
+	}
+	h.render(w, r, http.StatusOK, views.PaginaAtividade(h.paginaComAviso(r, a.Nome), op))
 }
 
 // EditarAtividade: GET /atividades/{id}/editar

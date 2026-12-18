@@ -33,6 +33,9 @@ type Pagina struct {
 	// visibilitychange, se a data mudou ou a página tem mais de 30 min, o
 	// app.js navega para / (docs/UX.md §5.5).
 	DataHoje string
+	// Larga: no PC (≥ 1024 px), o conteúdo vai a 64rem (página da atividade:
+	// calendário e números lado a lado, docs/UX.md §3.4).
+	Larga bool
 }
 
 // Aba é uma das 3 abas da navegação principal (docs/UX.md §2).
@@ -83,6 +86,12 @@ func (p Pagina) comNavegacao() bool { return p.Usuario != nil }
 // comBarraInferior: a barra do celular aparece nas páginas das abas, não em
 // formulários e confirmações.
 func (p Pagina) comBarraInferior() bool { return p.comNavegacao() && !p.SemBarra }
+
+// comLargura é p com o conteúdo largo no PC.
+func comLargura(p Pagina) Pagina {
+	p.Larga = true
+	return p
+}
 
 // semBarra é p sem a barra inferior (formulários e confirmações).
 func semBarra(p Pagina) Pagina {
