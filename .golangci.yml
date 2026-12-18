@@ -4,6 +4,7 @@ linters:
   default: standard # errcheck, govet, ineffassign, staticcheck, unused
   enable:
     - bodyclose
+    - depguard
     - errorlint
     - gosec
     - nilerr
@@ -12,6 +13,44 @@ linters:
     - unconvert
     - usestdlibvars
   settings:
+    depguard:
+      # Grafo de camadas (docs/ARQUITETURA.md#camadas). O pkg é prefixo:
+      # checkin/internal/store também pega store/db, e checkin/internal/web
+      # pega views, handlers e middleware.
+      rules:
+        mcp-sem-store-nem-views:
+          list-mode: lax
+          files:
+            - "**/internal/mcp/**"
+            - "!$test" # os testes do mcp montam o banco com o store
+          deny:
+            - pkg: checkin/internal/store
+              desc: o mcp usa os casos de uso de internal/app, nunca o store
+            - pkg: checkin/internal/web/views
+              desc: o mcp devolve JSON, não componentes templ
+        go-sdk-so-no-mcp:
+          list-mode: lax
+          files:
+            - $all
+            - "!**/internal/mcp/**"
+          deny:
+            - pkg: github.com/modelcontextprotocol/go-sdk
+              desc: só internal/mcp importa o SDK do MCP
+        app-sem-web:
+          list-mode: lax
+          files:
+            - "**/internal/app/**"
+          deny:
+            - pkg: checkin/internal/web
+              desc: internal/app não conhece HTTP nem as views
+        app-sem-http:
+          list-mode: lax
+          files:
+            - "**/internal/app/**"
+            - "!$test"
+          deny:
+            - pkg: net/http
+              desc: internal/app não conhece HTTP (a borda é web ou mcp)
     gosec:
       excludes:
         - G104 # erros não verificados: já coberto pelo errcheck

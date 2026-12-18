@@ -1,5 +1,5 @@
 // Package handlers tem os handlers HTTP. Cada um segue o mesmo roteiro:
-// parse → valida (domain) → grava (store) → renderiza (views).
+// parse → valida (domain) → caso de uso (app) ou store → renderiza (views).
 // Requisições htmx recebem só o fragmento; as demais, a página inteira ou um
 // redirect 303 (progressive enhancement).
 package handlers
@@ -19,6 +19,7 @@ import (
 	"github.com/a-h/templ"
 
 	"checkin"
+	"checkin/internal/app"
 	"checkin/internal/auth"
 	"checkin/internal/domain"
 	"checkin/internal/store"
@@ -28,13 +29,13 @@ import (
 // Handlers reúne as dependências dos handlers.
 type Handlers struct {
 	store   *store.Store
+	app     *app.Servico // casos de uso de Hoje, check-in, correção e histórico
 	sessoes *auth.Sessoes
 	acesso  *auth.Acesso
 	semAuth bool
 	log     *slog.Logger
 	versao  string
 	commit  string
-	agora   func() time.Time
 }
 
 // Deps são as dependências para criar os handlers.
@@ -52,19 +53,17 @@ type Deps struct {
 
 // Novo cria os handlers.
 func Novo(d Deps) *Handlers {
-	agora := d.Agora
-	if agora == nil {
-		agora = time.Now
-	}
 	return &Handlers{
-		store: d.Store, sessoes: d.Sessoes, acesso: d.Acesso, semAuth: d.SemAuth,
-		log: d.Log, versao: d.Versao, commit: d.Commit, agora: agora,
+		store: d.Store, app: app.Novo(d.Store, d.Agora),
+		sessoes: d.Sessoes, acesso: d.Acesso, semAuth: d.SemAuth,
+		log: d.Log, versao: d.Versao, commit: d.Commit,
 	}
 }
 
-// hoje é a data de São Paulo no momento da requisição (RN-01). Cada handler
-// chama uma vez e passa adiante: o domínio não lê o relógio.
-func (h *Handlers) hoje() domain.Data { return domain.DataDe(h.agora()) }
+// hoje é a data de São Paulo no momento da requisição (RN-01), pelo relógio
+// dos casos de uso. Cada handler chama uma vez e passa adiante: o domínio
+// não lê o relógio.
+func (h *Handlers) hoje() domain.Data { return h.app.Hoje() }
 
 // ehHTMX informa se a requisição veio do htmx (e espera só um fragmento).
 func ehHTMX(r *http.Request) bool {
