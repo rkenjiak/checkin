@@ -16,6 +16,7 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 ### Adicionado
 
 - **Últimos 7 dias na Hoje**: as setas ‹ › ao lado do título levam aos dias anteriores, até uma semana atrás, para corrigir o que ficou sem registro. Fora de hoje, o título vira a data, uma faixa fixa avisa "Editando seg, 15 dez · Voltar para hoje", e seções, progresso, resumo e check-ins são daquele dia, com a meta que valia nele (a sequência continua a de agora). Funciona sem JavaScript: o registro volta para o mesmo dia. Um endereço com data futura ou de mais de 7 dias atrás abre a Hoje de hoje, e o app aberto num dia passado volta para hoje quando o dia vira.
+- **Calendário na página da atividade**: o mês com cada dia marcado como feito, parcial, não cumprido, extra (feito num dia fora dos dias fixos) ou sem registro, com forma e ícone próprios (dá para distinguir sem cor) e a semana cumprida marcada com ✓ no X por semana. Ao lado, o mesmo controle de hoje do card, a sequência, o recorde e os dias cumpridos no mês (sem meta: os dias com registro), a meta atual e as anteriores. As setas ‹ › trocam de mês (inclusive antes da criação); cada dia é avaliado com a meta que valia nele. Arquivada abre só para leitura.
 
 ## [0.4.0] - 2026-12-17
 

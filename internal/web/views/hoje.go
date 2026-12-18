@@ -2,6 +2,7 @@ package views
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 	"sync/atomic"
 
@@ -284,6 +285,8 @@ type cardHoje struct {
 	// Celebrar marca o fragmento do registro que fechou o dia ou a semana
 	// (data-celebrar): só na resposta desse POST, nunca ao carregar a página.
 	Celebrar bool
+	// Voltar é para onde o check-in sem JS volta (vazio = a Hoje).
+	Voltar string
 }
 
 func cardsDe(h domain.Hoje, hoje domain.Data, cs []domain.CardHoje) []cardHoje {
@@ -310,9 +313,13 @@ func (c cardHoje) rotuloDia() string {
 	return diaCurto(c.Dia)
 }
 
-// voltar é para onde o check-in sem JS volta: a Hoje do dia exibido
-// (/?data=…) fora de hoje; "" hoje (o padrão, /).
+// voltar é para onde o check-in sem JS volta: o Voltar, se preenchido (a
+// página da atividade); senão a Hoje do dia exibido (/?data=…) fora de
+// hoje; "" hoje (o padrão, /).
 func (c cardHoje) voltar() string {
+	if c.Voltar != "" {
+		return c.Voltar
+	}
 	if c.EhHoje {
 		return ""
 	}
@@ -601,10 +608,31 @@ func (c cardHoje) atributosFolha() templ.Attributes {
 }
 
 // OpValor é o estado de um campo livre de valor com erro: o texto digitado
-// e a mensagem.
+// e a mensagem. Voltar é a página de onde a folha sem JS foi aberta (vazio =
+// a Hoje), já validada pelo handler: o ✕ e o 303 do check-in levam a ela.
 type OpValor struct {
 	Digitado string
 	Erro     string
+	Voltar   string
+}
+
+// urlRegistrar é o [⋯] do card: a folha do dia exibido, levando o voltar
+// (sem JS, a página da folha volta para onde estava).
+func (c cardHoje) urlRegistrar() string {
+	u := URLRegistrar(c.Atividade.ID, c.Dia)
+	if c.Voltar != "" {
+		u += "&voltar=" + url.QueryEscape(c.Voltar)
+	}
+	return u
+}
+
+// destinoFechar é o ✕ da folha como página: o voltar (página da
+// atividade), ou a Hoje do dia exibido.
+func (c cardHoje) destinoFechar() string {
+	if c.Voltar != "" {
+		return c.Voltar
+	}
+	return c.urlHoje()
 }
 
 // atributosFormCheckin: com htmx, troca só o card (outerHTML) e ignora um

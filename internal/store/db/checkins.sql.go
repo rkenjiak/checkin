@@ -46,6 +46,52 @@ func (q *Queries) DefinirCheckin(ctx context.Context, arg DefinirCheckinParams) 
 	return valor, err
 }
 
+const listarCheckinsAtividade = `-- name: ListarCheckinsAtividade :many
+SELECT c.data, c.valor
+FROM checkins_dia AS c
+JOIN atividades AS a ON a.id = c.atividade_id
+WHERE c.atividade_id = ?1
+  AND a.usuario_id = ?2
+  AND c.valor > 0
+ORDER BY c.data
+`
+
+type ListarCheckinsAtividadeParams struct {
+	AtividadeID int64
+	UsuarioID   int64
+}
+
+type ListarCheckinsAtividadeRow struct {
+	Data  string
+	Valor int64
+}
+
+// Registros (valor > 0) de UMA atividade do usuario, ativa ou arquivada
+// (a pagina da atividade abre arquivada somente leitura): todo o historico,
+// para o calendario, a sequencia e o recorde.
+func (q *Queries) ListarCheckinsAtividade(ctx context.Context, arg ListarCheckinsAtividadeParams) ([]ListarCheckinsAtividadeRow, error) {
+	rows, err := q.db.QueryContext(ctx, listarCheckinsAtividade, arg.AtividadeID, arg.UsuarioID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListarCheckinsAtividadeRow{}
+	for rows.Next() {
+		var i ListarCheckinsAtividadeRow
+		if err := rows.Scan(&i.Data, &i.Valor); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listarCheckinsDesde = `-- name: ListarCheckinsDesde :many
 SELECT c.atividade_id, c.data, c.valor
 FROM checkins_dia AS c

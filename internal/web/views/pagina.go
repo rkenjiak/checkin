@@ -33,6 +33,9 @@ type Pagina struct {
 	// visibilitychange, se a data mudou ou a página tem mais de 30 min, o
 	// app.js navega para / (docs/UX.md §5.5).
 	DataHoje string
+	// Larga: no PC (≥ 1024 px), o conteúdo vai a 64rem (página da atividade:
+	// calendário e números lado a lado, docs/UX.md §3.4).
+	Larga bool
 }
 
 // Aba é uma das 3 abas da navegação principal (docs/UX.md §2).
@@ -84,6 +87,12 @@ func (p Pagina) comNavegacao() bool { return p.Usuario != nil }
 // formulários e confirmações.
 func (p Pagina) comBarraInferior() bool { return p.comNavegacao() && !p.SemBarra }
 
+// comLargura é p com o conteúdo largo no PC.
+func comLargura(p Pagina) Pagina {
+	p.Larga = true
+	return p
+}
+
 // semBarra é p sem a barra inferior (formulários e confirmações).
 func semBarra(p Pagina) Pagina {
 	p.SemBarra = true
@@ -94,8 +103,11 @@ func semBarra(p Pagina) Pagina {
 // liberamos o 422 para exibir os erros de validação do formulário.
 // includeIndicatorStyles=false evita o <style> inline e allowEval=false
 // desliga hx-on, filtros em hx-trigger e js: em hx-vals (CSP script-src 'self',
-// docs/IDENTIDADE_VISUAL.md §12).
-const htmxConfig = `{"allowEval":false,"includeIndicatorStyles":false,"responseHandling":[` +
+// docs/IDENTIDADE_VISUAL.md §12). historyCacheSize=0: o Voltar do navegador
+// depois de um hx-push-url busca a página fresca no servidor em vez de um
+// retrato velho do <body> no sessionStorage (que também guardaria HTML de
+// página autenticada).
+const htmxConfig = `{"allowEval":false,"includeIndicatorStyles":false,"historyCacheSize":0,"responseHandling":[` +
 	`{"code":"204","swap":false},{"code":"[23]..","swap":true},` +
 	`{"code":"422","swap":true},{"code":"[45]..","swap":false,"error":true}]}`
 

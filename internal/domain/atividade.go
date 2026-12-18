@@ -63,25 +63,30 @@ func (a Atividade) ResumoMeta() string {
 
 // DescricaoMeta é só a parte da meta do ResumoMeta: "2.000 ml por dia",
 // "3x por semana", "sem meta".
-func (a Atividade) DescricaoMeta() string {
-	alvo := a.AlvoDia.ComUnidade(a.UnidadeExibida())
-	switch a.ModoMeta {
+func (a Atividade) DescricaoMeta() string { return a.DescricaoDe(a.Meta()) }
+
+// DescricaoDe descreve a meta m com o tipo e a unidade da atividade, como
+// DescricaoMeta: as metas anteriores da página da atividade ("até 01/11:
+// 3x por semana", RF-11).
+func (a Atividade) DescricaoDe(m Meta) string {
+	alvo := m.AlvoDia.ComUnidade(a.UnidadeExibida())
+	switch m.Modo {
 	case MetaDiaria:
 		if a.Tipo == TipoSimNao {
 			return "todo dia"
 		}
 		return alvo + " por dia"
 	case MetaSemanal:
-		meta := fmt.Sprintf("%dx por semana", a.VezesSemana)
+		meta := fmt.Sprintf("%dx por semana", m.VezesSemana)
 		if a.Tipo != TipoSimNao {
 			meta = alvo + " por dia, " + meta
 		}
 		return meta
 	case MetaDiasFixos:
 		if a.Tipo == TipoSimNao {
-			return a.DiasSemana.Resumo()
+			return m.DiasSemana.Resumo()
 		}
-		return alvo + " " + a.DiasSemana.ResumoComPreposicao()
+		return alvo + " " + m.DiasSemana.ResumoComPreposicao()
 	default:
 		return "sem meta"
 	}

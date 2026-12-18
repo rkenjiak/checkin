@@ -25,6 +25,18 @@ WHERE a.usuario_id = @usuario_id
   AND c.valor > 0
 ORDER BY c.atividade_id, c.data;
 
+-- name: ListarCheckinsAtividade :many
+-- Registros (valor > 0) de UMA atividade do usuario, ativa ou arquivada
+-- (a pagina da atividade abre arquivada somente leitura): todo o historico,
+-- para o calendario, a sequencia e o recorde.
+SELECT c.data, c.valor
+FROM checkins_dia AS c
+JOIN atividades AS a ON a.id = c.atividade_id
+WHERE c.atividade_id = @atividade_id
+  AND a.usuario_id = @usuario_id
+  AND c.valor > 0
+ORDER BY c.data;
+
 -- name: SomarCheckin :one
 -- Soma ao total do dia (contagem e quantidade), com o teto do tipo (o
 -- mesmo de domain.TetoDia): contagem 99999900 (inteiro), quantidade

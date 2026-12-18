@@ -117,6 +117,25 @@ func (s *Store) ListarCheckinsDesde(ctx context.Context, usuarioID int64, desde 
 	return out, nil
 }
 
+// ListarCheckinsAtividade devolve todos os registros (valor > 0) de uma
+// atividade do usuário, ativa ou arquivada (vazio se for de outro usuário):
+// a página da atividade (calendário, sequência e recorde, RF-11).
+func (s *Store) ListarCheckinsAtividade(ctx context.Context, usuarioID, atividadeID int64) (domain.Registros, error) {
+	linhas, err := s.q.ListarCheckinsAtividade(ctx, db.ListarCheckinsAtividadeParams{AtividadeID: atividadeID, UsuarioID: usuarioID})
+	if err != nil {
+		return nil, fmt.Errorf("listar check-ins da atividade %d: %w", atividadeID, err)
+	}
+	out := make(domain.Registros, len(linhas))
+	for _, l := range linhas {
+		d, err := domain.ParseData(l.Data)
+		if err != nil {
+			return nil, fmt.Errorf("check-in da atividade %d: %w", atividadeID, err)
+		}
+		out[d] = domain.Centesimos(l.Valor)
+	}
+	return out, nil
+}
+
 // TemCheckin diz se o usuário já registrou algo (valor > 0) em qualquer
 // atividade dele, ativa ou arquivada: a dica inline da Hoje só aparece
 // enquanto não (RF-07). A Hoje só pergunta quando os registros que ela já leu

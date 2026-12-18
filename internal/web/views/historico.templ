@@ -1,0 +1,301 @@
+package views
+
+import (
+	"fmt"
+
+	"checkin/internal/domain"
+)
+
+// PaginaAtividade é a página da atividade (/atividades/{id}?mes=AAAA-MM,
+// RF-11, docs/UX.md §3.4): nome e [Editar], o bloco Hoje (o mesmo controle
+// do card da Hoje), os números, o calendário do mês com a legenda, a meta
+// atual e as anteriores. No PC, calendário à esquerda e o resto à direita
+// (lg:grid-cols-[2fr_1fr]). Arquivada: faixa "Atividade arquivada ·
+// Desarquivar" e nada editável (sem [Editar], sem controle, dias sem link).
+templ PaginaAtividade(p Pagina, o OpAtividade) {
+	@Base(comLargura(p)) {
+		{{ a := o.Atividade }}
+		<div class="space-y-6">
+			@Botao(OpBotao{Variante: BotaoFantasma, Href: "/atividades", Classe: "-ml-2 px-2"}) {
+				@IconeChevronLeft("size-5")
+				Atividades
+			}
+			if a.Arquivada() {
+				@Faixa("Atividade arquivada") {
+					@formDesarquivar(a, "")
+				}
+			}
+			<div class="flex flex-wrap items-start justify-between gap-3">
+				<div class="min-w-0 flex-1">
+					<h1 class="text-2xl font-semibold break-words">{ a.Nome }</h1>
+					<p class="mt-1 text-texto-secundario">{ a.ResumoMeta() }</p>
+					if a.Descricao != "" {
+						<p class="mt-2 break-words">{ a.Descricao }</p>
+					}
+				</div>
+				// Arquivada é somente leitura (RF-06): sem [Editar].
+				if !a.Arquivada() {
+					@Botao(OpBotao{Variante: BotaoSecundario, Href: templ.SafeURL(urlAtividade(a.ID) + "/editar")}) {
+						@IconePencil("size-5")
+						Editar
+					}
+				}
+			</div>
+			<div class="grid gap-6 lg:grid-cols-[2fr_1fr] lg:grid-rows-[auto_1fr] lg:items-start">
+				<div class="space-y-4 lg:col-start-2 lg:row-start-1">
+					@blocoHoje(o)
+					@numerosAtividade(o, false)
+				</div>
+				<div class="lg:col-start-1 lg:row-span-2 lg:row-start-1">
+					@Calendario(o)
+				</div>
+				@metasAtividade(o)
+			</div>
+		</div>
+	}
+}
+
+// blocoHoje é o card de hoje da atividade, com o mesmo controle da Hoje (o
+// check-in com htmx troca o card ou o corpo dele, como lá). Arquivada: só o
+// progresso, sem controle.
+templ blocoHoje(o OpAtividade) {
+	<section aria-labelledby="bloco-hoje" class="space-y-2">
+		<h2 id="bloco-hoje" class="titulo-secao">Hoje</h2>
+		if o.Atividade.Arquivada() {
+			{{ c := o.card() }}
+			@Cartao("") {
+				<p class="font-medium text-texto-secundario tabular-nums">{ c.progresso() }</p>
+				if d := c.detalhe(); d != "" {
+					<p class="text-sm text-texto-suave tabular-nums">{ d }</p>
+				}
+			}
+		} else {
+			@CardHoje(o.card())
+		}
+	</section>
+}
+
+// numerosAtividade: Sequência, Recorde e Cumpridos neste mês (Sem meta: Dias
+// neste mês). oob: na recarga do calendário depois de um check-in.
+templ numerosAtividade(o OpAtividade, oob bool) {
+	<section
+		id={ idNumeros }
+		aria-label="Números"
+		if oob {
+			hx-swap-oob="true"
+		}
+	>
+		<dl class="numeros">
+			for _, n := range o.numeros() {
+				<div class="numero">
+					<dt class="numero-rotulo">
+						if n.Prefixo != "" {
+							<span class="sr-only">{ n.Prefixo } </span>
+						}
+						{ n.Rotulo }
+					</dt>
+					<dd class="numero-valor">
+						if n.Chama {
+							@IconeFlame("size-5 text-marca-texto")
+						}
+						{ fmt.Sprint(n.Valor) }
+						if n.Coroa {
+							@IconeCrown("size-4 text-marca-texto")
+							<span class="sr-only">, recorde</span>
+						}
+					</dd>
+				</div>
+			}
+		</dl>
+	</section>
+}
+
+// metasAtividade: "Meta: … desde 02/11" e as anteriores ("até 01/11: 3x por
+// semana"), da mais recente para a mais antiga.
+templ metasAtividade(o OpAtividade) {
+	<div class="space-y-1 text-sm text-texto-secundario lg:col-start-2 lg:row-start-2">
+		<p class="font-medium text-texto">{ o.textoMeta() }</p>
+		if anteriores := o.metasAnteriores(); len(anteriores) > 0 {
+			<ul aria-label="Metas anteriores" class="space-y-0.5">
+				for _, m := range anteriores {
+					<li>{ m }</li>
+				}
+			</ul>
+		}
+	</div>
+}
+
+// Calendario é o calendário do mês: as setas e o título (estáveis; o ‹ mês ›
+// com htmx troca o conteúdo deles por OOB) e o corpo (tabela e legenda),
+// trocado pelo ‹ mês › e recarregado depois de um check-in na página.
+templ Calendario(o OpAtividade) {
+	{{ c := o.Historico.Calendario }}
+	<section id="calendario" class="calendario" aria-labelledby={ idTituloMes }>
+		<div class="calendario-nav">
+			<span id={ idNavAnterior } class="contents">
+				@setaMes(o, c.Anterior, false)
+			</span>
+			<h2 id={ idTituloMes } class="titulo-mes" tabindex="-1" aria-live="polite" aria-atomic="true">{ nomeMes(c.Mes) }</h2>
+			<span id={ idNavProximo } class="contents">
+				@setaMes(o, c.Proximo, true)
+			</span>
+		</div>
+		@corpoCalendario(o)
+	</section>
+}
+
+// setaMes é ‹ ou ›; sem mês vizinho (limites), um espaço do mesmo tamanho.
+templ setaMes(o OpAtividade, mes domain.Data, proximo bool) {
+	if mes.Zero() {
+		<span class="size-11" aria-hidden="true"></span>
+	} else if proximo {
+		<a href={ templ.SafeURL(URLMes(o.Atividade.ID, mes)) } class="botao botao-fantasma px-0" aria-label={ "Próximo mês, " + nomeMes(mes) } { atributosMes(o.Atividade.ID, mes, "mes-proximo")... }>
+			@IconeChevronRight("size-5")
+		</a>
+	} else {
+		<a href={ templ.SafeURL(URLMes(o.Atividade.ID, mes)) } class="botao botao-fantasma px-0" aria-label={ "Mês anterior, " + nomeMes(mes) } { atributosMes(o.Atividade.ID, mes, "mes-anterior")... }>
+			@IconeChevronLeft("size-5")
+		</a>
+	}
+}
+
+// corpoCalendario: a tabela e a legenda do mês.
+templ corpoCalendario(o OpAtividade) {
+	{{ c := o.Historico.Calendario }}
+	<div id={ IDCalendario } class="space-y-3" { o.atributosCalendario()... }>
+		<table class="calendario-tabela" aria-labelledby={ idTituloMes }>
+			<thead>
+				<tr>
+					for _, d := range colunasSemana {
+						{{ letra, nome := diaSemanaCurto(d) }}
+						<th scope="col"><abbr title={ nome }>{ letra }</abbr></th>
+					}
+					if c.ColunaSemana {
+						<th scope="col" class="calendario-coluna-semana">
+							@IconeCheck("mx-auto size-4")
+							<span class="sr-only">Semana cumprida</span>
+						</th>
+					}
+				</tr>
+			</thead>
+			<tbody>
+				for _, s := range c.Semanas {
+					<tr>
+						for _, d := range s.Dias {
+							<td>
+								if !d.Vazio() {
+									@celulaDia(o.celula(d))
+								}
+							</td>
+						}
+						if c.ColunaSemana {
+							<td class="calendario-coluna-semana">
+								if s.Cumprida {
+									<span class="semana-cumprida">
+										@IconeCheck("size-5")
+										<span class="sr-only">Semana cumprida</span>
+									</span>
+								}
+							</td>
+						}
+					</tr>
+				}
+			</tbody>
+		</table>
+		@legendaCalendario(o)
+	</div>
+}
+
+// celulaDia: <a class="dia"> com o rótulo completo até hoje (abre o editor
+// do dia); futuro (e arquivada) sem link, só o número, sem opacidade. Cada
+// estado tem forma e ícone próprios (IDENTIDADE_VISUAL §8).
+templ celulaDia(c celula) {
+	if c.Link {
+		<a href={ templ.SafeURL(URLDia(c.Atividade.ID, c.Data)) } class="dia" { c.atributos()... }>
+			@conteudoDia(c)
+		</a>
+	} else {
+		<span class="dia" { c.atributos()... }>
+			@conteudoDia(c)
+			if c.Estado != domain.DiaFuturo {
+				<span class="sr-only">{ c.rotulo() }</span>
+			}
+		</span>
+	}
+}
+
+templ conteudoDia(c celula) {
+	// O número só é lido no futuro: nos outros dias, o rótulo completo já o diz.
+	if c.Estado == domain.DiaFuturo {
+		<span class="dia-numero">{ fmt.Sprint(c.Data.Dia()) }</span>
+	} else {
+		<span class="dia-numero" aria-hidden="true">{ fmt.Sprint(c.Data.Dia()) }</span>
+	}
+	@iconeEstado(c.estado(), "dia-icone")
+	if t := c.total(); t != "" {
+		<span class="dia-total" aria-hidden="true">{ t }</span>
+	}
+}
+
+// iconeEstado é o ícone de cada estado, o mesmo na célula e na legenda.
+templ iconeEstado(estado, classe string) {
+	switch estado {
+		case "feito":
+			@IconeCheck(classe)
+		case "parcial":
+			@IconeContrast(classe)
+		case "nao-cumprido":
+			@IconeMinus(classe)
+		case "extra":
+			@IconeCheck(classe + " dia-icone-pequeno")
+	}
+}
+
+// legendaCalendario usa as mesmas formas e ícones das células.
+templ legendaCalendario(o OpAtividade) {
+	{{ itens, semana := o.legenda() }}
+	<ul class="legenda" aria-label="Legenda">
+		for _, i := range itens {
+			<li class="legenda-item">
+				<span
+					class="dia dia-legenda"
+					data-estado={ i.Estado }
+					aria-hidden="true"
+					if i.Hoje {
+						data-legenda-hoje
+					}
+				>
+					@iconeEstado(i.Estado, "dia-icone")
+				</span>
+				{ i.Texto }
+			</li>
+		}
+		if semana {
+			<li class="legenda-item">
+				<span class="semana-cumprida" aria-hidden="true">
+					@IconeCheck("size-5")
+				</span>
+				semana cumprida
+			</li>
+		}
+	</ul>
+}
+
+// RespostaCalendario é a resposta htmx do ‹ mês › (o corpo do calendário e,
+// por OOB, o texto do título e as setas) ou da recarga depois de um check-in
+// na página (recarga: o corpo e os números por OOB; o mês não muda).
+templ RespostaCalendario(o OpAtividade, recarga bool) {
+	{{ c := o.Historico.Calendario }}
+	@corpoCalendario(o)
+	if recarga {
+		@numerosAtividade(o, true)
+	} else {
+		<span id={ idTituloMes } hx-swap-oob="innerHTML">{ nomeMes(c.Mes) }</span>
+		<span id={ idNavAnterior } hx-swap-oob="innerHTML">
+			@setaMes(o, c.Anterior, false)
+		</span>
+		<span id={ idNavProximo } hx-swap-oob="innerHTML">
+			@setaMes(o, c.Proximo, true)
+		</span>
+	}
+}

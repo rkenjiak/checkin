@@ -139,57 +139,6 @@ templ zonaPerigo(form FormAtividade) {
 	</section>
 }
 
-// PaginaAtividade é a página da atividade: nome, resumo da meta e [Editar].
-// Arquivada: faixa "Atividade arquivada · Desarquivar" e nada editável.
-// O calendário entra na 0.5.0 (docs/ARQUITETURA.md, rotas).
-templ PaginaAtividade(p Pagina, a domain.Atividade) {
-	@Base(p) {
-		<div class="space-y-6">
-			@Botao(OpBotao{Variante: BotaoFantasma, Href: "/atividades", Classe: "-ml-2 px-2"}) {
-				@IconeChevronLeft("size-5")
-				Atividades
-			}
-			if a.Arquivada() {
-				@Faixa("Atividade arquivada") {
-					@formDesarquivar(a, "")
-				}
-			}
-			@Cartao("space-y-4") {
-				<div class="flex flex-wrap items-start justify-between gap-3">
-					<div class="min-w-0 flex-1">
-						<h1 class="text-2xl font-semibold break-words">{ a.Nome }</h1>
-						<p class="mt-1 text-texto-secundario">{ a.ResumoMeta() }</p>
-					</div>
-					// Arquivada é somente leitura (RF-06): sem [Editar].
-					if !a.Arquivada() {
-						@Botao(OpBotao{Variante: BotaoSecundario, Href: templ.SafeURL(urlAtividade(a.ID) + "/editar")}) {
-							@IconePencil("size-5")
-							Editar
-						}
-					}
-				</div>
-				if a.Descricao != "" {
-					<p class="break-words">{ a.Descricao }</p>
-				}
-				if len(a.ValoresRapidos) > 0 {
-					<div>
-						<p class="rotulo">Valores rápidos</p>
-						<ul class="flex flex-wrap gap-2">
-							for _, v := range a.ValoresRapidos {
-								<li>
-									@Selo(SeloMarca) {
-										{ v.ComUnidade(a.UnidadeExibida()) }
-									}
-								</li>
-							}
-						</ul>
-					</div>
-				}
-			}
-		</div>
-	}
-}
-
 // PaginaFormAtividade é a página de criar (/atividades/nova) ou editar
 // (/atividades/{id}/editar) uma atividade (docs/UX.md §3.6).
 templ PaginaFormAtividade(p Pagina, form FormAtividade) {

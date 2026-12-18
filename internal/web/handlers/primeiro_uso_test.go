@@ -148,7 +148,8 @@ func TestHoje_DicaAteOPrimeiroCheckin(t *testing.T) {
 }
 
 // Com htmx, a resposta do 1º check-in manda HX-Trigger: limpar-dica (o
-// app.js tira a dica, se estiver na página); as seguintes não. Nenhum OOB
+// app.js tira a dica, se estiver na página); as seguintes não. Todas mandam
+// checkin-gravado. Nenhum OOB
 // para a dica: sem alvo (histórico antigo), o htmx acusaria erro.
 func TestCheckin_PrimeiroTiraADica(t *testing.T) {
 	a, u := novoApp(t, true)
@@ -157,7 +158,11 @@ func TestCheckin_PrimeiroTiraADica(t *testing.T) {
 		t.Helper()
 		corpo := esperarStatus(t, res, http.StatusOK)
 		naoContem(t, corpo, "dica-hoje")
-		return res.Header.Get("HX-Trigger") == "limpar-dica"
+		trig := res.Header.Get("HX-Trigger")
+		if !strings.Contains(trig, "checkin-gravado") {
+			t.Errorf("HX-Trigger = %q, quero checkin-gravado (página da atividade)", trig)
+		}
+		return strings.Contains(trig, "limpar-dica")
 	}
 	if !limpa(a.req("POST", urlCheckin(at), formCheckin("1", dia15), opcoes{htmx: true})) {
 		t.Error("1º check-in: quero HX-Trigger: limpar-dica")
