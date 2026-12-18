@@ -94,10 +94,11 @@ func unidadeSequencia(modo domain.ModoMeta, n int) string {
 
 // numeroAtividade é um dos números da página (RF-11).
 type numeroAtividade struct {
-	Valor  int
-	Rotulo string
-	Chama  bool // ícone de sequência
-	Coroa  bool // a sequência é o recorde
+	Valor   int
+	Prefixo string // só para leitores de tela ("Sequência em")
+	Rotulo  string
+	Chama   bool // ícone de sequência
+	Coroa   bool // a sequência é o recorde
 }
 
 // numeros: Sequência, Recorde e Cumpridos no mês; em Sem meta (sem
@@ -110,7 +111,7 @@ func (o OpAtividade) numeros() []numeroAtividade {
 	}
 	s := h.Hoje.Sequencia
 	return []numeroAtividade{
-		{Valor: s.Atual, Rotulo: unidadeSequencia(s.Modo, s.Atual) + " de sequência", Chama: true, Coroa: s.NoRecorde()},
+		{Valor: s.Atual, Prefixo: "Sequência em", Rotulo: unidadeSequencia(s.Modo, s.Atual), Chama: true, Coroa: s.NoRecorde()},
 		{Valor: s.Recorde, Rotulo: "recorde"},
 		{Valor: h.CumpridosNoMes, Rotulo: plural(h.CumpridosNoMes, "cumprido neste mês", "cumpridos neste mês")},
 	}

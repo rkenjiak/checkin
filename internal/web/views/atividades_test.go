@@ -336,11 +336,11 @@ func TestNumerosAtividade(t *testing.T) {
 	html := renderizar(t, numerosAtividade(OpAtividade{Atividade: semMeta, Hoje: dia16,
 		Historico: domain.MontarHistorico(semMeta, nil, r, dia16, dia16)}, false))
 	contemTodos(t, html, "dias neste mês", `numero-valor">2`)
-	naoContemNenhum(t, html, "recorde", "sequência")
+	naoContemNenhum(t, html, "recorde", "Sequência")
 
 	diaria := domain.Atividade{ID: 3, Nome: "Meditar", Tipo: domain.TipoSimNao, ModoMeta: domain.MetaDiaria, AlvoDia: 100}
 	r = domain.Registros{dia16: 100, domain.NovaData(2026, 12, 15): 100}
 	html = renderizar(t, numerosAtividade(OpAtividade{Atividade: diaria, Hoje: dia16,
 		Historico: domain.MontarHistorico(diaria, nil, r, dia16, dia16)}, true))
-	contemTodos(t, html, `hx-swap-oob="true"`, "dias de sequência", "recorde", "cumpridos neste mês", ", recorde")
+	contemTodos(t, html, `hx-swap-oob="true"`, "Sequência em", "dias</dt>", "recorde", "cumpridos neste mês", ", recorde")
 }

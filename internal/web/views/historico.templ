@@ -41,7 +41,7 @@ templ PaginaAtividade(p Pagina, o OpAtividade) {
 					}
 				}
 			</div>
-			<div class="grid gap-6 lg:grid-cols-[2fr_1fr] lg:items-start">
+			<div class="grid gap-6 lg:grid-cols-[2fr_1fr] lg:grid-rows-[auto_1fr] lg:items-start">
 				<div class="space-y-4 lg:col-start-2 lg:row-start-1">
 					@blocoHoje(o)
 					@numerosAtividade(o, false)
@@ -88,7 +88,12 @@ templ numerosAtividade(o OpAtividade, oob bool) {
 		<dl class="numeros">
 			for _, n := range o.numeros() {
 				<div class="numero">
-					<dt class="numero-rotulo">{ n.Rotulo }</dt>
+					<dt class="numero-rotulo">
+						if n.Prefixo != "" {
+							<span class="sr-only">{ n.Prefixo } </span>
+						}
+						{ n.Rotulo }
+					</dt>
 					<dd class="numero-valor">
 						if n.Chama {
 							@IconeFlame("size-5 text-marca-texto")
