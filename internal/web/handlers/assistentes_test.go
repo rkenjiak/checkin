@@ -171,6 +171,23 @@ func TestAssistentes_CriarExibeUmaVez(t *testing.T) {
 	naoContem(t, corpo, "Conexão criada", "<script>")
 }
 
+// HEAD (prefetch, proxy) não consome o cookie flash: o GET seguinte ainda
+// mostra a chave.
+func TestAssistentes_HeadNaoConsomeChave(t *testing.T) {
+	a := novoAppAssistentes(t)
+	c := a.criarChave(&a.comum, formChave("Muse", "ESCRITA", "1a"))
+	chave := reChave.FindString(c.Value)
+	res := a.req("HEAD", "/conta/assistentes", nil, opcoes{usuario: &a.comum, cabec: map[string]string{"Cookie": c.Name + "=" + c.Value}})
+	esperarStatus(t, res, http.StatusOK)
+	for _, ck := range res.Cookies() {
+		if ck.Name == "checkin_chave_nova" {
+			t.Fatalf("HEAD não deveria mexer no cookie flash: %+v", ck)
+		}
+	}
+	_, corpo := a.verComCookie(&a.comum, c)
+	contem(t, corpo, "Conexão criada", chave)
+}
+
 // Validação (422, página inteira com o erro no campo e o que foi digitado).
 func TestAssistentes_CriarInvalido422(t *testing.T) {
 	a := novoAppAssistentes(t)

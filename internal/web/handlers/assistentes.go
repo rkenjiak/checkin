@@ -106,6 +106,16 @@ func (h *Handlers) Desconectar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := usuario(r)
+	// Só o htmx precisa da lista anterior (saber se estava no limite); 404
+	// também não custa a consulta extra ao Turso.
+	if !ehHTMX(r) {
+		if err := h.tokens.Revogar(r.Context(), u.ID, id); err != nil {
+			h.tratarErro(w, r, err)
+			return
+		}
+		http.Redirect(w, r, comAviso(views.URLAssistentes, avisoDesconectada), http.StatusSeeOther)
+		return
+	}
 	antes, err := h.store.ListarChaves(r.Context(), u.ID)
 	if err != nil {
 		h.erroInterno(w, r, err)
@@ -113,10 +123,6 @@ func (h *Handlers) Desconectar(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := h.tokens.Revogar(r.Context(), u.ID, id); err != nil {
 		h.tratarErro(w, r, err)
-		return
-	}
-	if !ehHTMX(r) {
-		http.Redirect(w, r, comAviso(views.URLAssistentes, avisoDesconectada), http.StatusSeeOther)
 		return
 	}
 	dados, err := h.dadosAssistentes(r, views.FormChave{})
@@ -176,8 +182,12 @@ func (h *Handlers) gravarChaveNova(w http.ResponseWriter, usuarioID int64, chave
 }
 
 // lerChaveNova devolve a chave do cookie flash, se for deste usuário e tiver
-// o formato de uma chave, e apaga o cookie em qualquer caso.
+// o formato de uma chave, e apaga o cookie em qualquer caso. HEAD (prefetch,
+// proxy) não consome o cookie: a chave seria apagada sem nunca ser exibida.
 func (h *Handlers) lerChaveNova(w http.ResponseWriter, r *http.Request, usuarioID int64) string {
+	if r.Method == http.MethodHead {
+		return ""
+	}
 	c, err := r.Cookie(cookieChaveNova)
 	if errors.Is(err, http.ErrNoCookie) {
 		return ""

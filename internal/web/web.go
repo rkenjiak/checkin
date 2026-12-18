@@ -122,11 +122,14 @@ func Handler(d Deps) http.Handler {
 // o acesso com a allow list (RN-30) ou, no modo sem autenticação, libera só
 // o usuário local (RN-31: a chave continua obrigatória no /mcp).
 func novosTokens(d Deps) *auth.Tokens {
-	var acesso auth.ConferenciaAcesso = d.Acesso
-	if d.Acesso == nil && d.UsuarioLocal != nil {
+	// Mesma precedência de mw.RequerUsuario: o usuário local vence.
+	var acesso auth.ConferenciaAcesso
+	switch {
+	case d.UsuarioLocal != nil:
 		acesso = auth.AcessoLocal(d.UsuarioLocal.Email)
-	}
-	if d.Acesso == nil && d.UsuarioLocal == nil {
+	case d.Acesso != nil:
+		acesso = d.Acesso
+	default:
 		panic("web.Handler: sem usuário local, o controle de acesso é obrigatório")
 	}
 	t := auth.NovosTokens(d.Store, acesso)
