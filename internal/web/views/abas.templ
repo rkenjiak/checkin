@@ -28,12 +28,12 @@ templ PaginaConta(p Pagina, o OpConta) {
 					</li>
 				</ul>
 				<a href={ templ.SafeURL(URLAssistentes) } class="alvo w-full justify-between gap-3 rounded-xl border border-borda px-4 font-semibold text-texto transition-colors duration-150 hover:bg-superficie-sutil">
-					Assistentes de IA
+					<span class="min-w-0">Assistentes de IA</span>
 					@IconeChevronRight("size-5 shrink-0 text-texto-suave")
 				</a>
 				if p.Usuario != nil && p.Usuario.Admin {
 					<a href={ templ.SafeURL(URLAdmin) } class="alvo w-full justify-between gap-3 rounded-xl border border-borda px-4 font-semibold text-texto transition-colors duration-150 hover:bg-superficie-sutil">
-						Administração
+						<span class="min-w-0">Administração</span>
 						@IconeChevronRight("size-5 shrink-0 text-texto-suave")
 					</a>
 				}

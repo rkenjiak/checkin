@@ -127,7 +127,7 @@ func PaginaConta(p Pagina, o OpConta) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "\" class=\"alvo w-full justify-between gap-3 rounded-xl border border-borda px-4 font-semibold text-texto transition-colors duration-150 hover:bg-superficie-sutil\">Assistentes de IA")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "\" class=\"alvo w-full justify-between gap-3 rounded-xl border border-borda px-4 font-semibold text-texto transition-colors duration-150 hover:bg-superficie-sutil\"><span class=\"min-w-0\">Assistentes de IA</span>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -153,7 +153,7 @@ func PaginaConta(p Pagina, o OpConta) templ.Component {
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "\" class=\"alvo w-full justify-between gap-3 rounded-xl border border-borda px-4 font-semibold text-texto transition-colors duration-150 hover:bg-superficie-sutil\">Administração")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "\" class=\"alvo w-full justify-between gap-3 rounded-xl border border-borda px-4 font-semibold text-texto transition-colors duration-150 hover:bg-superficie-sutil\"><span class=\"min-w-0\">Administração</span>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
