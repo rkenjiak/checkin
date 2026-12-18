@@ -73,6 +73,25 @@ icones: ## Regera os ícones PNG a partir dos SVG (precisa do ImageMagick)
 	$(MAGICK) $(PNG_OPTS) $(IMG)/icon.svg -resize 512x512 $(IMG)/icon-512.png
 	$(MAGICK) $(subst 1536,288,$(PNG_OPTS)) assets/icon-maskable.svg -resize 512x512 -background '#BD4919' -flatten -alpha off $(IMG)/icon-maskable-512.png
 
+# Fonte Plus Jakarta Sans (CI-25): subset woff2 gerado uma vez e commitado em
+# static/fonts. Precisa do fonttools e do brotli (pip install --user fonttools brotli).
+# Ao regerar, suba o ?v= em static.URLFonte e no tailwind.css (static/fonte_test.go cobra).
+FONTE_TTF_URL := https://github.com/google/fonts/raw/8cd7d0de182c88592d6852c245fe48f66eef55ee/ofl/plusjakartasans/PlusJakartaSans%5Bwght%5D.ttf
+# Sem --no-hinting: sem gasp/prep o FreeType (Linux/Android) arredonda os
+# avanços e os dígitos tabulares saem com larguras diferentes em 16–30 px.
+# Data fixa no head.modified: o mesmo comando gera os mesmos bytes (e o mesmo ?v=).
+FONTE_EPOCH    := 1686732584
+FONTE_UNICODES := U+0020-007E,U+00A0-00FF,U+0152-0153,U+2013-2014,U+2018-201A,U+201C-201E,U+2022,U+2026,U+2039-203A,U+2190-2192,U+2212
+
+.PHONY: fonte
+fonte: ## Regera static/fonts/plus-jakarta-sans.woff2 (precisa do fonttools + brotli)
+	@mkdir -p tmp
+	curl -sSfL -o tmp/PlusJakartaSans.ttf "$(FONTE_TTF_URL)"
+	SOURCE_DATE_EPOCH=$(FONTE_EPOCH) fonttools varLib.instancer -q -o tmp/PlusJakartaSans-400-700.ttf tmp/PlusJakartaSans.ttf wght=400:700
+	SOURCE_DATE_EPOCH=$(FONTE_EPOCH) pyftsubset tmp/PlusJakartaSans-400-700.ttf --output-file=static/fonts/plus-jakarta-sans.woff2 \
+		--flavor=woff2 --unicodes="$(FONTE_UNICODES)" --layout-features+=tnum --desubroutinize
+	@ls -l static/fonts/plus-jakarta-sans.woff2
+
 .PHONY: migracao
 migracao: ## Cria nova migração: make migracao nome=adiciona_checkins
 	@test -n "$(nome)" || (echo "uso: make migracao nome=descricao_curta" && exit 1)

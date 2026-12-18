@@ -605,6 +605,7 @@ sempre a mesma versão.
 | `make dev` | templ watch + tailwind watch + air (hot reload) |
 | `make generate` | templ + sqlc + CSS minificado |
 | `make icones` | regera os PNG dos ícones (favicon, iOS, PWA) a partir dos SVG em `static/img` e `assets` (precisa do ImageMagick; os PNG são commitados) |
+| `make fonte` | regera o subset `static/fonts/plus-jakarta-sans.woff2` a partir do TTF oficial fixado (precisa do fonttools; o woff2 é commitado e trocar a fonte exige subir o `?v=` de `static.URLFonte`) |
 | `make test` | testes com race detector |
 | `make lint` | gofmt + go vet + golangci-lint |
 | `make vuln` | govulncheck: vulnerabilidades conhecidas que o código realmente chama (também no CI e toda segunda) |

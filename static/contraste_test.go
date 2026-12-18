@@ -272,7 +272,7 @@ func TestTailwind_TemaAutomaticoSemPaletaPadrao(t *testing.T) {
 			t.Errorf("%s deveria conter %q", arquivoTailwind, obrigatorio)
 		}
 	}
-	for _, proibido := range []string{"[data-tema", "@font-face", "@custom-variant dark"} {
+	for _, proibido := range []string{"[data-tema", "@custom-variant dark"} {
 		if strings.Contains(texto, proibido) {
 			t.Errorf("%s não deveria conter %q", arquivoTailwind, proibido)
 		}

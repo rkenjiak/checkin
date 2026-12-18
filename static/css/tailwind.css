@@ -8,6 +8,22 @@
 @source "../../internal/web/views/**/*.templ";
 @source "../js/app.js";
 
+/* 0. Fonte auto-hospedada (CI-25): Plus Jakarta Sans, OFL-1.1 (fonts/OFL.txt).
+   Subset woff2 variável (wght 400–700, latin + pt-BR + ‹ › ← → −), com tnum.
+   URL literal com ?v= (cache immutable); o <link rel="preload" ... crossorigin>
+   do layout usa EXATAMENTE a mesma URL (static.URLFonte; static/fonte_test.go).
+   font-display: optional: sem a fonte no primeiro instante, fica a do sistema
+   até a próxima página, sem trocar de fonte (reflow) no meio dos toques. */
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("/static/fonts/plus-jakarta-sans.woff2?v=1") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: optional;
+  unicode-range: U+0020-007E, U+00A0-00FF, U+0152-0153, U+2013-2014, U+2018-201A,
+    U+201C-201E, U+2022, U+2026, U+2039-203A, U+2190-2192, U+2212;
+}
+
 /* 1. Tokens semânticos. Claro = padrão. */
 :root {
   color-scheme: light dark;
@@ -97,8 +113,8 @@
 /* 2. Ponte para utilitários. Raios: padrões do Tailwind (lg 8 · xl 12 · 2xl 16 · 3xl 24). */
 @theme inline {
   --color-*: initial;
-  /* Fonte do sistema; a "Plus Jakarta Sans" auto-hospedada entra na CI-25. */
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* Plus Jakarta Sans (§0) com a pilha do sistema de reserva. */
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 
   --color-fundo: var(--cor-fundo);
   --color-superficie: var(--cor-superficie);
