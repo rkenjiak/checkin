@@ -316,7 +316,11 @@
   @media (width < 48rem) {
     html:has(> body[data-barra-inferior]) { scroll-padding-bottom: calc(3.5rem + env(safe-area-inset-bottom) + 0.5rem); }
   }
-  html:has(.faixa-fixa) { scroll-padding-top: calc(env(safe-area-inset-top) + 4rem); }
+  /* A faixa tem 3,4rem numa linha e quebra em 2 ou 3 linhas com texto grande
+     em tela estreita (até ~7,3rem com o top de 0,5rem): 8rem cobre todos os
+     casos e, por ser em rem, cresce com a fonte. Folga sobrando numa linha
+     só faz a rolagem parar um pouco mais abaixo. */
+  html:has(.faixa-fixa) { scroll-padding-top: calc(env(safe-area-inset-top) + 8rem); }
 
   /* Faixa de conexão (UX §3.11): role="status" fixo no layout, vazio quando há
      rede; o app.js põe o texto ao ficar offline (e "Conexão de volta." por 3 s).

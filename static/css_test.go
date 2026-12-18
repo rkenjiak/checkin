@@ -159,7 +159,7 @@ func TestCSS_TextoGrandeEFocoVisivel(t *testing.T) {
 		seletor, quer string
 	}{
 		{"body[data-barra-inferior]", "scroll-padding-bottom:calc(3.5rem"},
-		{":has(.faixa-fixa)", "scroll-padding-top:"},
+		{":has(.faixa-fixa)", "scroll-padding-top:calc(env(safe-area-inset-top) + 8rem)"},
 		{"body", "overflow-wrap:break-word"},
 		{".numeros", "grid-template-columns:repeat(auto-fit,minmax(min(100%,5.5rem),1fr))"},
 		{".numero-rotulo", "overflow-wrap:break-word"},

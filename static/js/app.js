@@ -542,7 +542,12 @@ window.addEventListener("pageshow", (evento) => {
 // vai para o dia pedido (ou o mais próximo com link). Dia futuro não tem
 // link: a seta não sai do lugar. Sem JS, nada disso: Tab passa por todos.
 let idDiaCalendario = ""; // id ("dia-AAAA-MM-DD") do último dia focado
-let dataDiaPendente = ""; // "AAAA-MM-DD" a focar depois de trocar o mês
+// "AAAA-MM-DD" a focar depois de trocar o mês. Só vale durante o
+// seta.click() de irParaData: o htmx:beforeRequest (síncrono) o prende ao
+// xhr do pedido. Um pedido que falha (sem rede, 4xx/5xx, abortado) leva a
+// data junto e não deixa resto para um clique seguinte no ‹ mês ›.
+let dataDiaPendente = "";
+const datasPorPedidoMes = new WeakMap(); // xhr → "AAAA-MM-DD"
 
 function diasDoCalendario(tabela) {
   return Array.from(tabela.querySelectorAll('a.dia[id^="dia-"]'));
@@ -605,25 +610,35 @@ function irParaData(origem, data) {
   const mesAlvo = data.slice(0, 7);
   if (mesAlvo === mesAtual) return; // dia futuro deste mês: fica
   const seta = document.getElementById(mesAlvo < mesAtual ? "mes-anterior" : "mes-proximo");
-  if (!seta || !seta.getAttribute("href").endsWith("mes=" + mesAlvo)) return;
+  if (!seta || !(seta.getAttribute("href") || "").endsWith("mes=" + mesAlvo)) return;
   dataDiaPendente = data;
   seta.click();
+  dataDiaPendente = "";
 }
+
+document.addEventListener("htmx:beforeRequest", (evento) => {
+  const { elt, xhr } = evento.detail;
+  const data = dataDiaPendente;
+  dataDiaPendente = "";
+  if (data && xhr && elt && elt.hasAttribute && elt.hasAttribute("data-nav-mes")) {
+    datasPorPedidoMes.set(xhr, data);
+  }
+});
 
 document.addEventListener("keydown", (evento) => {
   if (evento.altKey || evento.ctrlKey || evento.metaKey || evento.shiftKey) return;
   const dia = evento.target.closest && evento.target.closest(".calendario-tabela a.dia");
   if (!dia) return;
   const data = dia.id.slice(4);
-  const linha = Array.from(dia.closest("tr").querySelectorAll("a.dia"));
+  const linha = () => Array.from(dia.closest("tr").querySelectorAll("a.dia"));
   let destino = "";
   switch (evento.key) {
     case "ArrowLeft": destino = somarDias(data, -1); break;
     case "ArrowRight": destino = somarDias(data, 1); break;
     case "ArrowUp": destino = somarDias(data, -7); break;
     case "ArrowDown": destino = somarDias(data, 7); break;
-    case "Home": destino = linha[0].id.slice(4); break;
-    case "End": destino = linha[linha.length - 1].id.slice(4); break;
+    case "Home": destino = linha()[0].id.slice(4); break;
+    case "End": destino = linha().at(-1).id.slice(4); break;
     case "PageUp": destino = somarMeses(data, -1); break;
     case "PageDown": destino = somarMeses(data, 1); break;
     default: return;
@@ -640,8 +655,9 @@ document.addEventListener("keydown", (evento) => {
 document.addEventListener("htmx:afterSettle", (evento) => {
   const elt = evento.detail.requestConfig && evento.detail.requestConfig.elt;
   if (!elt || !elt.hasAttribute || !elt.hasAttribute("data-nav-mes")) return;
-  const pendente = dataDiaPendente;
-  dataDiaPendente = "";
+  const xhr = evento.detail.xhr;
+  const pendente = xhr ? datasPorPedidoMes.get(xhr) : "";
+  if (xhr) datasPorPedidoMes.delete(xhr);
   if (pendente) {
     const tabela = document.querySelector(".calendario-tabela");
     const dias = tabela ? diasDoCalendario(tabela) : [];

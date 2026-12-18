@@ -57,7 +57,7 @@ Os problemas reais estavam fora do alcance do axe e foram corrigidos:
 |---|---|---|---|---|
 | 1 | Página da atividade | Calendário só com Tab (31 paradas por mês) | UX §7 | Roving tabindex no `app.js`: uma parada; setas, Home/End, PageUp/PageDown; passar do mês troca o mês e leva o foco ao dia |
 | 2 | Página da atividade | Cabeçalhos do calendário com nome "S", "T", "Q" (S = segunda, sexta ou sábado) | 1.3.1 | Letra com `aria-hidden` e o nome do dia em `sr-only` |
-| 3 | Todas com barra inferior (celular) | Elemento focado por Tab no fim da página ficava atrás da barra inferior fixa (ex.: "Nova atividade" na Hoje, opções de validade da chave) | 2.4.11 | `scroll-padding-bottom` no `<html>` com barra; `scroll-padding-top` com a faixa "Editando…" presa no topo |
+| 3 | Todas com barra inferior (celular) | Elemento focado por Tab no fim da página ficava atrás da barra inferior fixa (ex.: "Nova atividade" na Hoje, opções de validade da chave) | 2.4.11 | `scroll-padding-bottom` no `<html>` com barra; `scroll-padding-top` de 8rem com a faixa "Editando…" presa no topo (ela tem 3,4rem numa linha e até ~7,3rem em 3 linhas com texto grande em 320 px; em rem, cresce com a fonte) |
 | 4 | Página da atividade | Com texto grande, o nome da atividade quebrava letra a letra ao lado de [Editar] e os números (Sequência, Recorde, Cumpridos) vazavam da tela (página com 471 px em 390) | 1.4.4, 1.4.10 | Texto com largura mínima (`basis-48`) antes de dividir a linha com o botão; números em `auto-fit` com mínimo de 5,5rem; grade da página com `grid-cols-1` no celular |
 | 5 | Chaves MCP, Admin, Arquivadas | Mesmo padrão: texto ao lado de botão virava uma coluna de letras com texto grande | 1.4.4 | `basis-48` no texto (o botão desce de linha) |
 | 6 | Criar/editar atividade, Hoje vazia, chaves MCP | Modelos, "Como você registra?" e validade da chave com o texto saindo da caixa com texto grande | 1.4.4 | Colunas com largura mínima em rem (`auto-fit`), mantendo o máximo de colunas de antes |
@@ -90,6 +90,10 @@ calendário, trocado por OOB), desconectar uma chave leva o foco ao título
   foco não sai para a página de trás.
 - **Primeiro foco da folha [⋯] no primeiro valor rápido**, não no campo: decisão
   da UX §3.3 (um toque registra); o campo vem logo depois no Tab.
+- **Card mais alto que a tela pode ficar parcialmente sob a faixa "Editando…"**
+  ao voltar com Shift+Tab: só com texto 200 % em 320 px, quando o card (872 px)
+  não cabe entre a faixa e a barra inferior. O resto do card e o anel de foco
+  continuam visíveis, o que o 2.4.11 (mínimo) aceita.
 - **Seta do calendário para um dia futuro não anda** (dias futuros não têm link,
   RF-11); PageDown para um dia futuro do mês atual cai em hoje.
 
