@@ -7,7 +7,7 @@
 > [REQUISITOS.md](REQUISITOS.md); como, em [ARQUITETURA.md](ARQUITETURA.md),
 > [MCP.md](MCP.md), [UX.md](UX.md) e [IDENTIDADE_VISUAL.md](IDENTIDADE_VISUAL.md).
 >
-> As issues do GitHub ([#6–#37](https://github.com/rkenjiak/checkin/issues?q=is%3Aissue+CI-), marcos por versão e etiquetas por épico/tamanho) foram abertas a partir desta lista, com o mesmo id, título,
+> As issues do GitHub ([#6–#37, #73–#77](https://github.com/rkenjiak/checkin/issues?q=is%3Aissue+CI-), marcos por versão e etiquetas por épico/tamanho) foram abertas a partir desta lista, com o mesmo id, título,
 > critérios e ordem. Ao mudar uma issue, mude aqui e lá.
 
 ## Épicos
@@ -564,7 +564,7 @@ Referências: [REQUISITOS › RF-12 Correção retroativa](REQUISITOS.md#rf-12-c
 
 #### CI-33 · `chore(mcp): spike de compatibilidade com cliente real e contrato inicial`
 
-**E8 · 0.6.0 · P · depende de: —**
+**E8 · 0.6.0 · P · depende de: —** · issue [#73](https://github.com/rkenjiak/checkin/issues/73)
 
 Antes de construir o fluxo de chaves e o servidor MCP, validar em meio dia contra o cliente-alvo real (Muse / Grokbot) as premissas de protocolo e autenticação (Q12). Código descartável; entrega decisão registrada em `docs/MCP.md` e `docs/REQUISITOS.md`.
 
@@ -577,7 +577,7 @@ Referências: [MCP.md](MCP.md) · [REQUISITOS › 4. Decisões (Q12)](REQUISITOS
 
 #### CI-34 · `refactor(app): extrai casos de uso de Hoje, check-in, correção e histórico`
 
-**E8 · 0.6.0 · M · depende de: CI-23** *(pode rodar em paralelo à CI-33)*
+**E8 · 0.6.0 · M · depende de: CI-23** *(pode rodar em paralelo à CI-33)* · issue [#74](https://github.com/rkenjiak/checkin/issues/74)
 
 A orquestração de Hoje, check-in, correção retroativa e histórico hoje vive em `internal/web/handlers`. Para que `web` e `mcp` compartilhem as mesmas regras (meta da época, delta no piso/teto, sequência recuperada, zero N+1) sem duplicação, extrair `internal/app`.
 
@@ -590,7 +590,7 @@ Referências: [ARQUITETURA › Camadas](ARQUITETURA.md#camadas) · [REQUISITOS �
 
 #### CI-35 · `feat(conta): chaves de conexão para assistentes de IA`
 
-**E8 · 0.6.0 · M · depende de: CI-33, CI-11, CI-31**
+**E8 · 0.6.0 · M · depende de: CI-33, CI-11, CI-31** · issue [#75](https://github.com/rkenjiak/checkin/issues/75)
 
 Permitir que cada usuário crie, copie uma única vez e desconecte chaves pessoais para assistentes de IA em `/conta/assistentes`, respeitando a allow list (RN-25, RN-30), sem JS obrigatório e sem vazar o segredo.
 
@@ -604,7 +604,7 @@ Referências: [REQUISITOS › RF-16](REQUISITOS.md#rf-16-assistentes-de-ia-mcp) 
 
 #### CI-36 · `feat(mcp): endpoint /mcp com leitura (ver_dia, listar_atividades, ver_historico)`
 
-**E8 · 0.6.0 · M · depende de: CI-34, CI-35**
+**E8 · 0.6.0 · M · depende de: CI-34, CI-35** · issue [#76](https://github.com/rkenjiak/checkin/issues/76)
 
 Montar o servidor MCP stateless em `POST /mcp` com o `go-sdk` e entregar as 3 tools de leitura, a autenticação por Bearer, as instruções de P2 e os testes de contrato e segurança.
 
@@ -617,7 +617,7 @@ Referências: [MCP.md](MCP.md) · [ARQUITETURA › Segurança](ARQUITETURA.md#se
 
 #### CI-37 · `feat(mcp): check-in, correção de dia, limite de uso e validação ponta a ponta`
 
-**E8 · 0.6.0 · M · depende de: CI-36**
+**E8 · 0.6.0 · M · depende de: CI-36** · issue [#77](https://github.com/rkenjiak/checkin/issues/77)
 
 Entregar as 2 tools de escrita (`registrar_checkin` e `corrigir_dia`), a proteção de rate limit e a validação ponta a ponta com o assistente real.
 
