@@ -19,6 +19,10 @@ const (
 	codigoAtividadeNaoEncontrada = "ATIVIDADE_NAO_ENCONTRADA"
 	codigoDataInvalida           = "DATA_INVALIDA"
 	codigoIntervaloInvalido      = "INTERVALO_INVALIDO"
+	codigoAtividadeArquivada     = "ATIVIDADE_ARQUIVADA"
+	codigoAcaoIncompativel       = "ACAO_INCOMPATIVEL"
+	codigoValorInvalido          = "VALOR_INVALIDO"
+	codigoEscopoInsuficiente     = "ESCOPO_INSUFICIENTE"
 	// codigoIndisponivel: falha de infraestrutura (banco fora do ar). A
 	// mensagem nunca carrega o erro interno.
 	codigoIndisponivel = "INDISPONIVEL"
@@ -60,8 +64,39 @@ var erroIntervalo = erroTool{
 	Sugestao: fmt.Sprintf("Divida o período em janelas de até %d dias.", app.MaxDiasHistorico),
 }
 
+var erroArquivada = erroTool{
+	Codigo:   codigoAtividadeArquivada,
+	Mensagem: "Esta atividade está arquivada e não recebe registros.",
+	Sugestao: "Avise a pessoa: desarquivar é feito no app.",
+}
+
+var erroEscopo = erroTool{
+	Codigo:   codigoEscopoInsuficiente,
+	Mensagem: "Esta chave de conexão só consulta.",
+	Sugestao: `Para registrar, crie no app (Conta › Assistentes de IA) uma chave com "Consultar e registrar", ou registre direto no app.`,
+}
+
+// erroAcao: ação que não é do tipo da atividade (docs/MCP.md §5.4).
+func erroAcao(mensagem string) erroTool {
+	return erroTool{
+		Codigo:   codigoAcaoIncompativel,
+		Mensagem: mensagem,
+		Sugestao: "Em SIM_NAO use acao definir com feito; em CONTAGEM e QUANTIDADE, somar ou subtrair com valor; para substituir o total de um dia, use corrigir_dia.",
+	}
+}
+
+// erroValor: valor fora das regras do tipo ou argumento malformado.
+func erroValor(mensagem string) erroTool {
+	return erroTool{
+		Codigo:   codigoValorInvalido,
+		Mensagem: mensagem,
+		Sugestao: "Envie números JSON simples (250, 5.2), com no máximo 2 casas decimais; CONTAGEM só aceita inteiros. Confira o tipo e a unidade em listar_atividades.",
+	}
+}
+
 // traduzir converte o erro de um caso de uso no erro da tool; o que não é
-// regra de domínio vira INDISPONIVEL (e vai para o log).
+// regra de domínio vira INDISPONIVEL (e vai para o log), com mensagem e
+// sugestão próprias nas tools de escrita.
 func (s *Servidor) traduzir(ctx context.Context, tool string, err error, hoje domain.Data) erroTool {
 	var e erroTool
 	switch {
@@ -73,8 +108,24 @@ func (s *Servidor) traduzir(ctx context.Context, tool string, err error, hoje do
 		return erroData(hoje)
 	case errors.Is(err, app.ErrIntervaloInvalido):
 		return erroIntervalo
+	case errors.Is(err, domain.ErrCheckinArquivada), errors.Is(err, domain.ErrAtividadeArquivada):
+		return erroArquivada
+	case errors.Is(err, domain.ErrCheckinAcao):
+		return erroAcao("Ação incompatível com o tipo da atividade.")
+	}
+	if er, ok := errors.AsType[*domain.ErroRegra](err); ok && (er.Campo == domain.CampoValorCheckin || er.Campo == domain.CampoTotalDia) {
+		return erroValor(er.Mensagem)
 	}
 	s.log.ErrorContext(ctx, "mcp: tool falhou", "tool", tool, "erro", err)
+	if ehEscrita(tool) {
+		// A gravação pode ter chegado ao banco antes da falha: conferir
+		// antes de repetir evita somar duas vezes.
+		return erroTool{
+			Codigo:   codigoIndisponivel,
+			Mensagem: "Não deu para registrar agora.",
+			Sugestao: "Em instantes, consulte ver_dia para conferir o total antes de repetir.",
+		}
+	}
 	return erroTool{
 		Codigo:   codigoIndisponivel,
 		Mensagem: "Não deu para consultar agora.",

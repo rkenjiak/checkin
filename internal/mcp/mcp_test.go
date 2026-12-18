@@ -118,6 +118,10 @@ func (a *ambiente) avancar(d time.Duration) {
 	a.agora.Store(&t)
 }
 
+// respirar avança o relógio o bastante para a rajada do limite de uso por
+// chave (10 requisições, 1 a cada 2 s) encher de novo.
+func (a *ambiente) respirar() { a.avancar(20 * time.Second) }
+
 func (a *ambiente) chave(u domain.Usuario, escopo domain.EscopoChave, validade domain.ValidadeChave) (string, domain.ChaveConexao) {
 	a.t.Helper()
 	chave, c, err := a.tokens.Criar(a.ctx, u.ID, domain.NovaChave{Nome: "Muse", Escopo: escopo, Validade: validade})
@@ -386,6 +390,11 @@ func TestInitialize(t *testing.T) {
 				t.Errorf("%s: instructions sem %q: %s", escopo, trecho, ini.Instructions)
 			}
 		}
+		escrita := strings.Contains(ini.Instructions, "registrar_checkin") && strings.Contains(ini.Instructions, "corrigir_dia")
+		soConsulta := strings.Contains(ini.Instructions, "só consulta")
+		if escrita != escopo.PodeEscrever() || soConsulta == escopo.PodeEscrever() {
+			t.Errorf("%s: instructions com escrita=%v e só consulta=%v: %s", escopo, escrita, soConsulta, ini.Instructions)
+		}
 		if ini.ServerInfo.Name != "checkin" || ini.Capabilities.Tools == nil || ini.Capabilities.Resources != nil || ini.Capabilities.Prompts != nil {
 			t.Errorf("%s: serverInfo/capabilities: %+v %+v", escopo, ini.ServerInfo, ini.Capabilities)
 		}
@@ -405,9 +414,9 @@ func TestToolsListGolden(t *testing.T) {
 			t.Fatal(err)
 		}
 		got = append(got, '\n')
-		// Até a CI-37, os dois escopos têm só as tools de leitura.
-		arquivo := filepath.Join("testdata", "tools_list.golden.json")
-		if *atualizar && escopo == domain.EscopoLeitura {
+		// LEITURA: só as 3 de leitura; ESCRITA: as 5.
+		arquivo := filepath.Join("testdata", "tools_list_"+strings.ToLower(string(escopo))+".golden.json")
+		if *atualizar {
 			if err := os.WriteFile(arquivo, got, 0o600); err != nil {
 				t.Fatal(err)
 			}
@@ -694,7 +703,8 @@ func TestVerHistorico(t *testing.T) {
 		}
 	}
 
-	// Intervalos.
+	// Intervalos (a rajada do limite de uso enche de novo antes).
+	a.respirar()
 	for _, cs := range []struct {
 		args   map[string]any
 		codigo string

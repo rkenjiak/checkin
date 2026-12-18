@@ -5,18 +5,21 @@
 // (depguard).
 //
 // Há um *sdk.Server por escopo de chave, montados na subida: o de LEITURA
-// só tem as tools de leitura e o de ESCRITA tem também as de escrita
-// (CI-37), então o tools/list já vem filtrado pelo escopo.
+// só tem as tools de leitura e o de ESCRITA tem também as de escrita, então
+// o tools/list já vem filtrado pelo escopo.
 package mcp
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	sdkauth "github.com/modelcontextprotocol/go-sdk/auth"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -45,6 +48,8 @@ type Deps struct {
 	Log    *slog.Logger
 	// Versao vai no serverInfo do initialize.
 	Versao string
+	// Agora é o relógio do limite de uso; nil = time.Now.
+	Agora func() time.Time
 }
 
 // Servidor é o handler de /mcp.
@@ -53,6 +58,7 @@ type Servidor struct {
 	tokens *auth.Tokens
 	log    *slog.Logger
 	logSDK *slog.Logger // só Warn ou acima (ver logDoSDK)
+	limite *limitador   // limite de uso por chave (RN-34)
 
 	leitura, escrita *sdk.Server
 	sdk              http.Handler // transporte do SDK, atrás do Bearer
@@ -68,7 +74,14 @@ func Novo(d Deps) *Servidor {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	s := &Servidor{app: d.App, tokens: d.Tokens, log: log, logSDK: logDoSDK(log)}
+	agora := d.Agora
+	if agora == nil {
+		agora = time.Now
+	}
+	s := &Servidor{
+		app: d.App, tokens: d.Tokens, log: log, logSDK: logDoSDK(log),
+		limite: novoLimitador(requisicoesPorMinuto, rajadaPorChave, agora),
+	}
 	s.leitura = s.novoServidor(d.Versao, domain.EscopoLeitura)
 	s.escrita = s.novoServidor(d.Versao, domain.EscopoEscrita)
 
@@ -104,7 +117,11 @@ func (s *Servidor) novoServidor(versao string, escopo domain.EscopoChave) *sdk.S
 		Capabilities: &sdk.ServerCapabilities{Tools: &sdk.ToolCapabilities{}},
 	})
 	s.registrarLeitura(srv)
-	// CI-37: if escopo.PodeEscrever() { s.registrarEscrita(srv) }
+	if escopo.PodeEscrever() {
+		s.registrarEscrita(srv)
+	} else {
+		srv.AddReceivingMiddleware(s.bloquearEscrita)
+	}
 	return srv
 }
 
@@ -180,13 +197,61 @@ func (s *Servidor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	// Último uso: no máximo 1× por hora por chave (guarda em memória); uma
-	// falha aqui não impede a consulta.
-	if err := s.tokens.RegistrarUso(r.Context(), cred); err != nil {
-		s.log.WarnContext(r.Context(), "mcp: registrar último uso da chave", "chave_id", cred.ChaveID, "erro", err)
+	// Limite de uso por chave (RN-34), antes de qualquer trabalho e do
+	// último uso: a requisição recusada não chega ao banco.
+	if ok, espera := s.limite.permitir(cred.ChaveID); !ok {
+		seg := segundosRetry(espera)
+		w.Header().Set("Retry-After", strconv.Itoa(seg))
+		responderJSON(w, http.StatusTooManyRequests, erroHTTP{
+			Erro:     "LIMITE_DE_USO",
+			Mensagem: fmt.Sprintf("Muitas requisições com esta chave de conexão. Tente de novo em %d s.", seg),
+		})
+		return
 	}
-	s.sdk.ServeHTTP(w, r.WithContext(comCredencial(r.Context(), cred)))
+	// Último uso: no máximo 1× por hora por chave (guarda em memória), em
+	// paralelo com a requisição e aguardado antes de responder (no
+	// serverless, nada roda depois da resposta). Uma falha aqui não impede
+	// a consulta; o cancelamento do cliente não a interrompe.
+	var uso sync.WaitGroup
+	uso.Go(func() {
+		ctx := context.WithoutCancel(r.Context())
+		if err := s.tokens.RegistrarUso(ctx, cred); err != nil {
+			s.log.WarnContext(ctx, "mcp: registrar último uso da chave", "chave_id", cred.ChaveID, "erro", err)
+		}
+	})
+	defer uso.Wait()
+	s.sdk.ServeHTTP(&esperaAntes{ResponseWriter: w, wg: &uso}, r.WithContext(comCredencial(r.Context(), cred)))
 }
+
+// esperaAntes segura a resposta até o último uso ser gravado: o primeiro
+// WriteHeader ou Write espera o WaitGroup, então nenhum byte sai antes.
+type esperaAntes struct {
+	http.ResponseWriter
+	wg  *sync.WaitGroup
+	uma sync.Once
+}
+
+func (e *esperaAntes) esperar() { e.uma.Do(e.wg.Wait) }
+
+func (e *esperaAntes) WriteHeader(status int) {
+	e.esperar()
+	e.ResponseWriter.WriteHeader(status)
+}
+
+func (e *esperaAntes) Write(b []byte) (int, error) {
+	e.esperar()
+	return e.ResponseWriter.Write(b)
+}
+
+func (e *esperaAntes) Flush() {
+	e.esperar()
+	if f, ok := e.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+// Unwrap expõe o ResponseWriter original (http.ResponseController).
+func (e *esperaAntes) Unwrap() http.ResponseWriter { return e.ResponseWriter }
 
 // bearer lê a chave de Authorization: Bearer <chave>, como o
 // RequireBearerToken do SDK (esquema sem diferenciar maiúsculas).
