@@ -45,11 +45,11 @@ Princípios do contrato:
 | CORS / CSRF | Sem CORS. `mw.CSRF` permanece ativo (clientes servidor-a-servidor não enviam `Origin`/`Sec-Fetch-Site`). Cookies de sessão são **sempre ignorados** em `/mcp`. |
 | Primitivas no MVP | **Tools** e `InitializeResult.instructions`. **Sem** Resources, **sem** Prompts, **sem** `stdio`, **sem** sampling/elicitation/notificações. |
 
-> **Nota sobre compatibilidade (Q12 / CI-33):** o transporte stateless com
-> resposta JSON e autenticação por `Authorization: Bearer` estático é validado
-> contra o cliente-alvo real logo na abertura da `0.6.0` (CI-33). Se o cliente
-> exigir OAuth 2.1, a entrega de OAuth entra via issue condicional (`CI-38`) sem
-> alterar o contrato das tools abaixo.
+> **Nota sobre compatibilidade (Q12 / CI-33):** autenticação por
+> `Authorization: Bearer` estático confirmada no Muse em 17/12/2026 (servidor MCP
+> remoto configurado só com URL e chave). Q12 fechada: **sem OAuth 2.1 no MVP**
+> (`CI-38` descartada). O transporte stateless com resposta JSON é confirmado na
+> validação ponta a ponta (`CI-37`).
 
 ## 3. Autenticação, escopos e limites
 
@@ -282,8 +282,8 @@ Ficam para versões pós-1.0 (avaliadas após o uso real da `CI-29`):
   1.1, salvo se o spike `CI-33` mostrar que o cliente-alvo repete tool calls
   automaticamente após timeout.
 - **Transporte `stdio` (`checkin mcp`)**, **Resources** e **Prompts** MCP.
-- **OAuth 2.1 para conectores** — entra apenas se o spike `CI-33` provar que o
-  cliente-alvo não aceita `Authorization: Bearer` estático (ver `CI-38`).
+- **OAuth 2.1 para conectores** — fora do MVP (Q12 fechada, `CI-38`
+  descartada); só volta se um cliente futuro exigir.
 - **Exclusão definitiva (`excluir_atividade`) e administração (`/admin`)** —
   nunca entram no MCP.
 
@@ -293,5 +293,5 @@ Ficam para versões pós-1.0 (avaliadas após o uso real da `CI-29`):
 
 | Cliente | Versão / Canal | Transporte JSON | Bearer fixo | `destructiveHint` | Retry em timeout | `instructions` |
 |---|---|---|---|---|---|---|
-| Muse | *(a validar na CI-33)* | — | — | — | — | — |
+| Muse | conector MCP remoto (17/12/2026) | *(a confirmar na CI-37)* | ✅ | — | — | — |
 | Grokbot | *(a validar na CI-33)* | — | — | — | — | — |

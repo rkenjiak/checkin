@@ -22,7 +22,7 @@
 | E5 | Histórico e correção retroativa | CI-22, CI-23, CI-24 | 0.5.0 |
 | E6 | PWA, conta, acesso e administração | CI-11, CI-12, CI-13, CI-31, CI-32, CI-26 | 0.3.0, 0.7.0 |
 | E7 | Qualidade e lançamento | CI-27, CI-28, CI-29 | 0.7.0, 1.0.0 |
-| E8 | Assistentes de IA (MCP) | CI-33, CI-34, CI-35, CI-36, CI-37 (+ CI-38 condicional) | 0.6.0 |
+| E8 | Assistentes de IA (MCP) | CI-33, CI-34, CI-35, CI-36, CI-37 | 0.6.0 |
 
 O antigo item "docs: consolida decisões Q1–Q11, regras e modelo de dados" (M-01)
 foi entregue por este conjunto de documentos (REQUISITOS, UX,
@@ -40,7 +40,7 @@ IDENTIDADE_VISUAL, ARQUITETURA e este BACKLOG) e não vira issue.
 | 0.7.0 | Polimento | CI-25, CI-26, CI-27, CI-28 | 2 | 2 |
 | 1.0.0 | Lançamento | CI-29 | 1 | 0 |
 | 1.1.0 | Depois do MVP | CI-30 | 1 | 0 |
-| **Total** | | **37** *(+ CI-38 condicional)* | **17** | **20** |
+| **Total** | | **37** | **17** | **20** |
 
 Depois da 1.1 (sem issue ainda): exportar CSV/JSON e excluir a conta pela
 interface; ordem manual na Hoje se a Q5 pedir; meta de soma semanal; pausa
@@ -570,8 +570,8 @@ Antes de construir o fluxo de chaves e o servidor MCP, validar em meio dia contr
 
 - [ ] Confirmar com o cliente-alvo real se aceita `POST /mcp` stateless com `application/json` (sem SSE) e `Authorization: Bearer` estático.
 - [ ] Registrar no quadro de [MCP.md](MCP.md#8-clientes-verificados): suporte a `destructiveHint` na confirmação, se o cliente repete tool calls automaticamente após timeout (gatilho para antecipar chave de idempotência) e se consome `InitializeResult.instructions`.
-- [ ] Confirmar se a versão fixada do `github.com/modelcontextprotocol/go-sdk` suporta `AllowMissingExpiration` (ou adotar plano B de data sentinela para chaves "Sem vencimento").
-- [ ] Fechar Q12: seguir só com PAT na `0.6.0` ou acionar a issue condicional `CI-38` (OAuth 2.1).
+- [x] Confirmar se a versão fixada do `github.com/modelcontextprotocol/go-sdk` suporta `AllowMissingExpiration` (ou adotar plano B de data sentinela para chaves "Sem vencimento"). *(Suportado: `auth.RequireBearerTokenOptions.AllowMissingExpiration` na v1.9.1.)*
+- [x] Fechar Q12: seguir só com PAT na `0.6.0` ou acionar a issue condicional `CI-38` (OAuth 2.1). *(17/12/2026: só PAT; `CI-38` descartada — o Muse funcionou com MCP remoto e `Authorization: Bearer` fixo.)*
 
 Referências: [MCP.md](MCP.md) · [REQUISITOS › 4. Decisões (Q12)](REQUISITOS.md#4-decisões)
 
@@ -629,11 +629,9 @@ Entregar as 2 tools de escrita (`registrar_checkin` e `corrigir_dia`), a proteç
 
 Referências: [MCP.md](MCP.md#5-catálogo-de-tools-mvp--5-tools) · [REQUISITOS › RF-16](REQUISITOS.md#rf-16-assistentes-de-ia-mcp)
 
-#### CI-38 *(condicional)* · `feat(auth): OAuth 2.1 para conectores MCP`
+#### CI-38 *(descartada)* · `feat(auth): OAuth 2.1 para conectores MCP`
 
-**E8 · pós-0.6.0 (antes da 1.0.0 se exigido por Q12) · M · depende de: CI-33, CI-35**
-
-Só entra no escopo se o spike `CI-33` confirmar que o cliente-alvo (Muse/Grokbot) não aceita `Authorization: Bearer` estático em servidores MCP remotos. Reaproveita `auth.TokenVerifier` e a tabela de tokens, somando `/.well-known/oauth-protected-resource`, `resource_metadata` no 401 e consentimento OAuth sobre o login Google existente.
+**Descartada em 17/12/2026 (Q12 fechada).** O dono validou no Muse um servidor MCP remoto configurado só com a URL e `Authorization: Bearer` fixo, e funcionou. O MVP segue apenas com chave de conexão pessoal (PAT). OAuth 2.1 volta à mesa só se um cliente futuro exigir; nesse caso, reaproveita `auth.TokenVerifier` e a tabela `tokens_api` sem alterar as tools.
 
 ### 0.7.0 — Polimento
 
