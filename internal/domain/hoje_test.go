@@ -169,6 +169,41 @@ func TestValidarDataCheckin(t *testing.T) {
 	}
 }
 
+// RF-12: a Hoje navega de hoje−7 a hoje; o resto não é um dia da Hoje.
+func TestDiaDaHoje(t *testing.T) {
+	hoje := dez(16)
+	casos := []struct {
+		entrada string
+		quero   Data
+		ok      bool
+	}{
+		{"", hoje, true},
+		{"2026-12-16", hoje, true},
+		{"2026-12-15", dez(15), true},
+		{"2026-12-09", dez(9), true},  // hoje−7
+		{"2026-12-08", Data{}, false}, // hoje−8
+		{"2026-12-17", Data{}, false}, // futuro
+		{"2025-12-16", Data{}, false},
+		{"16/12/2026", Data{}, false},
+		{"2026-02-30", Data{}, false},
+		{"ontem", Data{}, false},
+	}
+	for _, c := range casos {
+		d, ok := DiaDaHoje(c.entrada, hoje)
+		if ok != c.ok || d != c.quero {
+			t.Errorf("DiaDaHoje(%q) = %s, %v; quero %s, %v", c.entrada, d, ok, c.quero, c.ok)
+		}
+	}
+	// Atravessa o mês e o ano: em 03/01, hoje−7 é 27/12.
+	jan3 := NovaData(2027, time.January, 3)
+	if d, ok := DiaDaHoje("2026-12-27", jan3); !ok || d != dez(27) {
+		t.Errorf("hoje−7 na virada do ano: %s, %v", d, ok)
+	}
+	if _, ok := DiaDaHoje("2026-12-26", jan3); ok {
+		t.Error("hoje−8 na virada do ano deveria ficar fora")
+	}
+}
+
 func TestLerFeito(t *testing.T) {
 	if v, err := LerFeito("1"); err != nil || v != 100 {
 		t.Errorf("1 → %d, %v", v, err)

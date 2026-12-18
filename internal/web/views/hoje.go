@@ -66,6 +66,64 @@ func dataPorExtenso(d domain.Data) string {
 	return strings.ToUpper(dia[:1]) + dia[1:] + fmt.Sprintf(", %d de %s", d.Dia(), nomesMes[d.Mes()-1])
 }
 
+// URLHojeDia é a Hoje do dia d: / (hoje) ou /?data=AAAA-MM-DD (um dos
+// últimos 7 dias, RF-12).
+func URLHojeDia(d, hoje domain.Data) string {
+	if d == hoje {
+		return URLHoje
+	}
+	return URLHoje + "?data=" + d.String()
+}
+
+// navDia é um dos botões ‹ › do cabeçalho da Hoje (RF-12): o dia para onde
+// vai e se está desabilitado (‹ em hoje−7, › em hoje).
+type navDia struct {
+	Href     string
+	Rotulo   string
+	Desligar bool
+}
+
+// navegacaoDia são o ‹ (dia anterior) e o › (dia seguinte) do dia exibido.
+func navegacaoDia(dia, hoje domain.Data) (anterior, proximo navDia) {
+	antes, depois := dia.SomarDias(-1), dia.SomarDias(1)
+	anterior = navDia{Rotulo: "Dia anterior"}
+	if !dia.Depois(domain.PrimeiroDiaHoje(hoje)) {
+		anterior.Desligar = true
+	} else {
+		anterior.Href = URLHojeDia(antes, hoje)
+		anterior.Rotulo += ", " + dataPorExtenso(antes)
+	}
+	proximo = navDia{Rotulo: "Dia seguinte"}
+	if !dia.Antes(hoje) {
+		proximo.Desligar = true
+	} else {
+		proximo.Href = URLHojeDia(depois, hoje)
+		if depois == hoje {
+			proximo.Rotulo += ", hoje"
+		} else {
+			proximo.Rotulo += ", " + dataPorExtenso(depois)
+		}
+	}
+	return anterior, proximo
+}
+
+// diasAtras: "Ontem", "Há 3 dias" (subtítulo da Hoje fora de hoje).
+func diasAtras(dia, hoje domain.Data) string {
+	n := 0
+	for d := dia; d.Antes(hoje); d = d.SomarDias(1) {
+		n++
+	}
+	if n == 1 {
+		return "Ontem"
+	}
+	return fmt.Sprintf("Há %d dias", n)
+}
+
+// textoEditando: "Editando seg, 15 dez" (faixa da Hoje fora de hoje).
+func textoEditando(d domain.Data) string {
+	return fmt.Sprintf("Editando %s, %d %s", domain.NomeCurtoDia(d.DiaSemana()), d.Dia(), nomesMes[d.Mes()-1][:3])
+}
+
 // diaCurto: "15/12".
 func diaCurto(d domain.Data) string { return fmt.Sprintf("%02d/%02d", d.Dia(), int(d.Mes())) }
 
@@ -250,6 +308,23 @@ func (c cardHoje) rotuloDia() string {
 		return "Hoje"
 	}
 	return diaCurto(c.Dia)
+}
+
+// voltar é para onde o check-in sem JS volta: a Hoje do dia exibido
+// (/?data=…) fora de hoje; "" hoje (o padrão, /).
+func (c cardHoje) voltar() string {
+	if c.EhHoje {
+		return ""
+	}
+	return c.urlHoje()
+}
+
+// urlHoje é a Hoje do dia exibido: / ou /?data=AAAA-MM-DD.
+func (c cardHoje) urlHoje() string {
+	if c.EhHoje {
+		return URLHoje
+	}
+	return URLHoje + "?data=" + c.Dia.String()
 }
 
 func (c cardHoje) simNao() bool { return c.Atividade.Tipo == domain.TipoSimNao }

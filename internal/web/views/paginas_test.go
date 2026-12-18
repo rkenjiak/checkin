@@ -150,6 +150,8 @@ func paginas() map[string]templ.Component {
 		"hoje só arquivadas":         PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, domain.MontarHoje(nil, nil, nil, dia16, dia16), dia16, OpHoje{Arquivadas: 2}),
 		"hoje com dica":              PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, hoje, dia16, OpHoje{Dica: true}),
 		"hoje":                       PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, hoje, dia16, OpHoje{}),
+		"hoje dia passado":           PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, domain.MontarHoje(atividades, nil, nil, dia15, dia16), dia16, OpHoje{}),
+		"hoje há 7 dias":             PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, domain.MontarHoje(atividades, nil, nil, domain.NovaData(2026, 12, 9), dia16), dia16, OpHoje{}),
 		"hoje sem JS":                PaginaHoje(Pagina{Titulo: "Hoje", Usuario: usuario, Aba: AbaHoje}, hoje, dia16, OpHoje{Aviso: "Beber água +250 ml"}),
 		"check-in (htmx)":            RespostaCheckin(hoje, dia16, 1, reg(1, AcaoDefinir, 100, dia15, domain.FechouNada), true),
 		"check-in fechou dia":        RespostaCheckin(hoje, dia16, 3, reg(3, AcaoDefinir, 100, dia16, domain.FechouDia), true),

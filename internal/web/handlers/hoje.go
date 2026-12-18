@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"checkin/internal/auth"
 	"checkin/internal/domain"
 	"checkin/internal/web/views"
 )
@@ -28,15 +29,25 @@ const avisoCheckin = "checkin."
 // check-in (dica: pode haver nas arquivadas). Seções, progresso, resumo,
 // sequência e recorde em Go puro, cada dia com a meta da época (RN-14,
 // RN-15, Q7).
+//
+// Com ?data=AAAA-MM-DD (de hoje−7 a hoje, RF-12), mostra aquele dia: seções,
+// progresso, resumo e check-ins no dia escolhido, com a meta da época; a
+// sequência continua a de hoje. Data inválida, futura ou além de 7 dias →
+// 303 para / (hoje).
 func (h *Handlers) Hoje(w http.ResponseWriter, r *http.Request) {
 	hoje := h.hoje()
+	dia, ok := domain.DiaDaHoje(r.URL.Query().Get("data"), hoje)
+	if !ok {
+		http.Redirect(w, r, views.URLHoje, http.StatusSeeOther)
+		return
+	}
 	u := usuario(r)
 	d, err := h.lerHoje(r.Context(), u.ID, domain.DataMinimaCheckin)
 	if err != nil {
 		h.erroInterno(w, r, err)
 		return
 	}
-	v := domain.MontarHoje(d.atividades, d.registros, d.anteriores, hoje, hoje)
+	v := domain.MontarHoje(d.atividades, d.registros, d.anteriores, dia, hoje)
 	op := views.OpHoje{Aviso: mensagemCheckin(r.URL.Query().Get("aviso"), v, hoje)}
 	switch {
 	case len(d.atividades) == 0:
@@ -417,10 +428,8 @@ func (h *Handlers) checkinInvalido(w http.ResponseWriter, r *http.Request, err e
 // destinoVoltar é para onde o check-in sem JS volta: o caminho local pedido
 // em voltar (ex.: a página da atividade) ou a Hoje. Nunca outro site.
 func destinoVoltar(voltar string) string {
-	u, err := url.Parse(voltar)
-	if voltar == "" || err != nil || u.Scheme != "" || u.Host != "" || u.User != nil ||
-		!strings.HasPrefix(u.Path, "/") || strings.HasPrefix(voltar, "//") || strings.HasPrefix(u.Path, "//") || strings.Contains(voltar, `\`) {
-		return views.URLHoje
+	if v := auth.VoltaSegura(voltar); v != "" {
+		return v
 	}
-	return u.RequestURI()
+	return views.URLHoje
 }
