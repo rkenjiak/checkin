@@ -53,6 +53,18 @@ type MetaAnterior struct {
 	DiasSemana  sql.NullInt64
 }
 
+type TokenAPI struct {
+	ID          int64
+	UsuarioID   int64
+	Nome        string
+	Hash        string
+	Sufixo      string
+	Escopo      string
+	ExpiraEm    sql.NullInt64
+	UltimoUsoEm sql.NullInt64
+	CriadoEm    int64
+}
+
 type Usuario struct {
 	ID            int64
 	Email         string

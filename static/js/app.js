@@ -585,3 +585,31 @@ document.addEventListener("click", (evento) => {
   const eco = grupo.querySelector("[data-eco-total]");
   if (eco) eco.textContent = `Total do dia: ${campo.value} ${grupo.dataset.unidade || ""}`.trim();
 });
+
+// [Copiar] da chave de conexão (docs/UX.md §3.9.2). O botão nasce hidden
+// (sem JS, seleciona-se o <input readonly> e copia-se pelo sistema) e só
+// aparece se a Clipboard API existe (contexto seguro). data-copiar é o id do
+// campo; data-copiado, o texto anunciado em #avisos.
+function prepararCopiar(raiz) {
+  if (!raiz.querySelectorAll || !navigator.clipboard || !navigator.clipboard.writeText) return;
+  raiz.querySelectorAll("[data-copiar]").forEach((botao) => {
+    botao.hidden = false;
+  });
+}
+
+document.addEventListener("DOMContentLoaded", () => prepararCopiar(document));
+document.addEventListener("htmx:load", (evento) => prepararCopiar(evento.detail.elt));
+
+document.addEventListener("click", (evento) => {
+  const botao = evento.target.closest("[data-copiar]");
+  const campo = botao && document.getElementById(botao.dataset.copiar);
+  if (!campo) return;
+  navigator.clipboard.writeText(campo.value).then(
+    () => mostrarAviso(botao.dataset.copiado || "Copiado.", "sucesso"),
+    () => {
+      campo.focus();
+      campo.select();
+      mostrarAviso("Não deu para copiar. O texto está selecionado: copie pelo sistema.", "erro");
+    },
+  );
+});

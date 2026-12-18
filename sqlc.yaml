@@ -11,3 +11,4 @@ sql:
         rename:
           metas_anteriore: MetaAnterior # o singular automático erra em "anteriores"
           emails_autorizado: EmailAutorizado
+          tokens_api: TokenAPI
