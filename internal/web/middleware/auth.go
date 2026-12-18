@@ -38,6 +38,9 @@ func RequerUsuario(sessoes *auth.Sessoes, acesso *auth.Acesso, usuarioLocal *dom
 	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// Página autenticada nunca fica em cache (HTTP, bfcache, proxies):
+			// sair ou perder o acesso não pode deixar dados para trás.
+			w.Header().Set("Cache-Control", "no-store")
 			if usuarioLocal != nil {
 				u := *usuarioLocal
 				u.Admin = true // RN-24: em dev sem Google, o usuário local é admin

@@ -14,8 +14,13 @@ document.addEventListener("htmx:responseError", (evento) => {
   mostrarErro(mensagem);
 });
 
+// Pedido que nem chegou ao servidor (sem rede): o htmx não troca nada, então
+// o card fica como estava; só avisamos (docs/UX.md §3.11). O aviso de erro
+// não some sozinho.
+const MENSAGEM_SEM_CONEXAO = "Sem conexão. Tente de novo.";
+
 document.addEventListener("htmx:sendError", () => {
-  mostrarErro("Sem conexão com o servidor.");
+  mostrarErro(MENSAGEM_SEM_CONEXAO);
 });
 
 function mostrarErro(mensagem) {
@@ -612,4 +617,55 @@ document.addEventListener("click", (evento) => {
       mostrarAviso("Não deu para copiar. O texto está selecionado: copie pelo sistema.", "erro");
     },
   );
+});
+
+// PWA (docs/UX.md §8 e §3.11). O service worker (/sw.js, na raiz) só guarda
+// os assets com ?v= e a /offline; sem rede, a navegação mostra a /offline.
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {
+      // Sem service worker o app funciona igual, só sem a /offline.
+    });
+  });
+}
+
+// Faixa de conexão (#faixa-conexao, role="status"): vazia com rede (o CSS a
+// esconde); com texto ao ficar offline; "Conexão de volta." por 3 s ao
+// voltar. Na /offline (<body data-offline>), a volta da rede recarrega a
+// página: a URL ainda é a que se tentou abrir.
+// A /offline não tem a faixa (a página já diz que não há rede).
+const DURACAO_FAIXA_ONLINE = 3000;
+const TEXTO_FAIXA_OFFLINE = "Você está sem internet. Os check-ins não serão salvos até a conexão voltar.";
+let timerFaixa = null;
+
+function atualizarFaixa(texto) {
+  const faixa = document.getElementById("faixa-conexao");
+  if (!faixa) return;
+  clearTimeout(timerFaixa);
+  faixa.textContent = texto;
+}
+
+// Faixa conforme navigator.onLine agora: na carga e na volta do bfcache
+// (a página congelada perdeu os eventos online/offline).
+function sincronizarFaixa() {
+  atualizarFaixa(navigator.onLine === false ? TEXTO_FAIXA_OFFLINE : "");
+}
+
+window.addEventListener("offline", () => atualizarFaixa(TEXTO_FAIXA_OFFLINE));
+
+window.addEventListener("online", () => {
+  if (document.body && document.body.hasAttribute("data-offline")) {
+    // Fallback do service worker: a URL é a que se tentou abrir, recarrega.
+    // A /offline aberta direto vai para a Hoje.
+    if (window.location.pathname === "/offline") window.location.replace("/");
+    else window.location.reload();
+    return;
+  }
+  atualizarFaixa("Conexão de volta.");
+  timerFaixa = setTimeout(() => atualizarFaixa(""), DURACAO_FAIXA_ONLINE);
+});
+
+document.addEventListener("DOMContentLoaded", sincronizarFaixa);
+window.addEventListener("pageshow", (evento) => {
+  if (evento.persisted) sincronizarFaixa();
 });

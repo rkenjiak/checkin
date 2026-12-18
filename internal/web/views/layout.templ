@@ -37,9 +37,13 @@ templ Base(p Pagina) {
 			if p.DataHoje != "" {
 				data-hoje={ p.DataHoje }
 			}
+			data-offline?={ p.Offline }
 		>
 			<a href="#conteudo" class="pular-conteudo">Pular para o conteúdo</a>
 			@cabecalho(p)
+			if !p.Offline {
+				<div id="faixa-conexao" role="status" class="faixa-conexao"></div>
+			}
 			<main id="conteudo" class={ "conteudo", templ.KV("conteudo-largo", p.Larga) }>
 				{ children... }
 			</main>
@@ -140,4 +144,20 @@ templ regiaoAvisos(aviso OpAviso) {
 	<template id="modelo-aviso">
 		@Aviso(OpAviso{})
 	</template>
+}
+
+// PaginaOffline é a /offline (docs/UX.md §3.11): pública, sem dados do
+// usuário, guardada pelo service worker e mostrada quando a navegação falha
+// sem rede. Com JS, ao voltar a conexão a página recarrega sozinha.
+templ PaginaOffline(p Pagina) {
+	@Base(p) {
+		@Cartao("mx-auto max-w-sm p-8 text-center") {
+			<img src={ static.URL("img/icon.svg") } alt="" class="mx-auto size-12"/>
+			<h1 class="mt-4 text-xl font-semibold">Você está sem internet.</h1>
+			<p class="mt-2 text-sm text-texto-secundario">Os check-ins precisam de conexão para serem salvos.</p>
+			@Botao(OpBotao{Variante: BotaoPrimario, Href: "/", Classe: "mt-6 w-full"}) {
+				Tentar de novo
+			}
+		}
+	}
 }

@@ -38,5 +38,8 @@ func (h *Handlers) Entrar(w http.ResponseWriter, r *http.Request) {
 // Sair: POST /sair — encerra a sessão.
 func (h *Handlers) Sair(w http.ResponseWriter, r *http.Request) {
 	h.sessoes.Encerrar(w)
+	// Sair não deixa páginas do usuário no cache HTTP (nem no bfcache) do
+	// navegador. O cache do service worker só tem assets e a /offline.
+	w.Header().Set("Clear-Site-Data", `"cache"`)
 	http.Redirect(w, r, auth.CaminhoLogin, http.StatusSeeOther)
 }

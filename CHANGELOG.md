@@ -13,6 +13,10 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ## [Não lançado]
 
+### Adicionado
+
+- **Sem internet**: o app instalado agora abre a página "Você está sem internet." com [Tentar de novo] quando não há conexão, em vez da tela de erro do navegador, e recarrega sozinho quando a rede volta. Uma faixa no topo avisa quando a conexão cai ("Conexão de volta." ao voltar), e um check-in que não chegou ao servidor mostra "Sem conexão. Tente de novo." sem mudar o card. Nenhuma página com seus dados fica guardada no aparelho, e sair limpa o que o navegador tinha em cache.
+
 ### Modificado
 
 - **Novidades** mostra aberta só a versão mais recente; as anteriores ficam em "Ver versões anteriores", que abre e fecha com toque ou teclado.

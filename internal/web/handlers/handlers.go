@@ -224,6 +224,15 @@ func (h *Handlers) NaoEncontrado(w http.ResponseWriter, r *http.Request) {
 	h.naoEncontrado(w, r)
 }
 
+// Offline: GET /offline — a página que o service worker guarda e mostra
+// quando a navegação falha sem rede (docs/UX.md §3.11). Pública e sem dados
+// do usuário: nem a sessão é lida, para nada pessoal entrar no cache.
+func (h *Handlers) Offline(w http.ResponseWriter, r *http.Request) {
+	p := views.Pagina{Titulo: "Sem internet", Offline: true}
+	w.Header().Set("Cache-Control", "no-cache")
+	h.render(w, r, http.StatusOK, views.PaginaOffline(p))
+}
+
 // Conta: GET /conta — aba Conta: quem está logado, versão (a mesma do
 // /health), Novidades, como instalar e [Sair].
 func (h *Handlers) Conta(w http.ResponseWriter, r *http.Request) {
