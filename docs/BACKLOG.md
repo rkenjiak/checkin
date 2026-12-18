@@ -5,7 +5,7 @@
 > ou **M** (2–3 dias), com id estável `CI-NN` e título em Conventional Commit
 > ([FLUXO_GIT.md](FLUXO_GIT.md)). O que construir está em
 > [REQUISITOS.md](REQUISITOS.md); como, em [ARQUITETURA.md](ARQUITETURA.md),
-> [UX.md](UX.md) e [IDENTIDADE_VISUAL.md](IDENTIDADE_VISUAL.md).
+> [MCP.md](MCP.md), [UX.md](UX.md) e [IDENTIDADE_VISUAL.md](IDENTIDADE_VISUAL.md).
 >
 > As issues do GitHub ([#6–#37](https://github.com/rkenjiak/checkin/issues?q=is%3Aissue+CI-), marcos por versão e etiquetas por épico/tamanho) foram abertas a partir desta lista, com o mesmo id, título,
 > critérios e ordem. Ao mudar uma issue, mude aqui e lá.
@@ -15,13 +15,14 @@
 | Épico | Nome | Issues | Versões |
 |---|---|---|---|
 | E0 | Requisitos e contratos | — (concluído: estes documentos) | 0.2.0 |
-| E1 | Design system e navegação | CI-01, CI-02, CI-03, CI-10, CI-25 | 0.2.0, 0.3.0, 0.6.0 |
+| E1 | Design system e navegação | CI-01, CI-02, CI-03, CI-10, CI-25 | 0.2.0, 0.3.0, 0.7.0 |
 | E2 | Atividades configuráveis | CI-04, CI-05, CI-06, CI-07, CI-08, CI-09, CI-18, CI-30 | 0.2.0, 0.3.0, 1.1.0 |
 | E3 | Hoje e check-in rápido | CI-14, CI-15, CI-16, CI-17 | 0.3.0 |
 | E4 | Sequência e recorde | CI-19, CI-20, CI-21 | 0.4.0 |
 | E5 | Histórico e correção retroativa | CI-22, CI-23, CI-24 | 0.5.0 |
-| E6 | PWA, conta, acesso e administração | CI-11, CI-12, CI-13, CI-31, CI-32, CI-26 | 0.3.0, 0.6.0 |
-| E7 | Qualidade e lançamento | CI-27, CI-28, CI-29 | 0.6.0, 1.0.0 |
+| E6 | PWA, conta, acesso e administração | CI-11, CI-12, CI-13, CI-31, CI-32, CI-26 | 0.3.0, 0.7.0 |
+| E7 | Qualidade e lançamento | CI-27, CI-28, CI-29 | 0.7.0, 1.0.0 |
+| E8 | Assistentes de IA (MCP) | CI-33, CI-34, CI-35, CI-36, CI-37 (+ CI-38 condicional) | 0.6.0 |
 
 O antigo item "docs: consolida decisões Q1–Q11, regras e modelo de dados" (M-01)
 foi entregue por este conjunto de documentos (REQUISITOS, UX,
@@ -35,14 +36,16 @@ IDENTIDADE_VISUAL, ARQUITETURA e este BACKLOG) e não vira issue.
 | 0.3.0 | Usável no celular | CI-10, CI-11, CI-12, CI-13, CI-31, CI-32, CI-14, CI-15, CI-16, CI-17, CI-18 | 6 | 5 |
 | 0.4.0 | Sequência e recorde | CI-19, CI-20, CI-21 | 1 | 2 |
 | 0.5.0 | Histórico e correção | CI-22, CI-23, CI-24 | 1 | 2 |
-| 0.6.0 | Polimento | CI-25, CI-26, CI-27, CI-28 | 2 | 2 |
+| 0.6.0 | Assistentes (MCP) | CI-33, CI-34, CI-35, CI-36, CI-37 | 1 | 4 |
+| 0.7.0 | Polimento | CI-25, CI-26, CI-27, CI-28 | 2 | 2 |
 | 1.0.0 | Lançamento | CI-29 | 1 | 0 |
 | 1.1.0 | Depois do MVP | CI-30 | 1 | 0 |
-| **Total** | | **32** | **16** | **16** |
+| **Total** | | **37** *(+ CI-38 condicional)* | **17** | **20** |
 
 Depois da 1.1 (sem issue ainda): exportar CSV/JSON e excluir a conta pela
 interface; ordem manual na Hoje se a Q5 pedir; meta de soma semanal; pausa
-planejada.
+planejada; melhorias do MCP (CRUD de atividades, lote de check-ins, chave de
+idempotência, `stdio`, Resources e Prompts).
 
 ## Grafo de dependências
 
@@ -60,8 +63,10 @@ Resumo (as setas apontam para quem depende):
                                 └→ CI-18
 0.4.0  CI-16 → CI-19 → CI-20 (+ CI-07) → CI-21
 0.5.0  CI-20 → CI-22 → CI-23          CI-17 → CI-24
-0.6.0  CI-03 → CI-25    CI-12 + CI-16 → CI-26    CI-24 + CI-26 → CI-27    CI-22 → CI-28
-1.0.0  CI-27 + CI-28 → CI-29 → CI-30 (1.1)
+0.6.0  CI-33 ────────→ CI-35 ┐
+       CI-23 → CI-34 ────────┴→ CI-36 → CI-37
+0.7.0  CI-03 → CI-25    CI-12 + CI-16 + CI-35 → CI-26    CI-24 + CI-26 + CI-35 → CI-27    CI-22 + CI-37 → CI-28
+1.0.0  CI-27 + CI-28 + CI-37 → CI-29 → CI-30 (1.1)
 ```
 
 Completo (o GitHub desenha o Mermaid):
@@ -103,6 +108,13 @@ flowchart LR
     CI24["CI-24"]
   end
   subgraph v0_6_0["0.6.0"]
+    CI33["CI-33"]
+    CI34["CI-34"]
+    CI35["CI-35"]
+    CI36["CI-36"]
+    CI37["CI-37"]
+  end
+  subgraph v0_7_0["0.7.0"]
     CI25["CI-25"]
     CI26["CI-26"]
     CI27["CI-27"]
@@ -143,14 +155,25 @@ flowchart LR
   CI20 --> CI22
   CI22 --> CI23
   CI17 --> CI24
+  CI23 --> CI34
+  CI33 --> CI35
+  CI11 --> CI35
+  CI31 --> CI35
+  CI34 --> CI36
+  CI35 --> CI36
+  CI36 --> CI37
   CI03 --> CI25
   CI12 --> CI26
   CI16 --> CI26
+  CI35 --> CI26
   CI24 --> CI27
   CI26 --> CI27
+  CI35 --> CI27
   CI22 --> CI28
+  CI37 --> CI28
   CI27 --> CI29
   CI28 --> CI29
+  CI37 --> CI29
   CI29 --> CI30
 ```
 
@@ -531,11 +554,92 @@ A maioria das correções acontece na manhã seguinte; ir ao calendário de cada
 
 Referências: [REQUISITOS › RF-12 Correção retroativa](REQUISITOS.md#rf-12-correção-retroativa) · [UX › 3.1 Hoje](UX.md#31-hoje-)
 
-### 0.6.0 — Polimento
+### 0.6.0 — Assistentes (MCP)
+
+> A ordem foi invertida em relação ao plano original (MCP na `0.6.0` e Polimento
+> na `0.7.0`) para que o service worker (`CI-26`), a auditoria de acessibilidade
+> (`CI-27`) e o orçamento de consultas/latência no Turso (`CI-28`) já cubram
+> `/mcp` e `/conta/assistentes` uma única vez, e para que a janela de uso real da
+> `1.0.0` (`CI-29`) inclua o assistente.
+
+#### CI-33 · `chore(mcp): spike de compatibilidade com cliente real e contrato inicial`
+
+**E8 · 0.6.0 · P · depende de: —**
+
+Antes de construir o fluxo de chaves e o servidor MCP, validar em meio dia contra o cliente-alvo real (Muse / Grokbot) as premissas de protocolo e autenticação (Q12). Código descartável; entrega decisão registrada em `docs/MCP.md` e `docs/REQUISITOS.md`.
+
+- [ ] Confirmar com o cliente-alvo real se aceita `POST /mcp` stateless com `application/json` (sem SSE) e `Authorization: Bearer` estático.
+- [ ] Registrar no quadro de [MCP.md](MCP.md#8-clientes-verificados): suporte a `destructiveHint` na confirmação, se o cliente repete tool calls automaticamente após timeout (gatilho para antecipar chave de idempotência) e se consome `InitializeResult.instructions`.
+- [ ] Confirmar se a versão fixada do `github.com/modelcontextprotocol/go-sdk` suporta `AllowMissingExpiration` (ou adotar plano B de data sentinela para chaves "Sem vencimento").
+- [ ] Fechar Q12: seguir só com PAT na `0.6.0` ou acionar a issue condicional `CI-38` (OAuth 2.1).
+
+Referências: [MCP.md](MCP.md) · [REQUISITOS › 4. Decisões (Q12)](REQUISITOS.md#4-decisões)
+
+#### CI-34 · `refactor(app): extrai casos de uso de Hoje, check-in, correção e histórico`
+
+**E8 · 0.6.0 · M · depende de: CI-23** *(pode rodar em paralelo à CI-33)*
+
+A orquestração de Hoje, check-in, correção retroativa e histórico hoje vive em `internal/web/handlers`. Para que `web` e `mcp` compartilhem as mesmas regras (meta da época, delta no piso/teto, sequência recuperada, zero N+1) sem duplicação, extrair `internal/app`.
+
+- [ ] Criar `internal/app` (`Servico{store, agora}`) com casos de uso puros (sem HTTP): `LerDia` (Hoje e qualquer data), `ListarAtividades`, `HistoricoPeriodo` (até 31 dias, sem N+1), `RegistrarCheckin` (retornando `total_anterior`, `total_novo`, progresso e eventos de transição) e `DefinirTotalDia`.
+- [ ] `internal/web/handlers` passa a delegar para `internal/app`, mantendo comportamento idêntico (htmx, OOB, 303, mensagens e celebração).
+- [ ] Regra no `depguard` (`golangci-lint`) garantindo o grafo de [ARQUITETURA.md](ARQUITETURA.md#camadas): `mcp` não importa `store` nem `views`; só `internal/mcp` importa `go-sdk`; `app` não importa `web`.
+- [ ] Testes de handler e contagem de consultas (`store.ComContador`) continuam verdes (Hoje ≤ 3 consultas).
+
+Referências: [ARQUITETURA › Camadas](ARQUITETURA.md#camadas) · [REQUISITOS › RNF-04](REQUISITOS.md#10-requisitos-não-funcionais)
+
+#### CI-35 · `feat(conta): chaves de conexão para assistentes de IA`
+
+**E8 · 0.6.0 · M · depende de: CI-33, CI-11, CI-31**
+
+Permitir que cada usuário crie, copie uma única vez e desconecte chaves pessoais para assistentes de IA em `/conta/assistentes`, respeitando a allow list (RN-25, RN-30), sem JS obrigatório e sem vazar o segredo.
+
+- [ ] Migração goose cria `tokens_api` e o trigger `apaga_tokens_ao_remover_email` conforme [ARQUITETURA.md](ARQUITETURA.md#modelo-de-dados-alvo-do-mvp), testada nos dois drivers (`make test` e `make test-turso`).
+- [ ] `internal/auth/tokens.go` (`auth.Tokens`, via interface para `auth` não importar `store`): geração `checkin_<rand.Text()>`, hash SHA-256 sem pepper do `AUTH_SECRET`, limite atômico de 5 chaves ativas (RN-28), cache em memória de 60 s, conferência obrigatória em `auth.Acesso.PodeEntrar` (RN-30) e gravação de `ultimo_uso_em` no máx. 1×/h (RN-34).
+- [ ] Link discreto `Assistentes de IA ›` em `/conta` para todos os usuários; tela `/conta/assistentes` (criar com nome 1–40, permissão "Consultar e registrar" / "Só consultar" e validade 90 dias / 1 ano padrão / Sem vencimento; listar sem segredo; desconectar com confirmação em `<dialog>` com htmx / página sem JS).
+- [ ] PRG com exibição única: `POST /conta/assistentes` grava hash, envia a chave em cookie flash (`HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/conta/assistentes`, `Max-Age=60`) e responde 303; GET exibe com `Cache-Control: no-store` e apaga o cookie.
+- [ ] Botão `[Copiar]` como melhoria progressiva (`hidden` sem JS, ativado por `static/js/app.js` via `data-*`, sem `onclick`, anúncio em `#avisos`), respeitando CSP `'self'` e WCAG AA.
+
+Referências: [REQUISITOS › RF-16](REQUISITOS.md#rf-16-assistentes-de-ia-mcp) · [REQUISITOS › 8.7 Assistentes de IA](REQUISITOS.md#87-assistentes-de-ia-e-chaves-de-conexão-mcp) · [UX › 3.9.2 Assistentes de IA](UX.md#392-assistentes-de-ia-contaassistentes) · [ARQUITETURA › Modelo de dados](ARQUITETURA.md#modelo-de-dados-alvo-do-mvp)
+
+#### CI-36 · `feat(mcp): endpoint /mcp com leitura (ver_dia, listar_atividades, ver_historico)`
+
+**E8 · 0.6.0 · M · depende de: CI-34, CI-35**
+
+Montar o servidor MCP stateless em `POST /mcp` com o `go-sdk` e entregar as 3 tools de leitura, a autenticação por Bearer, as instruções de P2 e os testes de contrato e segurança.
+
+- [ ] `internal/mcp` com `github.com/modelcontextprotocol/go-sdk` em Streamable HTTP stateless (`JSONResponse: true`, `DisableLocalhostProtection: true`, `MaxRequestBodyBytes: 64 << 10`), dois `*mcp.Server` por escopo (`LEITURA` e `ESCRITA`), e `GET`/`DELETE`/`OPTIONS` → 405 `Allow: POST`.
+- [ ] `InitializeResult.instructions` embutindo fuso `America/Sao_Paulo`, semana seg–dom, `SEM_META` sem sequência e tom P2 ("sem culpa").
+- [ ] Tools `ver_dia(data?)`, `listar_atividades(incluir_arquivadas?)` e `ver_historico(inicio?, fim?, atividade_id?)` (máx. 31 dias, padrão últimos 7) retornando `structuredContent` + texto equivalente, `calendario` do servidor e números humanos (sem centésimos).
+- [ ] Testes `httptest` com cliente do SDK: cookie `checkin_sessao` sem Bearer → 401 (sem redirect 303 e sem `resource_metadata`); `ALLOW_NO_AUTH` ainda exige Bearer; chave expirada, desconectada ou de e-mail removido → 401; `atividade_id` de outro usuário → `ATIVIDADE_NAO_ENCONTRADA`; `ver_dia` ≤ 3 consultas (`store.ComContador`); teste golden do `tools/list`.
+
+Referências: [MCP.md](MCP.md) · [ARQUITETURA › Segurança](ARQUITETURA.md#segurança)
+
+#### CI-37 · `feat(mcp): check-in, correção de dia, limite de uso e validação ponta a ponta`
+
+**E8 · 0.6.0 · M · depende de: CI-36**
+
+Entregar as 2 tools de escrita (`registrar_checkin` e `corrigir_dia`), a proteção de rate limit e a validação ponta a ponta com o assistente real.
+
+- [ ] Tools `registrar_checkin` (`destructiveHint: false`, `definir` em `SIM_NAO` e `somar`/`subtrair` em `CONTAGEM`/`QUANTIDADE`, unitário) e `corrigir_dia` (`destructiveHint: true, idempotentHint: true`, janela `2000-01-01 ≤ data ≤ hoje`).
+- [ ] Leitura de números JSON sem `float64` (handler cru passando o literal para `domain.ParseCentesimos` / `domain.LerTotalDia`; testes de ida e volta com `0.29`, `1.25`, `5.255`, `0`); chave `LEITURA` bloqueada nas tools de escrita.
+- [ ] Retorno obrigatório com `total_anterior`, `total_novo`, progresso formatado em pt-BR, sequência e eventos de celebração serena; cancelamento HTTP do cliente não interrompe escrita já iniciada.
+- [ ] Rate limit em memória por chave (`x/time/rate`, 429 com `Retry-After`) e atualização paralela de `ultimo_uso_em` (`sync.WaitGroup.Go`) aguardada antes da resposta.
+- [ ] Roteiro manual executado e registrado no PR com o cliente real (Muse/Grokbot) em produção/preview: conectar, consultar, registrar, corrigir dia passado, desconectar chave e remover e-mail em `/admin` (corte em ≤ 1 min); atualizar seção 8 de [MCP.md](MCP.md#8-clientes-verificados) e copy de ajuda em `/conta/assistentes`.
+
+Referências: [MCP.md](MCP.md#5-catálogo-de-tools-mvp--5-tools) · [REQUISITOS › RF-16](REQUISITOS.md#rf-16-assistentes-de-ia-mcp)
+
+#### CI-38 *(condicional)* · `feat(auth): OAuth 2.1 para conectores MCP`
+
+**E8 · pós-0.6.0 (antes da 1.0.0 se exigido por Q12) · M · depende de: CI-33, CI-35**
+
+Só entra no escopo se o spike `CI-33` confirmar que o cliente-alvo (Muse/Grokbot) não aceita `Authorization: Bearer` estático em servidores MCP remotos. Reaproveita `auth.TokenVerifier` e a tabela de tokens, somando `/.well-known/oauth-protected-resource`, `resource_metadata` no 401 e consentimento OAuth sobre o login Google existente.
+
+### 0.7.0 — Polimento
 
 #### CI-25 · `feat(ui): fonte Plus Jakarta Sans auto-hospedada`
 
-**E1 · 0.6.0 · P · depende de: CI-03** · issue [#32](https://github.com/rkenjiak/checkin/issues/32)
+**E1 · 0.7.0 · P · depende de: CI-03** · issue [#32](https://github.com/rkenjiak/checkin/issues/32)
 
 Opcional: a pilha do sistema já funciona e tudo aponta para `--font-sans`. Só vale se a fonte tiver números tabulares. Subset `woff2` embutido, `@font-face` e preload, sem reflow.
 
@@ -548,11 +652,11 @@ Referências: [IDENTIDADE_VISUAL › 4. Tipografia](IDENTIDADE_VISUAL.md#4-tipog
 
 #### CI-26 · `feat(pwa): service worker, página offline e faixa sem conexão`
 
-**E6 · 0.6.0 · M · depende de: CI-12, CI-16** · issue [#33](https://github.com/rkenjiak/checkin/issues/33)
+**E6 · 0.7.0 · M · depende de: CI-12, CI-16, CI-35** · issue [#33](https://github.com/rkenjiak/checkin/issues/33)
 
 Sem registro offline (Q8), mas o app instalado precisa abrir algo útil sem rede e avisar quando um check-in não foi salvo. Service worker mínimo na raiz, página `/offline` e faixa de status.
 
-- [ ] `GET /sw.js` na raiz (registrado pelo `app.js`); cache só de `/static/*?v=` e `/offline`; navegação rede primeiro com fallback `/offline`; nunca guarda HTML autenticado nem POST.
+- [ ] `GET /sw.js` na raiz (registrado pelo `app.js`); cache só de `/static/*?v=` e `/offline`; navegação rede primeiro com fallback `/offline`; nunca guarda HTML autenticado, `/mcp`, `/conta/assistentes` nem POST.
 - [ ] Nome do cache com a versão do app; `activate` apaga caches antigos; sair não deixa dados do usuário em cache.
 - [ ] `app.js` escuta `online`/`offline` e mostra a faixa `role="status"`; falha de envio mostra "Sem conexão. Tente de novo." sem mudar o card.
 - [ ] Teste manual em modo avião registrado no PR.
@@ -561,27 +665,27 @@ Referências: [REQUISITOS › RF-13 PWA e mobile](REQUISITOS.md#rf-13-pwa-e-mobi
 
 #### CI-27 · `chore(a11y): auditoria de acessibilidade do MVP`
 
-**E7 · 0.6.0 · M · depende de: CI-24, CI-26** · issue [#34](https://github.com/rkenjiak/checkin/issues/34)
+**E7 · 0.7.0 · M · depende de: CI-24, CI-26, CI-35** · issue [#34](https://github.com/rkenjiak/checkin/issues/34)
 
-RNF-08: WCAG AA, teclado e leitor de tela, nos dois temas. Navegação por setas no calendário e auditoria completa das telas e fluxos.
+RNF-08: WCAG AA, teclado e leitor de tela, nos dois temas. Navegação por setas no calendário e auditoria completa das telas e fluxos (incluindo `/conta/assistentes`).
 
 - [ ] Setas movem entre os dias do calendário (roving tabindex no `app.js`; sem JS, Tab passa por todos).
-- [ ] axe/Lighthouse sem violações sérias em todas as telas, no claro e no escuro.
-- [ ] Fluxos criar, check-in, desfazer e corrigir dia feitos só com teclado e com TalkBack/VoiceOver.
+- [ ] axe/Lighthouse sem violações sérias em todas as telas (inclusive `/conta/assistentes`), no claro e no escuro.
+- [ ] Fluxos criar, check-in, desfazer, corrigir dia e gerenciar chaves MCP feitos só com teclado e com TalkBack/VoiceOver.
 - [ ] Zoom 200 %, texto grande do sistema e 320 px sem texto cortado ou sobreposto.
 
 Referências: [UX › 7. Acessibilidade](UX.md#7-acessibilidade) · [REQUISITOS › 10. Requisitos não funcionais](REQUISITOS.md#10-requisitos-não-funcionais)
 
 #### CI-28 · `perf(hoje): orçamento de consultas e latência contra o Turso`
 
-**E7 · 0.6.0 · P · depende de: CI-22** · issue [#35](https://github.com/rkenjiak/checkin/issues/35)
+**E7 · 0.7.0 · P · depende de: CI-22, CI-37** · issue [#35](https://github.com/rkenjiak/checkin/issues/35)
 
-Cada consulta ao Turso por HTTP custa uma ida e volta de rede; N+1 estoura o RNF-04. Medir e travar o orçamento de consultas da Hoje e da página da atividade.
+Cada consulta ao Turso por HTTP custa uma ida e volta de rede; N+1 estoura o RNF-04. Medir e travar o orçamento de consultas da Hoje, da página da atividade e das tools do MCP.
 
 - [ ] `GET /` com 15 atividades e 1 ano de `checkins_dia`: ≤ 3 consultas, zero N+1, < 200 ms em warm start contra o Turso.
-- [ ] `GET /atividades/{id}` dentro do mesmo orçamento.
+- [ ] `GET /atividades/{id}` e tools MCP (`ver_dia` ≤ 3 consultas; `registrar_checkin` ≤ 4 consultas; 0 de auth com cache quente; < 1 s em instância quente) dentro do orçamento.
 - [ ] `POST /atividades/{id}/checkin` completo em < 1 s em 4G simulado.
-- [ ] Teste automatizado conta as consultas de `GET /` e impede regressão.
+- [ ] Teste automatizado conta as consultas de `GET /` e das tools MCP e impede regressão.
 
 Referências: [REQUISITOS › 10. Requisitos não funcionais](REQUISITOS.md#10-requisitos-não-funcionais) · [ARQUITETURA › Modelo de dados](ARQUITETURA.md#modelo-de-dados-alvo-do-mvp)
 
@@ -589,14 +693,14 @@ Referências: [REQUISITOS › 10. Requisitos não funcionais](REQUISITOS.md#10-r
 
 #### CI-29 · `chore(release): critérios de aceite e lançamento da 1.0.0`
 
-**E7 · 1.0.0 · P · depende de: CI-27, CI-28** · issue [#36](https://github.com/rkenjiak/checkin/issues/36)
+**E7 · 1.0.0 · P · depende de: CI-27, CI-28, CI-37** · issue [#36](https://github.com/rkenjiak/checkin/issues/36)
 
-A 1.0.0 sai quando o MVP estiver completo **e em uso** (FLUXO_GIT). Validar o MVP com uso real e lançar.
+A 1.0.0 sai quando o MVP (web + MCP) estiver completo **e em uso** (FLUXO_GIT). Validar o MVP com uso real e lançar.
 
-- [ ] ≥ 2 semanas de uso real por ≥ 2 pessoas sem perda de dados nem cálculo errado.
-- [ ] "Teste da mesa de jantar": 1 pessoa sem ajuda entra, instala, cria 2 atividades e registra hoje e ontem.
-- [ ] Backup e restauração do Turso validados num banco descartável.
-- [ ] `docs/REQUISITOS.md` sem 🔶 pendentes de decisão do dono; CHANGELOG da 1.0.0 escrito para quem usa.
+- [ ] ≥ 2 semanas de uso real por ≥ 2 pessoas (incluindo uso do MCP no assistente) sem perda de dados, duplicação sistemática, acesso indevido nem cálculo errado; medir volume de linhas lidas no Turso pelo assistente.
+- [ ] "Teste da mesa de jantar": 1 pessoa sem ajuda entra, instala, cria 2 atividades e registra hoje e ontem (a linha "Assistentes de IA" em `/conta` não confunde; o dono consegue conectar um assistente em < 2 min).
+- [ ] Backup e restauração do Turso validados num banco descartável (incluindo `tokens_api` e triggers).
+- [ ] `docs/REQUISITOS.md` sem 🔶 pendentes de decisão do dono (inclusive Q12 fechada); CHANGELOG da 1.0.0 escrito para quem usa.
 
 Referências: [REQUISITOS › 4. Decisões](REQUISITOS.md#4-decisões) · [REQUISITOS › 12. Roadmap](REQUISITOS.md#12-roadmap)
 

@@ -153,7 +153,7 @@ reprova; por isso a troca de paleta entra já na 0.2.0.
 ## 4. Tipografia
 
 - **Fonte**: **Plus Jakarta Sans** (OFL-1.1), auto-hospedada, **opcional** (CI-25,
-  0.6.0). Até lá, e como reserva, a pilha do sistema; tudo aponta para
+  0.7.0). Até lá, e como reserva, a pilha do sistema; tudo aponta para
   `--font-sans`, então a troca não mexe em templates.
   - Só entra se tiver `tnum` no GSUB (conferir com `ttx -t GSUB`); sem isso, fica a do sistema.
   - Subset `woff2` (latin + pt-BR + `‹ › ← → −`), `wght` 400–700, **≤ 40 KB**, com `OFL.txt` ao lado.
