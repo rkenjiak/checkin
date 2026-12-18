@@ -299,7 +299,8 @@ func TestCalendario(t *testing.T) {
 		`aria-current="date" aria-label="Hoje, 16 de dezembro, quarta-feira: parcial, 500 de 2.000 ml"`,
 		`<span class="dia" data-estado="futuro"><span class="dia-numero">17</span></span>`,
 		`href="/atividades/2?mes=2026-11"`, `hx-get="/atividades/2?mes=2026-11"`, `hx-push-url="true"`,
-		`hx-target="#calendario"`, `hx-trigger="checkin-gravado from:body"`,
+		`hx-target="#calendario-corpo"`, `hx-trigger="checkin-gravado from:body"`,
+		`<h2 id="calendario-mes" class="titulo-mes" tabindex="-1" aria-live="polite" aria-atomic="true">dezembro 2026</h2>`,
 		"<table", `<th scope="col"><abbr title="segunda-feira">S</abbr></th>`,
 		"não cumprido", "parcial",
 	)
@@ -326,6 +327,17 @@ func TestCalendario_SemanaCumpridaEExtra(t *testing.T) {
 		Historico: domain.MontarHistorico(fixos, nil, r, dia16, dia16)}))
 	contemTodos(t, html, `aria-label="15 de dezembro, terça-feira: extra" data-estado="extra"`,
 		`aria-label="10 de dezembro, quinta-feira: não programado" data-estado="nao-programado"`)
+
+	// Rótulos: neutro sem registro não diz "0 de …"; extra diz só o valor.
+	cont := domain.Atividade{ID: 8, Nome: "Questões", Tipo: domain.TipoContagem, Unidade: "questões",
+		ModoMeta: domain.MetaDiasFixos, AlvoDia: 10_00, DiasSemana: domain.BitDia(time.Monday)}
+	r = domain.Registros{domain.NovaData(2026, 12, 15): 3_00, domain.NovaData(2026, 12, 14): 10_00}
+	html = renderizar(t, Calendario(OpAtividade{Atividade: cont, Hoje: dia16,
+		Historico: domain.MontarHistorico(cont, nil, r, dia16, dia16)}))
+	contemTodos(t, html, `aria-label="15 de dezembro, terça-feira: extra, 3 questões"`,
+		`aria-label="10 de dezembro, quinta-feira: não programado"`,
+		`aria-label="14 de dezembro, segunda-feira: feito, 10 de 10 questões"`)
+	naoContemNenhum(t, html, "não programado, 0 de")
 	naoContemNenhum(t, html, "Semana cumprida")
 }
 

@@ -125,29 +125,45 @@ templ metasAtividade(o OpAtividade) {
 	</div>
 }
 
-// Calendario é a região trocada pelo ‹ mês › (htmx) e recarregada depois de
-// um check-in na página: o mês, a tabela e a legenda.
+// Calendario é o calendário do mês: as setas e o título (estáveis; o ‹ mês ›
+// com htmx troca o conteúdo deles por OOB) e o corpo (tabela e legenda),
+// trocado pelo ‹ mês › e recarregado depois de um check-in na página.
 templ Calendario(o OpAtividade) {
 	{{ c := o.Historico.Calendario }}
-	<section id={ IDCalendario } class="calendario" aria-labelledby="calendario-mes" { o.atributosCalendario()... }>
+	<section id="calendario" class="calendario" aria-labelledby={ idTituloMes }>
 		<div class="calendario-nav">
-			if !c.Anterior.Zero() {
-				<a href={ templ.SafeURL(URLMes(o.Atividade.ID, c.Anterior)) } class="botao botao-fantasma px-0" aria-label={ "Mês anterior, " + nomeMes(c.Anterior) } { atributosMes(o.Atividade.ID, c.Anterior, "mes-anterior")... }>
-					@IconeChevronLeft("size-5")
-				</a>
-			} else {
-				<span class="size-11" aria-hidden="true"></span>
-			}
-			<h2 id="calendario-mes" class="text-lg font-semibold">{ nomeMes(c.Mes) }</h2>
-			if !c.Proximo.Zero() {
-				<a href={ templ.SafeURL(URLMes(o.Atividade.ID, c.Proximo)) } class="botao botao-fantasma px-0" aria-label={ "Próximo mês, " + nomeMes(c.Proximo) } { atributosMes(o.Atividade.ID, c.Proximo, "mes-proximo")... }>
-					@IconeChevronRight("size-5")
-				</a>
-			} else {
-				<span class="size-11" aria-hidden="true"></span>
-			}
+			<span id={ idNavAnterior } class="contents">
+				@setaMes(o, c.Anterior, false)
+			</span>
+			<h2 id={ idTituloMes } class="titulo-mes" tabindex="-1" aria-live="polite" aria-atomic="true">{ nomeMes(c.Mes) }</h2>
+			<span id={ idNavProximo } class="contents">
+				@setaMes(o, c.Proximo, true)
+			</span>
 		</div>
-		<table class="calendario-tabela" aria-labelledby="calendario-mes">
+		@corpoCalendario(o)
+	</section>
+}
+
+// setaMes é ‹ ou ›; sem mês vizinho (limites), um espaço do mesmo tamanho.
+templ setaMes(o OpAtividade, mes domain.Data, proximo bool) {
+	if mes.Zero() {
+		<span class="size-11" aria-hidden="true"></span>
+	} else if proximo {
+		<a href={ templ.SafeURL(URLMes(o.Atividade.ID, mes)) } class="botao botao-fantasma px-0" aria-label={ "Próximo mês, " + nomeMes(mes) } { atributosMes(o.Atividade.ID, mes, "mes-proximo")... }>
+			@IconeChevronRight("size-5")
+		</a>
+	} else {
+		<a href={ templ.SafeURL(URLMes(o.Atividade.ID, mes)) } class="botao botao-fantasma px-0" aria-label={ "Mês anterior, " + nomeMes(mes) } { atributosMes(o.Atividade.ID, mes, "mes-anterior")... }>
+			@IconeChevronLeft("size-5")
+		</a>
+	}
+}
+
+// corpoCalendario: a tabela e a legenda do mês.
+templ corpoCalendario(o OpAtividade) {
+	{{ c := o.Historico.Calendario }}
+	<div id={ IDCalendario } class="space-y-3" { o.atributosCalendario()... }>
+		<table class="calendario-tabela" aria-labelledby={ idTituloMes }>
 			<thead>
 				<tr>
 					for _, d := range colunasSemana {
@@ -187,7 +203,7 @@ templ Calendario(o OpAtividade) {
 			</tbody>
 		</table>
 		@legendaCalendario(o)
-	</section>
+	</div>
 }
 
 // celulaDia: <a class="dia"> com o rótulo completo até hoje (abre o editor
@@ -265,11 +281,21 @@ templ legendaCalendario(o OpAtividade) {
 	</ul>
 }
 
-// RespostaCalendario é a resposta htmx do ‹ mês › (só o calendário) ou da
-// recarga depois de um check-in na página (comNumeros: os números por OOB).
-templ RespostaCalendario(o OpAtividade, comNumeros bool) {
-	@Calendario(o)
-	if comNumeros {
+// RespostaCalendario é a resposta htmx do ‹ mês › (o corpo do calendário e,
+// por OOB, o texto do título e as setas) ou da recarga depois de um check-in
+// na página (recarga: o corpo e os números por OOB; o mês não muda).
+templ RespostaCalendario(o OpAtividade, recarga bool) {
+	{{ c := o.Historico.Calendario }}
+	@corpoCalendario(o)
+	if recarga {
 		@numerosAtividade(o, true)
+	} else {
+		<span id={ idTituloMes } hx-swap-oob="innerHTML">{ nomeMes(c.Mes) }</span>
+		<span id={ idNavAnterior } hx-swap-oob="innerHTML">
+			@setaMes(o, c.Anterior, false)
+		</span>
+		<span id={ idNavProximo } hx-swap-oob="innerHTML">
+			@setaMes(o, c.Proximo, true)
+		</span>
 	}
 }

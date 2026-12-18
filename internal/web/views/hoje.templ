@@ -239,10 +239,10 @@ templ CardHoje(c cardHoje) {
 				}
 				if c.temMais() {
 					<a
-						href={ templ.SafeURL(URLRegistrar(c.Atividade.ID, c.Dia)) }
+						href={ templ.SafeURL(c.urlRegistrar()) }
 						class="botao botao-secundario px-0"
 						aria-label={ c.rotuloMais() }
-						{ AlvoFolha(URLRegistrar(c.Atividade.ID, c.Dia))... }
+						{ AlvoFolha(c.urlRegistrar())... }
 					>
 						@IconeEllipsis("size-5")
 					</a>
@@ -467,7 +467,7 @@ templ PaginaRegistrar(p Pagina, h domain.Hoje, hoje domain.Data, id int64, op Op
 	@Base(semBarra(p)) {
 		if c, ok := h.Card(id); ok {
 			@Cartao("mx-auto max-w-md") {
-				@corpoRegistrar(cardHoje{CardHoje: c, Dia: h.Dia, EhHoje: h.Dia == hoje}, op, false)
+				@corpoRegistrar(cardHoje{CardHoje: c, Dia: h.Dia, EhHoje: h.Dia == hoje, Voltar: op.Voltar}, op, false)
 			}
 		}
 	}
@@ -486,7 +486,7 @@ templ corpoRegistrar(c cardHoje, op OpValor, emFolha bool) {
 					<h1 class="text-lg font-semibold break-words">{ c.tituloFolha() }</h1>
 					<p class="text-sm font-medium text-texto-secundario tabular-nums">{ c.progressoDia() }</p>
 				</div>
-				<a href={ templ.SafeURL(c.urlHoje()) } class="botao botao-fantasma -mr-2 -mt-1 px-0" aria-label="Fechar">
+				<a href={ templ.SafeURL(c.destinoFechar()) } class="botao botao-fantasma -mr-2 -mt-1 px-0" aria-label="Fechar">
 					@IconeX("size-5")
 				</a>
 			</div>

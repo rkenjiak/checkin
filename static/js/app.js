@@ -527,3 +527,16 @@ document.addEventListener("visibilitychange", conferirViradaDoDia);
 window.addEventListener("pageshow", (evento) => {
   if (evento.persisted) conferirViradaDoDia();
 });
+
+// Calendário da página da atividade (docs/UX.md §3.4): o ‹ mês › troca o
+// corpo e, por OOB, o título (aria-live) e as setas. Se a seta usada deixa
+// de existir (mês atual ou 2000-01), o foco iria para o <body>: vai para o
+// título do mês, que é anunciado.
+document.addEventListener("htmx:afterSettle", (evento) => {
+  const elt = evento.detail.requestConfig && evento.detail.requestConfig.elt;
+  if (!elt || !elt.hasAttribute || !elt.hasAttribute("data-nav-mes")) return;
+  const ativo = document.activeElement;
+  if (ativo && ativo !== document.body && ativo.isConnected) return;
+  const titulo = document.getElementById("calendario-mes");
+  if (titulo) titulo.focus();
+});

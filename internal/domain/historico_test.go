@@ -33,6 +33,8 @@ func TestStatusDia_PorModo(t *testing.T) {
 		{"diária: sem registro hoje", diariaQtd, Registros{}, dez(1), hoje, DiaPendente},
 		{"diária: antes do início", diariaQtd, Registros{}, dez(5), dez(4), DiaNeutro},
 		{"diária: sem nenhum registro (início zero)", diariaQtd, Registros{}, Data{}, dez(10), DiaNeutro},
+		{"diária: hoje sem nenhum registro ainda é pendente", diariaQtd, Registros{}, Data{}, hoje, DiaPendente},
+		{"fixos: hoje não programado sem nenhum registro", Meta{Modo: MetaDiasFixos, AlvoDia: 1_00, DiasSemana: BitDia(time.Monday)}, Registros{}, Data{}, hoje, DiaNeutro},
 		{"diária: futuro", diariaQtd, Registros{}, dez(1), dez(17), DiaFuturo},
 		// Diária (Sim/não): nunca parcial
 		{"sim/não: feito", diariaSN, Registros{dez(10): ValorFeito}, dez(1), dez(10), DiaFeito},
@@ -227,5 +229,78 @@ func TestDescricaoDe(t *testing.T) {
 	}
 	if a.DescricaoDe(a.Meta()) != a.DescricaoMeta() {
 		t.Error("DescricaoDe(meta atual) deveria ser DescricaoMeta")
+	}
+}
+
+// Bordas: virada de ano, mês de 6 semanas e fevereiro bissexto.
+func TestMontarCalendario_Bordas(t *testing.T) {
+	semanal := MetaUnica(Meta{Modo: MetaSemanal, AlvoDia: ValorFeito, VezesSemana: 3})
+	// Semana de 28/12/2026 a 03/01/2027 atravessa o ano: 3 de 3.
+	r := registros(ValorFeito, dez(29), dez(31), NovaData(2027, time.January, 2))
+	hoje := NovaData(2027, time.January, 15)
+	if !SemanaCumprida(semanal, r, dez(28), hoje) {
+		t.Error("semana da virada do ano deveria estar cumprida")
+	}
+	jan := MontarCalendario(semanal, r, hoje, hoje)
+	if !jan.Semanas[0].Cumprida || !jan.Semanas[0].Dias[3].Vazio() || jan.Semanas[0].Dias[4].Data != NovaData(2027, time.January, 1) {
+		t.Errorf("janeiro/2027, 1ª linha: %+v", jan.Semanas[0])
+	}
+	if dezembro := MontarCalendario(semanal, r, dez(1), hoje); !dezembro.Semanas[4].Cumprida || dezembro.Proximo != NovaData(2027, time.January, 1) {
+		t.Errorf("dezembro/2026: última semana cumprida %v, próximo %s", dezembro.Semanas[4].Cumprida, dezembro.Proximo)
+	}
+
+	// Novembro de 2026 começa num domingo: 6 linhas, 30/11 sozinho na última.
+	nov := MontarCalendario(semanal, nil, NovaData(2026, time.November, 1), dez(16))
+	if len(nov.Semanas) != 6 || nov.Semanas[0].Dias[6].Data != NovaData(2026, time.November, 1) ||
+		nov.Semanas[5].Dias[0].Data != NovaData(2026, time.November, 30) || !nov.Semanas[5].Dias[1].Vazio() {
+		t.Errorf("novembro/2026: %d linhas", len(nov.Semanas))
+	}
+
+	// Fevereiro de 2028 é bissexto e começa numa terça: 5 linhas, 29/02 na terça.
+	fev := MontarCalendario(semanal, nil, NovaData(2028, time.February, 1), NovaData(2028, time.March, 10))
+	if len(fev.Semanas) != 5 || fev.Semanas[4].Dias[1].Data != NovaData(2028, time.February, 29) || !fev.Semanas[4].Dias[2].Vazio() {
+		t.Errorf("fevereiro/2028: %d linhas, última %+v", len(fev.Semanas), fev.Semanas[len(fev.Semanas)-1].Dias)
+	}
+}
+
+// Troca de modo no meio do mês (E8/E9): Diária até 09/12, X por semana (2x)
+// desde 10/12. Antes da semana da troca, cada dia é cobrado; a semana da
+// troca conta inteira como semana do modo novo (RN-18): nada de "não
+// cumprido" nela, e ela ganha a 8ª coluna.
+func TestMontarCalendario_TrocaDeModo(t *testing.T) {
+	hoje := dez(16)
+	a := Atividade{Tipo: TipoSimNao, ModoMeta: MetaSemanal, AlvoDia: ValorFeito, VezesSemana: 2,
+		MetaDesde: dez(10), SequenciaDesde: dez(10)}
+	anteriores := []VersaoMeta{{Meta: Meta{Modo: MetaDiaria, AlvoDia: ValorFeito}, Desde: dez(1), Ate: dez(10)}}
+	r := registros(ValorFeito, dez(1), dez(2), dez(11), dez(12))
+	c := MontarCalendario(MetaDaEpoca(a, anteriores), r, hoje, hoje)
+	casos := map[Data]EstadoDia{
+		dez(1): DiaFeito, dez(3): DiaNaoCumprido, // semana de 30/11: Diária
+		dez(8): DiaNeutro, dez(11): DiaFeito, dez(14): DiaNeutro, // semana da troca e seguinte: semanal
+	}
+	for _, s := range c.Semanas {
+		for _, d := range s.Dias {
+			if quer, ok := casos[d.Data]; ok && d.Estado != quer {
+				t.Errorf("%s = %s, quer %s", d.Data, d.Estado, quer)
+			}
+		}
+	}
+	if c.Semanas[0].Semanal || !c.Semanas[1].Semanal || !c.Semanas[1].Cumprida || !c.ColunaSemana {
+		t.Errorf("semanas: %v/%v cumprida %v", c.Semanas[0].Semanal, c.Semanas[1].Semanal, c.Semanas[1].Cumprida)
+	}
+}
+
+// Extra não é "cumprido no mês"; em Sem meta, cumpridos = dias com registro.
+func TestMontarHistorico_ExtraESemMeta(t *testing.T) {
+	hoje := dez(16)
+	fixos := Atividade{Tipo: TipoSimNao, ModoMeta: MetaDiasFixos, AlvoDia: ValorFeito, DiasSemana: BitDia(time.Monday)}
+	h := MontarHistorico(fixos, nil, registros(ValorFeito, dez(14), dez(15), dez(12)), hoje, hoje)
+	if h.CumpridosNoMes != 1 || h.DiasNoMes != 3 {
+		t.Errorf("dias fixos: cumpridos %d, dias %d; quer 1 e 3", h.CumpridosNoMes, h.DiasNoMes)
+	}
+	semMeta := Atividade{Tipo: TipoContagem, ModoMeta: MetaSemMeta}
+	h = MontarHistorico(semMeta, nil, Registros{dez(2): 3_00, dez(9): 1_00, NovaData(2026, time.November, 30): 2_00}, hoje, hoje)
+	if h.DiasNoMes != 2 || h.CumpridosNoMes != 2 || h.Hoje.Sequencia.TemSequencia {
+		t.Errorf("sem meta: dias %d, cumpridos %d, sequência %v", h.DiasNoMes, h.CumpridosNoMes, h.Hoje.Sequencia.TemSequencia)
 	}
 }

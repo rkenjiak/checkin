@@ -11,11 +11,16 @@ import (
 
 // Página da atividade com o calendário mensal (RF-11, docs/UX.md §3.4).
 
-// IDCalendario é o id da região do calendário: o ‹ mês › com htmx troca só
-// ela (HX-Target) e o check-in feito na página a recarrega
-// (EventoCheckinGravado), com os números por OOB.
+// IDCalendario é o id do corpo do calendário (tabela e legenda): o ‹ mês ›
+// com htmx troca só ele (HX-Target), com o título e as setas por OOB, e o
+// check-in feito na página o recarrega (EventoCheckinGravado), com os
+// números por OOB. O título do mês (idTituloMes, aria-live) e a <section>
+// ficam no DOM: só o texto do título muda, e o leitor de tela o anuncia.
 const (
-	IDCalendario         = "calendario"
+	IDCalendario         = "calendario-corpo"
+	idTituloMes          = "calendario-mes"
+	idNavAnterior        = "nav-mes-anterior"
+	idNavProximo         = "nav-mes-proximo"
 	idNumeros            = "numeros-atividade"
 	EventoCheckinGravado = "checkin-gravado"
 )
@@ -183,6 +188,13 @@ func (c celula) quanto() string {
 		return ""
 	}
 	unidade := a.UnidadeExibida()
+	switch {
+	case c.Estado == domain.DiaNeutro && c.Valor == 0:
+		return ""
+	case c.Estado == domain.DiaExtra:
+		// Dia não exigido: o alvo não se aplica.
+		return c.Valor.ComUnidade(unidade)
+	}
 	if c.Meta.AlvoDia > 0 && c.Meta.Modo != domain.MetaSemMeta {
 		return c.Valor.String() + " de " + c.Meta.AlvoDia.ComUnidade(unidade)
 	}
@@ -274,6 +286,8 @@ func atributosMes(id int64, mes domain.Data, idLink string) templ.Attributes {
 		"hx-target":   "#" + IDCalendario,
 		"hx-swap":     "outerHTML",
 		"hx-push-url": "true",
+		// O app.js leva o foco ao título se esta seta sumir (limite).
+		"data-nav-mes": "",
 	}
 }
 

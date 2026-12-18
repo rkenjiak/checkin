@@ -56,7 +56,7 @@ func (e EstadoDia) String() string {
 // StatusDia é o estado do dia d no calendário, com a meta com que o dia é
 // exibido (MetaDoCard: a vigente em d, com o X da semana) e o total r[d].
 // inicio é o início da avaliação (o primeiro dia com registro, RN-19): antes
-// dele nada é cobrado. Por modo:
+// dele nada é cobrado (hoje exigido sem registro é sempre pendente). Por modo:
 //
 //   - Diária: feito (v ≥ A), parcial (0 < v < A), não cumprido (passado sem
 //     registro) ou pendente (hoje sem registro);
@@ -96,10 +96,13 @@ func StatusDia(metaEm MetaNoDia, r Registros, inicio, d, hoje Data) EstadoDia {
 		return DiaFeito
 	case v > 0:
 		return DiaParcial
-	case !exigido || inicio.Zero() || d.Antes(inicio):
+	case !exigido:
 		return DiaNeutro
 	case d == hoje:
+		// Hoje exigido e sem registro, mesmo sem nenhum registro ainda.
 		return DiaPendente
+	case inicio.Zero() || d.Antes(inicio):
+		return DiaNeutro
 	}
 	return DiaNaoCumprido
 }

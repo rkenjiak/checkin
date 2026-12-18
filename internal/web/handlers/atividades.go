@@ -221,6 +221,7 @@ func (h *Handlers) VerAtividade(w http.ResponseWriter, r *http.Request) {
 		Hoje:       hoje,
 	}
 	w.Header().Add("Vary", "HX-Target")
+	w.Header().Add("Vary", "HX-Trigger")
 	if ehHTMX(r) && r.Header.Get("HX-Target") == views.IDCalendario {
 		h.render(w, r, http.StatusOK, views.RespostaCalendario(op, r.Header.Get("HX-Trigger") == views.IDCalendario))
 		return
