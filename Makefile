@@ -114,6 +114,29 @@ test-turso: ## Roda o teste do store contra um servidor libSQL (Docker), como o 
 	CHECKIN_TESTE_LIBSQL_URL=http://127.0.0.1:18081 go test -count=1 -run TestBancoRemoto -v ./internal/store/; \
 		status=$$?; docker rm -f checkin-libsql-teste >/dev/null; exit $$status
 
+# Latência e consultas por rota (RNF-04, CI-28) com 15 atividades e 1 ano de
+# registros. BENCH_N fixa as iterações (o relógio do benchmark anda 2 s por
+# chamada ao MCP, por causa do limite de uso, e não pode trocar de dia).
+BENCH_N ?= 200x
+
+.PHONY: bench
+bench: ## Mede latência e consultas por rota em SQLite em memória (tempo do servidor)
+	go test -run '^$$' -bench BenchmarkOrcamento -benchtime $(BENCH_N) ./internal/mcp/
+
+.PHONY: bench-turso
+bench-turso: ## Mede latência e consultas por rota contra um libSQL (Docker), ou o Turso com CHECKIN_BENCH_LIBSQL_URL
+	@if [ -n "$$CHECKIN_BENCH_LIBSQL_URL" ]; then \
+		go test -run '^$$' -bench BenchmarkOrcamento -benchtime $(BENCH_N) ./internal/mcp/; exit $$?; \
+	fi; \
+	set -e; \
+	docker rm -f checkin-libsql-bench >/dev/null 2>&1 || true; \
+	docker run -d --rm --name checkin-libsql-bench -p 18082:8080 $(LIBSQL_IMAGEM) >/dev/null; \
+	trap 'docker rm -f checkin-libsql-bench >/dev/null 2>&1 || true' EXIT; \
+	timeout 60 sh -c 'until curl -sf http://127.0.0.1:18082/health >/dev/null; do sleep 0.5; done' \
+		|| { echo "libsql-server não respondeu em 60 s"; exit 1; }; \
+	CHECKIN_BENCH_LIBSQL_URL=http://127.0.0.1:18082 CHECKIN_BENCH_LIBSQL_TOKEN= \
+		go test -run '^$$' -bench BenchmarkOrcamento -benchtime $(BENCH_N) ./internal/mcp/
+
 .PHONY: lint
 lint: $(LINT) ## gofmt + go vet + golangci-lint
 	@test -z "$$(gofmt -l cmd internal static tools)" || (gofmt -l cmd internal static tools && echo "arquivos acima não estão formatados (rode: gofmt -w cmd internal static tools)" && exit 1)
