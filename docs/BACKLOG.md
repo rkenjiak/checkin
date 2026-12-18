@@ -15,7 +15,7 @@
 | Épico | Nome | Issues | Versões |
 |---|---|---|---|
 | E0 | Requisitos e contratos | — (concluído: estes documentos) | 0.2.0 |
-| E1 | Design system e navegação | CI-01, CI-02, CI-03, CI-10, CI-25 | 0.2.0, 0.3.0, 0.7.0 |
+| E1 | Design system e navegação | CI-01, CI-02, CI-03, CI-10, CI-25, #85 | 0.2.0, 0.3.0, 0.7.0 |
 | E2 | Atividades configuráveis | CI-04, CI-05, CI-06, CI-07, CI-08, CI-09, CI-18, CI-30 | 0.2.0, 0.3.0, 1.1.0 |
 | E3 | Hoje e check-in rápido | CI-14, CI-15, CI-16, CI-17 | 0.3.0 |
 | E4 | Sequência e recorde | CI-19, CI-20, CI-21 | 0.4.0 |
@@ -119,6 +119,7 @@ flowchart LR
     CI26["CI-26"]
     CI27["CI-27"]
     CI28["CI-28"]
+    I85["#85"]
   end
   subgraph v1_0_0["1.0.0"]
     CI29["CI-29"]

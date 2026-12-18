@@ -104,7 +104,14 @@ func TestPaginaNovidades_SoUltimaVersaoAberta(t *testing.T) {
 	if i := strings.Index(html, "Novidade recente"); i < 0 || i > iDetails {
 		t.Errorf("a versão mais recente deve vir fora (antes) do <details>:\n%s", html)
 	}
-	resumo := html[iDetails:]
+	if i := strings.Index(html, "0.3.0 · 17/12/2026"); i < 0 || i > iDetails {
+		t.Errorf("o título da versão mais recente deve vir antes do <details>:\n%s", html)
+	}
+	iFim := strings.Index(html[iDetails:], "</details>")
+	if iFim < 0 {
+		t.Fatalf("<details> sem </details>:\n%s", html)
+	}
+	resumo := html[iDetails : iDetails+iFim]
 	for _, quero := range []string{"<summary", "Ver versões anteriores (2)", "0.2.0 · 16/12/2026", "Novidade antiga", "0.1.0 · 10/12/2026", "Novidade mais antiga"} {
 		if !strings.Contains(resumo, quero) {
 			t.Errorf("dentro do <details> falta %q:\n%s", quero, resumo)
