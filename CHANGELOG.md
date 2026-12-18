@@ -13,6 +13,8 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ## [Não lançado]
 
+## [0.5.0] - 2026-12-17
+
 ### Adicionado
 
 - **Últimos 7 dias na Hoje**: as setas ‹ › ao lado do título levam aos dias anteriores, até uma semana atrás, para corrigir o que ficou sem registro. Fora de hoje, o título vira a data, uma faixa fixa avisa "Editando seg, 15 dez · Voltar para hoje", e seções, progresso, resumo e check-ins são daquele dia, com a meta que valia nele (a sequência continua a de agora). Funciona sem JavaScript: o registro volta para o mesmo dia. Um endereço com data futura ou de mais de 7 dias atrás abre a Hoje de hoje, e o app aberto num dia passado volta para hoje quando o dia vira.
@@ -92,7 +94,8 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 - Banco Turso/libSQL remoto (`TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`); o SQLite em arquivo continua para dev e Docker/VPS. Como o Turso por HTTP não guarda sessão, não há transações interativas: as do goose vão num lote atômico e a criação de atividade com limite é um comando SQL só.
 - Deploy na Vercel como Container: só `main` (produção) e `develop` (preview) fazem deploy. Na produção o app recusa subir sem Turso; no preview sem Turso usa um SQLite descartável e roda sem login. A `BASE_URL` e o commit vêm do ambiente da Vercel.
 
-[Não lançado]: https://github.com/rkenjiak/checkin/compare/v0.4.0...develop
+[Não lançado]: https://github.com/rkenjiak/checkin/compare/v0.5.0...develop
+[0.5.0]: https://github.com/rkenjiak/checkin/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/rkenjiak/checkin/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/rkenjiak/checkin/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/rkenjiak/checkin/compare/v0.1.0...v0.2.0
