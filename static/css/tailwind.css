@@ -201,6 +201,22 @@
   }
   .botao-checkin[aria-pressed="true"] { @apply border-sucesso bg-sucesso text-sobre-marca; }
 
+  /* Interruptor do editor de dia (Sim/não, UX §3.5): <button role="switch">
+     com rótulo estável ("Feito em qua, 10 dez"); o estado fica no aria-checked. */
+  .interruptor {
+    @apply flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-xl border border-borda-forte bg-superficie
+      px-4 py-2 text-left text-base font-semibold text-texto hover:bg-superficie-sutil;
+  }
+  .interruptor-trilho {
+    @apply relative inline-flex h-8 w-14 shrink-0 items-center rounded-full border-2 border-borda-forte
+      bg-superficie-sutil transition-colors duration-150;
+  }
+  .interruptor-botao {
+    @apply absolute left-1 size-5 rounded-full bg-texto-suave transition-transform duration-150;
+  }
+  .interruptor[aria-checked="true"] .interruptor-trilho { @apply border-sucesso bg-sucesso; }
+  .interruptor[aria-checked="true"] .interruptor-botao { @apply translate-x-6 bg-sobre-marca; }
+
   /* Valor rápido: rótulo livre vindo da atividade ("+250 ml", "+5", "+0,5 h") */
   .chip-rapido {
     @apply inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center whitespace-nowrap rounded-xl

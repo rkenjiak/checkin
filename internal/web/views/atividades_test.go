@@ -293,7 +293,7 @@ func TestCalendario(t *testing.T) {
 	op := OpAtividade{Atividade: a, Hoje: dia16, Historico: domain.MontarHistorico(a, nil, r, dia16, dia16)}
 	html := renderizar(t, Calendario(op))
 	contemTodos(t, html,
-		`<a href="/atividades/2/dias/2026-12-10" class="dia" aria-label="10 de dezembro, quinta-feira: parcial, 1.250 de 2.000 ml" data-estado="parcial">`,
+		`<a href="/atividades/2/dias/2026-12-10" class="dia" aria-label="10 de dezembro, quinta-feira: parcial, 1.250 de 2.000 ml" data-estado="parcial" hx-get="/atividades/2/dias/2026-12-10" hx-swap="innerHTML" hx-sync="#folha-conteudo:replace" hx-target="#folha-conteudo" id="dia-2026-12-10">`,
 		`aria-label="9 de dezembro, quarta-feira: feito, 2.000 de 2.000 ml" data-estado="feito"`,
 		`aria-label="11 de dezembro, sexta-feira: não cumprido, 0 de 2.000 ml" data-estado="nao-cumprido"`,
 		`aria-current="date" aria-label="Hoje, 16 de dezembro, quarta-feira: parcial, 500 de 2.000 ml"`,

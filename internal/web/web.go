@@ -84,6 +84,8 @@ func Handler(d Deps) http.Handler {
 	mux.Handle("POST /atividades/{id}/excluir", p(h.ExcluirAtividade))
 	mux.Handle("POST /atividades/{id}/checkin", p(h.Checkin))
 	mux.Handle("GET /atividades/{id}/registrar", p(h.Registrar))
+	mux.Handle("GET /atividades/{id}/dias/{data}", p(h.EditorDia))
+	mux.Handle("POST /atividades/{id}/dias/{data}", p(h.SalvarDia))
 
 	// Administração (só admin; não admin recebe 404 em qualquer método, sem
 	// vazar 405/Allow sobre a existência das rotas)

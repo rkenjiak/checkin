@@ -22,6 +22,7 @@ const (
 	idNavAnterior        = "nav-mes-anterior"
 	idNavProximo         = "nav-mes-proximo"
 	idNumeros            = "numeros-atividade"
+	idBlocoHoje          = "hoje-atividade"
 	EventoCheckinGravado = "checkin-gravado"
 )
 
@@ -234,6 +235,10 @@ func (c celula) atributos() templ.Attributes {
 	}
 	if c.Link {
 		attrs["aria-label"] = c.rotulo()
+		attrs["id"] = idDia(c.Data)
+		for k, v := range AlvoFolha(URLDia(c.Atividade.ID, c.Data)) {
+			attrs[k] = v
+		}
 	}
 	return attrs
 }

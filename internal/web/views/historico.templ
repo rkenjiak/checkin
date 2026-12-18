@@ -43,7 +43,7 @@ templ PaginaAtividade(p Pagina, o OpAtividade) {
 			</div>
 			<div class="grid gap-6 lg:grid-cols-[2fr_1fr] lg:grid-rows-[auto_1fr] lg:items-start">
 				<div class="space-y-4 lg:col-start-2 lg:row-start-1">
-					@blocoHoje(o)
+					@blocoHoje(o, false)
 					@numerosAtividade(o, false)
 				</div>
 				<div class="lg:col-start-1 lg:row-span-2 lg:row-start-1">
@@ -57,9 +57,17 @@ templ PaginaAtividade(p Pagina, o OpAtividade) {
 
 // blocoHoje é o card de hoje da atividade, com o mesmo controle da Hoje (o
 // check-in com htmx troca o card ou o corpo dele, como lá). Arquivada: só o
-// progresso, sem controle.
-templ blocoHoje(o OpAtividade) {
-	<section aria-labelledby="bloco-hoje" class="space-y-2">
+// progresso, sem controle. oob: depois de salvar no editor de dia (o selo
+// da sequência e, se o dia é hoje, o total).
+templ blocoHoje(o OpAtividade, oob bool) {
+	<section
+		id={ idBlocoHoje }
+		aria-labelledby="bloco-hoje"
+		class="space-y-2"
+		if oob {
+			hx-swap-oob="true"
+		}
+	>
 		<h2 id="bloco-hoje" class="titulo-secao">Hoje</h2>
 		if o.Atividade.Arquivada() {
 			{{ c := o.card() }}
@@ -140,7 +148,7 @@ templ Calendario(o OpAtividade) {
 				@setaMes(o, c.Proximo, true)
 			</span>
 		</div>
-		@corpoCalendario(o)
+		@corpoCalendario(o, false)
 	</section>
 }
 
@@ -159,10 +167,18 @@ templ setaMes(o OpAtividade, mes domain.Data, proximo bool) {
 	}
 }
 
-// corpoCalendario: a tabela e a legenda do mês.
-templ corpoCalendario(o OpAtividade) {
+// corpoCalendario: a tabela e a legenda do mês. oob: depois de salvar no
+// editor de dia.
+templ corpoCalendario(o OpAtividade, oob bool) {
 	{{ c := o.Historico.Calendario }}
-	<div id={ IDCalendario } class="space-y-3" { o.atributosCalendario()... }>
+	<div
+		id={ IDCalendario }
+		class="space-y-3"
+		{ o.atributosCalendario()... }
+		if oob {
+			hx-swap-oob="true"
+		}
+	>
 		<table class="calendario-tabela" aria-labelledby={ idTituloMes }>
 			<thead>
 				<tr>
@@ -207,7 +223,7 @@ templ corpoCalendario(o OpAtividade) {
 }
 
 // celulaDia: <a class="dia"> com o rótulo completo até hoje (abre o editor
-// do dia); futuro (e arquivada) sem link, só o número, sem opacidade. Cada
+// do dia: na folha com htmx, como página sem JS); futuro (e arquivada) sem link, só o número, sem opacidade. Cada
 // estado tem forma e ícone próprios (IDENTIDADE_VISUAL §8).
 templ celulaDia(c celula) {
 	if c.Link {
@@ -286,7 +302,7 @@ templ legendaCalendario(o OpAtividade) {
 // na página (recarga: o corpo e os números por OOB; o mês não muda).
 templ RespostaCalendario(o OpAtividade, recarga bool) {
 	{{ c := o.Historico.Calendario }}
-	@corpoCalendario(o)
+	@corpoCalendario(o, false)
 	if recarga {
 		@numerosAtividade(o, true)
 	} else {
