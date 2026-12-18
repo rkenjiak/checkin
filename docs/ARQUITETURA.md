@@ -257,8 +257,9 @@ Só `GET` e `POST`, para que tudo funcione também sem JavaScript.
   [REQUISITOS.md](REQUISITOS.md#86-acesso-e-administração).
 - **Produção recusa iniciar sem auth**: com `APP_ENV=production`, sem
   `GOOGLE_CLIENT_ID` o processo sai com erro, a menos que `ALLOW_NO_AUTH=true`
-  (ex.: atrás de uma VPN ou de um proxy com autenticação própria). Também
-  exige `AUTH_SECRET` com 32+ caracteres quando o Google está ativo.
+  (ex.: atrás de uma VPN ou de um proxy com autenticação própria). Na produção
+  da Vercel (`VERCEL_ENV=production`), `ALLOW_NO_AUTH=true` é sempre recusada.
+  Também exige `AUTH_SECRET` com 32+ caracteres quando o Google está ativo.
 - **Modo sem auth** (dev, ou `ALLOW_NO_AUTH=true`): um usuário local
   (`local@checkin.local`) é criado na subida e usado em todas as requisições;
   ele é admin.
@@ -706,12 +707,14 @@ O commit do `/health` vem de `VERCEL_GIT_COMMIT_SHA`; a versão, da última rele
   **segundo** banco Turso (ex. `checkin-preview`) ao ambiente Preview. Nunca o
   de produção, porque o preview roda as migrações da `develop`.
 - **Sem login no preview**: o preview roda com `ALLOW_NO_AUTH=true` (usuário
-  local único), definida **só no ambiente Preview**. As variáveis do Google
-  (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`) e `ADMIN_EMAILS` ficam **só em
-  Production**: se `GOOGLE_CLIENT_ID` chegar ao preview, o login com Google
-  liga e o callback não bate com o domínio. Quem barra o acesso ao preview é a
-  Deployment Protection da Vercel (Vercel Authentication), que precisa ficar
-  ligada; sem ela, qualquer um com o link usa o app.
+  local único), definida **só no ambiente Preview** (na produção da Vercel,
+  `VERCEL_ENV=production`, o app recusa subir se `ALLOW_NO_AUTH=true` estiver
+  definida). As variáveis do Google (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`)
+  e `ADMIN_EMAILS` ficam **só em Production**: se `GOOGLE_CLIENT_ID` chegar ao
+  preview, o login com Google liga e o callback não bate com o domínio. Quem
+  barra o acesso ao preview é a Deployment Protection da Vercel (Vercel
+  Authentication), que precisa ficar ligada; sem ela, qualquer um com o link usa
+  o app.
 
 **Docker/VPS**: a imagem final é `distroless/static` (sem shell), roda como
 `nonroot`, escuta em `$PORT` (8080) e, sem `TURSO_DATABASE_URL`, guarda o banco

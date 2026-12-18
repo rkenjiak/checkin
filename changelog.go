@@ -4,8 +4,8 @@ package checkin
 import _ "embed"
 
 // Changelog é o CHANGELOG.md, mostrado em /novidades (link "Novidades" da
-// Conta). Embutido no binário: o repositório é privado e o app não depende
-// de rede para mostrá-lo.
+// Conta). Embutido no binário para o app não depender de rede ao exibi-lo
+// (inclusive offline no PWA).
 //
 //go:embed CHANGELOG.md
 var Changelog string

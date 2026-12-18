@@ -100,7 +100,9 @@ O back-merge de um hotfix costuma conflitar no `CHANGELOG.md` (a `develop` tem
 os próprios itens em [Não lançado]). Resolva mantendo os dois: os itens da
 `develop` em [Não lançado] e a seção nova do hotfix logo abaixo.
 
-## Limitações conhecidas
+## Proteção de branches
 
-- Proteção de branch e rulesets em repositório **privado** exigem GitHub Pro.
-  No plano gratuito, a regra "só por PR com CI verde" é combinada, não forçada.
+- `main`: PR obrigatório com os checks do `ci.yml` verdes, sem force-push e sem
+  deleção.
+- `develop`: sem force-push e sem deleção (sem exigir PR para que o back-merge
+  automático de `release.yml` via `GITHUB_TOKEN` continue funcionando).
