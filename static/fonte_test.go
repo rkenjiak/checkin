@@ -81,6 +81,9 @@ func TestFonte_FontFaceUsaAURLDoPreload(t *testing.T) {
 			t.Errorf("@font-face sem %q: %s", s, bloco)
 		}
 	}
+	if strings.Count(css, "@font-face{") != 1 {
+		t.Error("o app.css deve ter exatamente um @font-face (o da fonte com preload)")
+	}
 	if strings.Count(css, "plus-jakarta-sans.woff2") != 1 {
 		t.Error("o app.css deve referenciar o woff2 uma única vez (só no @font-face)")
 	}
