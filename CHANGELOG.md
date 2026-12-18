@@ -13,6 +13,8 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ## [Não lançado]
 
+## [0.7.0] - 2026-12-18
+
 ### Adicionado
 
 - **Sem internet**: o app instalado agora abre a página "Você está sem internet." com [Tentar de novo] quando não há conexão, em vez da tela de erro do navegador, e recarrega sozinho quando a rede volta. Uma faixa no topo avisa quando a conexão cai ("Conexão de volta." ao voltar), e um check-in que não chegou ao servidor mostra "Sem conexão. Tente de novo." sem mudar o card. Nenhuma página com seus dados fica guardada no aparelho, e sair limpa o que o navegador tinha em cache.
@@ -116,7 +118,8 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 - Banco Turso/libSQL remoto (`TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`); o SQLite em arquivo continua para dev e Docker/VPS. Como o Turso por HTTP não guarda sessão, não há transações interativas: as do goose vão num lote atômico e a criação de atividade com limite é um comando SQL só.
 - Deploy na Vercel como Container: só `main` (produção) e `develop` (preview) fazem deploy. Na produção o app recusa subir sem Turso; no preview sem Turso usa um SQLite descartável e roda sem login. A `BASE_URL` e o commit vêm do ambiente da Vercel.
 
-[Não lançado]: https://github.com/rkenjiak/checkin/compare/v0.6.0...develop
+[Não lançado]: https://github.com/rkenjiak/checkin/compare/v0.7.0...develop
+[0.7.0]: https://github.com/rkenjiak/checkin/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/rkenjiak/checkin/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/rkenjiak/checkin/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/rkenjiak/checkin/compare/v0.3.0...v0.4.0
