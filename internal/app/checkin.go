@@ -235,7 +235,7 @@ func (s *Servico) RegistrarCheckin(ctx context.Context, usuarioID int64, a domai
 	res.ResumoMudou = resumoAntes != res.Depois.Resumo
 	res.Eventos = eventos(transicao{
 		diaFechado:    res.TemCard && res.Fechou == domain.FechouDia,
-		semanaFechada: !semanaAntes && semanaDepois,
+		semanaFechada: res.TemCard && !semanaAntes && semanaDepois,
 		novoRecorde:   res.TemCard && novoRecorde(res.SequenciaAntes, res.Card.Sequencia),
 		tudoFeito:     c.Data == hoje && !res.Antes.Resumo.TudoFeito() && res.Depois.Resumo.TudoFeito(),
 	})
