@@ -146,26 +146,3 @@ func situacao(e domain.EstadoDia, m domain.Meta, d domain.Data) string {
 	}
 	return situacaoSemRegistro
 }
-
-// progressoTexto é o progresso do dia em pt-BR, com os números e a unidade
-// cadastrada, como na Hoje: "1.250 de 2.000 ml", "Feito", "3 copos", "Sem registro".
-func progressoTexto(a domain.Atividade, m domain.Meta, v domain.Centesimos) string {
-	if a.Tipo == domain.TipoSimNao {
-		if v >= domain.ValorFeito {
-			return "Feito"
-		}
-		return "Sem registro"
-	}
-	u := a.UnidadeExibida()
-	if m.Modo == domain.MetaSemMeta {
-		if v == 0 {
-			return "Sem registro"
-		}
-		return v.ComUnidade(u)
-	}
-	s := v.String() + " de " + m.AlvoDia.ComUnidade(u)
-	if v > m.AlvoDia { // acima do alvo, como na Hoje
-		s += " ✓"
-	}
-	return s
-}

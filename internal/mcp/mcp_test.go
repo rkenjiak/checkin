@@ -3,6 +3,7 @@ package mcp_test
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"flag"
 	"io"
@@ -43,6 +44,7 @@ const segredo = "segredo-de-teste-com-32-caracteres-ou-mais"
 type ambiente struct {
 	t         *testing.T
 	ctx       context.Context
+	db        *sql.DB
 	store     *store.Store
 	consultas *atomic.Int64
 	agora     *atomic.Pointer[time.Time]
@@ -55,7 +57,8 @@ type ambiente struct {
 }
 
 type opcoes struct {
-	semAuth bool // modo sem autenticação (ALLOW_NO_AUTH): ana é o usuário local
+	semAuth bool      // modo sem autenticação (ALLOW_NO_AUTH): ana é o usuário local
+	log     io.Writer // nil = descarta
 }
 
 func novoAmbiente(t *testing.T, o opcoes) *ambiente {
@@ -69,7 +72,7 @@ func novoAmbiente(t *testing.T, o opcoes) *ambiente {
 	if _, err := store.Migrar(ctx, sqlDB); err != nil {
 		t.Fatal(err)
 	}
-	a := &ambiente{t: t, ctx: ctx, consultas: new(atomic.Int64), agora: new(atomic.Pointer[time.Time])}
+	a := &ambiente{t: t, ctx: ctx, db: sqlDB, consultas: new(atomic.Int64), agora: new(atomic.Pointer[time.Time])}
 	a.agora.Store(&inicio)
 	relogio := func() time.Time { return *a.agora.Load() }
 	a.store = store.Novo(sqlDB).ComRelogio(relogio).ComContador(a.consultas)
@@ -92,6 +95,9 @@ func novoAmbiente(t *testing.T, o opcoes) *ambiente {
 	deps := web.Deps{
 		Store: a.store, Sessoes: a.sessoes, Log: slog.New(slog.DiscardHandler),
 		Versao: "teste", Agora: relogio,
+	}
+	if o.log != nil {
+		deps.Log = slog.New(slog.NewTextHandler(o.log, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	}
 	if o.semAuth {
 		deps.UsuarioLocal = &a.ana
@@ -428,6 +434,8 @@ func TestVerDia(t *testing.T) {
 	a.definir(a.ana, agua, 2000_00, ontem, ontem.SomarDias(-1))
 	a.definir(a.ana, corrida, 5_20, hoje)
 	a.definir(a.ana, ler, domain.ValorFeito, ontem.SomarDias(-1))
+	daBia := a.atividade(a.bia, domain.EntradaAtividade{Nome: "Da Bia", Tipo: "SIM_NAO", ModoMeta: "DIARIA"})
+	a.definir(a.bia, daBia, domain.ValorFeito, hoje)
 
 	chave, _ := a.chave(a.ana, domain.EscopoLeitura, domain.Validade1Ano)
 	s := a.sessao(chave)
@@ -441,20 +449,16 @@ func TestVerDia(t *testing.T) {
 	if out["data_consultada"] != "2026-12-18" {
 		t.Errorf("data_consultada = %v", out["data_consultada"])
 	}
-	itens := map[string]map[string]any{}
-	for _, secao := range []string{"para_hoje", "fora_de_hoje"} {
-		for _, it := range out[secao].([]any) {
-			m := it.(map[string]any)
-			m["_secao"] = secao
-			itens[m["nome"].(string)] = m
-		}
+	itens := indexarItens(out)
+	if len(itens) != 5 {
+		t.Errorf("ver_dia: %d atividades, quero as 5 da Ana", len(itens))
+	}
+	if _, tem := itens["Da Bia"]; tem {
+		t.Error("ver_dia mostrou a atividade de outro usuário")
 	}
 	ag := itens["Beber água"]
-	if ag["total"] != 1250.0 || ag["progresso_texto"] != "1.250 de 2.000 ml" || ag["situacao"] != "pendente" && ag["situacao"] != "parcial" {
+	if ag["total"] != 1250.0 || ag["progresso_texto"] != "1.250 de 2.000 ml" || ag["situacao"] != "parcial" {
 		t.Errorf("água: %v", ag)
-	}
-	if ag["situacao"] != "parcial" {
-		t.Errorf("água situacao = %v, quero parcial", ag["situacao"])
 	}
 	if mv := ag["meta_vigente"].(map[string]any); mv["modo"] != "DIARIA" || mv["alvo_dia"] != 2000.0 {
 		t.Errorf("água meta_vigente = %v", mv)
@@ -495,23 +499,24 @@ func TestVerDia(t *testing.T) {
 
 	// Ontem: "não cumprido" e "sem registro" distintos; sem centésimos.
 	_, out = chamar(t, s, "ver_dia", map[string]any{"data": "2026-12-17"})
-	for _, it := range out["para_hoje"].([]any) {
-		m := it.(map[string]any)
-		switch m["nome"] {
-		case "Ler":
-			if m["situacao"] != "nao_cumprido" {
-				t.Errorf("ler ontem = %v, quero nao_cumprido", m["situacao"])
-			}
-		case "Beber água":
-			if m["situacao"] != "feito" || m["total"] != 2000.0 {
-				t.Errorf("água ontem = %v", m)
-			}
+	deOntem := indexarItens(out)
+	for _, q := range []struct{ nome, secao, situacao string }{
+		{"Ler", "para_hoje", "nao_cumprido"},
+		{"Beber água", "para_hoje", "feito"},
+		{"Corrida", "para_hoje", "sem_registro"}, // Sem meta: sempre para o dia
+		{"Piano", "fora_de_hoje", "nao_programado"},
+	} {
+		m, ok := deOntem[q.nome]
+		if !ok {
+			t.Errorf("ontem: %s não veio em %v", q.nome, out)
+			continue
+		}
+		if m["_secao"] != q.secao || m["situacao"] != q.situacao {
+			t.Errorf("ontem: %s em %v/%v, quero %s/%s", q.nome, m["_secao"], m["situacao"], q.secao, q.situacao)
 		}
 	}
-	for _, it := range out["fora_de_hoje"].([]any) {
-		if m := it.(map[string]any); m["nome"] == "Corrida" && m["situacao"] != "sem_registro" {
-			t.Errorf("corrida ontem = %v, quero sem_registro", m["situacao"])
-		}
+	if ag := deOntem["Beber água"]; ag["total"] != 2000.0 || ag["progresso_texto"] != "2.000 de 2.000 ml" {
+		t.Errorf("água ontem = %v", ag)
 	}
 
 	// O texto equivale ao structuredContent.
@@ -539,6 +544,20 @@ func TestVerDia(t *testing.T) {
 			t.Errorf("data %q: %v %v", d, res.IsError, out)
 		}
 	}
+}
+
+// indexarItens indexa por nome os itens das duas seções de ver_dia, com a
+// seção em "_secao".
+func indexarItens(out map[string]any) map[string]map[string]any {
+	itens := map[string]map[string]any{}
+	for _, secao := range []string{"para_hoje", "fora_de_hoje"} {
+		for _, it := range out[secao].([]any) {
+			m := it.(map[string]any)
+			m["_secao"] = secao
+			itens[m["nome"].(string)] = m
+		}
+	}
+	return itens
 }
 
 // ver_dia em até 3 consultas (RNF-04) e nenhuma de autenticação com o cache
@@ -718,4 +737,174 @@ func TestParalelo(t *testing.T) {
 		})
 	}
 	wg.Wait()
+}
+
+// Corpo acima de 64 KiB, mesmo com chave válida: 413.
+func TestCorpoGrande(t *testing.T) {
+	a := novoAmbiente(t, opcoes{})
+	chave, _ := a.chave(a.ana, domain.EscopoEscrita, domain.Validade1Ano)
+	for _, cs := range []struct {
+		tamanho int
+		quer    int
+	}{{mcp.MaxCorpo + 1, http.StatusRequestEntityTooLarge}, {mcp.MaxCorpo - 1024, http.StatusOK}} {
+		prefixo := `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"x":"`
+		sufixo := `"}}}`
+		corpo := prefixo + strings.Repeat("a", cs.tamanho-len(prefixo)-len(sufixo)) + sufixo
+		req, err := http.NewRequestWithContext(a.ctx, http.MethodPost, a.srv.URL+mcp.Caminho, strings.NewReader(corpo))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+chave)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		req.Header.Set("MCP-Protocol-Version", "2025-06-18")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != cs.quer {
+			t.Errorf("corpo de %d bytes: status %d, quero %d", len(corpo), resp.StatusCode, cs.quer)
+		}
+	}
+}
+
+// Banco fora do ar: com o cache da chave frio, 503 com Retry-After (nunca
+// 401, que faria o cliente descartar a chave); com o cache quente, a tool
+// falha com INDISPONIVEL sem expor o erro interno.
+func TestBancoForaDoAr(t *testing.T) {
+	a := novoAmbiente(t, opcoes{})
+	a.atividade(a.ana, domain.EntradaAtividade{Nome: "Água", Tipo: "SIM_NAO", ModoMeta: "DIARIA"})
+	quente, _ := a.chave(a.ana, domain.EscopoLeitura, domain.Validade1Ano)
+	fria, _ := a.chave(a.ana, domain.EscopoLeitura, domain.Validade1Ano)
+	s := a.sessao(quente)
+	chamar(t, s, "ver_dia", nil) // cache da chave, allow list e último uso
+	if err := a.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	resp := a.postar(http.Header{"Authorization": {"Bearer " + fria}})
+	corpo, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusServiceUnavailable || resp.Header.Get("Retry-After") == "" {
+		t.Errorf("cache frio: %d Retry-After=%q, quero 503 com Retry-After", resp.StatusCode, resp.Header.Get("Retry-After"))
+	}
+	if !strings.Contains(string(corpo), `"INDISPONIVEL"`) || strings.Contains(string(corpo), "sql") {
+		t.Errorf("cache frio: corpo %s", corpo)
+	}
+
+	res, out := chamar(t, s, "ver_dia", nil)
+	if !res.IsError || out["erro"].(map[string]any)["codigo"] != "INDISPONIVEL" {
+		t.Fatalf("cache quente: %v %v", res.IsError, out)
+	}
+	tudo, _ := json.Marshal(res)
+	if strings.Contains(string(tudo), "sql") || strings.Contains(string(tudo), "closed") {
+		t.Errorf("erro interno exposto: %s", tudo)
+	}
+}
+
+// Entre 00h UTC e 00h de São Paulo, hoje ainda é o dia de São Paulo (RN-01).
+func TestViradaDoDiaUTC(t *testing.T) {
+	a := novoAmbiente(t, opcoes{})
+	agua := a.atividade(a.ana, domain.EntradaAtividade{Nome: "Água", Tipo: "SIM_NAO", ModoMeta: "DIARIA"})
+	a.definir(a.ana, agua, domain.ValorFeito, hoje)
+	madrugadaUTC := time.Date(2026, 12, 19, 1, 30, 0, 0, time.UTC) // 22h30 de 18/12 em São Paulo
+	a.agora.Store(&madrugadaUTC)
+	chave, _ := a.chave(a.ana, domain.EscopoLeitura, domain.Validade1Ano)
+	s := a.sessao(chave)
+
+	_, out := chamar(t, s, "ver_dia", nil)
+	cal := out["calendario"].(map[string]any)
+	if cal["hoje"] != "2026-12-18" || cal["dia_semana_hoje"] != "sexta-feira" || cal["ontem"] != "2026-12-17" || out["data_consultada"] != "2026-12-18" {
+		t.Errorf("calendario às 01h30 UTC = %v (data_consultada %v)", cal, out["data_consultada"])
+	}
+	if it := indexarItens(out)["Água"]; it["situacao"] != "feito" {
+		t.Errorf("água = %v, quero o registro de 18/12", it)
+	}
+	if res, out := chamar(t, s, "ver_dia", map[string]any{"data": "2026-12-19"}); !res.IsError || out["erro"].(map[string]any)["codigo"] != "DATA_INVALIDA" {
+		t.Errorf("19/12 (o dia em UTC) aceito como hoje: %v", out)
+	}
+	if _, out := chamar(t, s, "ver_historico", nil); out["fim"] != "2026-12-18" {
+		t.Errorf("ver_historico fim = %v, quero 2026-12-18", out["fim"])
+	}
+}
+
+// Um período que atravessa a troca de meta: as duas versões em
+// metas_no_periodo e cada dia julgado com a meta da época (RN-14, RN-15).
+func TestVerHistoricoMetaDaEpoca(t *testing.T) {
+	a := novoAmbiente(t, opcoes{})
+	copos := a.atividade(a.ana, domain.EntradaAtividade{Nome: "Copos", Tipo: "CONTAGEM", ModoMeta: "DIARIA", AlvoDia: "5"})
+	troca := hoje.SomarDias(-2) // meta nova (8) desde 16/12
+	d, erros := domain.ValidarAtividade(domain.EntradaAtividade{Nome: "Copos", Tipo: "CONTAGEM", ModoMeta: "DIARIA", AlvoDia: "8"})
+	if erros != nil {
+		t.Fatal(erros)
+	}
+	if _, err := a.store.AtualizarAtividade(a.ctx, a.ana.ID, copos.ID, d, troca); err != nil {
+		t.Fatal(err)
+	}
+	a.definir(a.ana, copos, 6_00, hoje.SomarDias(-3), ontem) // 6 cumpre 5, não cumpre 8
+	chave, _ := a.chave(a.ana, domain.EscopoLeitura, domain.Validade1Ano)
+	s := a.sessao(chave)
+
+	_, out := chamar(t, s, "ver_historico", map[string]any{"atividade_id": copos.ID})
+	h := out["atividades"].([]any)[0].(map[string]any)
+	ms := h["metas_no_periodo"].([]any)
+	if len(ms) != 2 {
+		t.Fatalf("metas_no_periodo = %v, quero 2 versões", ms)
+	}
+	velha, nova := ms[0].(map[string]any), ms[1].(map[string]any)
+	if velha["ate"] != "2026-12-16" || velha["meta"].(map[string]any)["alvo_dia"] != 5.0 {
+		t.Errorf("versão anterior = %v", velha)
+	}
+	if nova["desde"] != "2026-12-16" || nova["ate"] != nil || nova["meta"].(map[string]any)["alvo_dia"] != 8.0 {
+		t.Errorf("versão atual = %v", nova)
+	}
+	dias := map[string]map[string]any{}
+	for _, d := range h["dias"].([]any) {
+		m := d.(map[string]any)
+		dias[m["data"].(string)] = m
+	}
+	if d := dias["2026-12-15"]; d["situacao"] != "feito" || d["alvo_vigente"] != 5.0 || d["total"] != 6.0 {
+		t.Errorf("15/12 (meta 5) = %v", d)
+	}
+	if d := dias["2026-12-17"]; d["situacao"] != "parcial" || d["alvo_vigente"] != 8.0 || d["total"] != 6.0 {
+		t.Errorf("17/12 (meta 8) = %v", d)
+	}
+	if h["cumpridos_no_periodo"] != 1.0 {
+		t.Errorf("cumpridos_no_periodo = %v, quero 1", h["cumpridos_no_periodo"])
+	}
+}
+
+// O go-sdk só loga Warn ou acima (no stateless ele loga em Info cada sessão
+// temporária); os logs do app continuam todos.
+func TestLogDoSDK(t *testing.T) {
+	var buf safeBuffer
+	a := novoAmbiente(t, opcoes{log: &buf})
+	chave, _ := a.chave(a.ana, domain.EscopoLeitura, domain.Validade1Ano)
+	chamar(t, a.sessao(chave), "ver_dia", nil)
+	log := buf.String()
+	for _, trecho := range []string{"server connecting", "session connected", "disconnected"} {
+		if strings.Contains(log, trecho) {
+			t.Errorf("log do SDK em Info: %q\n%s", trecho, log)
+		}
+	}
+	if !strings.Contains(log, "caminho=/mcp") {
+		t.Errorf("a linha de requisição do app sumiu:\n%s", log)
+	}
+}
+
+type safeBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *safeBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *safeBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
 }

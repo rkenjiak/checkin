@@ -157,8 +157,10 @@ aceitando qualquer data válida para leitura.
     com: `atividade_id`, `nome`, `tipo`, `unidade`, `valores_rapidos` (números),
     `meta_vigente` (objeto discriminado), `tem_registro` (bool), `total`
     (bool em `SIM_NAO`; number em `CONTAGEM`/`QUANTIDADE`), `progresso_texto`
-    (pt-BR do domínio), `situacao` (`feito` | `parcial` | `nao_cumprido` |
-    `pendente` | `extra` | `nao_programado` | `sem_registro`),
+    (pt-BR do domínio, `Atividade.ProgressoDia`, o mesmo da Hoje:
+    `"1.250 de 2.000 ml"`, `"5,2 km"`, `"Feito"`, `"Sem registro"`),
+    `situacao` (`feito` | `parcial` | `nao_cumprido` | `pendente` | `extra` |
+    `nao_programado` | `sem_registro`),
     `progresso_semana` (só em `SEMANAL`: `{ dias_cumpridos, vezes_semana, cumprida }`),
     `sequencia` (`{ valor, unidade, em_risco, recorde }` ou `null` em `SEM_META`;
     `unidade`: `dias` em `DIARIA`, `semanas` em `SEMANAL`, `dias_programados`
@@ -167,7 +169,8 @@ aceitando qualquer data válida para leitura.
     `null` em `SIM_NAO`. `situacao` vem do estado do dia do calendário, com a
     meta da época: o neutro vira `nao_programado` num dia que os `DIAS_FIXOS`
     não pedem e `sem_registro` nos demais. `resumo.texto`: `"2 de 3 feitas."`,
-    `"Tudo feito hoje."` ou `"Nenhuma atividade com meta para este dia."`.
+    `"Tudo feito hoje."`, `"Tudo feito neste dia."` (data diferente de hoje)
+    ou `"Nenhuma atividade com meta para este dia."`.
 - **Orçamento de consultas:** ≤ 3 consultas ao banco (mesmo orçamento da tela
   Hoje, RNF-04) + 0 de autenticação com cache quente.
 

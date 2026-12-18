@@ -206,7 +206,7 @@ func itemDiaDe(c domain.CardHoje, e domain.EstadoDia, dia domain.Data) itemDia {
 		MetaVigente:    metaDe(a.Tipo, c.Meta),
 		TemRegistro:    c.Valor > 0,
 		Total:          total(a.Tipo, c.Valor),
-		ProgressoTexto: progressoTexto(a, c.Meta, c.Valor),
+		ProgressoTexto: a.ProgressoDia(c.Meta, c.Valor),
 		Situacao:       situacao(e, c.Meta, dia),
 		Sequencia:      sequenciaDe(c.Sequencia),
 	}

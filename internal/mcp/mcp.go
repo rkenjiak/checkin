@@ -52,6 +52,7 @@ type Servidor struct {
 	app    *app.Servico
 	tokens *auth.Tokens
 	log    *slog.Logger
+	logSDK *slog.Logger // só Warn ou acima (ver logDoSDK)
 
 	leitura, escrita *sdk.Server
 	sdk              http.Handler // transporte do SDK, atrás do Bearer
@@ -67,7 +68,7 @@ func Novo(d Deps) *Servidor {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	s := &Servidor{app: d.App, tokens: d.Tokens, log: log}
+	s := &Servidor{app: d.App, tokens: d.Tokens, log: log, logSDK: logDoSDK(log)}
 	s.leitura = s.novoServidor(d.Versao, domain.EscopoLeitura)
 	s.escrita = s.novoServidor(d.Versao, domain.EscopoEscrita)
 
@@ -79,7 +80,7 @@ func Novo(d Deps) *Servidor {
 		// o vetor não se aplica (docs/MCP.md §2).
 		DisableLocalhostProtection: true,
 		MaxRequestBodyBytes:        MaxCorpo,
-		Logger:                     log,
+		Logger:                     s.logSDK,
 	})
 	// O SDK só leva o TokenInfo às tools (RequestExtra) quando o
 	// RequireBearerToken dele o põe no contexto. A chave já foi conferida em
@@ -99,12 +100,38 @@ func (s *Servidor) novoServidor(versao string, escopo domain.EscopoChave) *sdk.S
 	}
 	srv := sdk.NewServer(&sdk.Implementation{Name: "checkin", Title: "CheckIn", Version: versao}, &sdk.ServerOptions{
 		Instructions: Instrucoes(escopo),
-		Logger:       s.log,
+		Logger:       s.logSDK,
 		Capabilities: &sdk.ServerCapabilities{Tools: &sdk.ToolCapabilities{}},
 	})
 	s.registrarLeitura(srv)
 	// CI-37: if escopo.PodeEscrever() { s.registrarEscrita(srv) }
 	return srv
+}
+
+// logDoSDK é o log do go-sdk: só Warn ou acima. No modo stateless ele
+// registra em Info, em inglês, a abertura e o fim de uma sessão temporária a
+// cada POST ("server connecting", "session connected", "disconnected"),
+// o que só repete a linha de requisição do mw.Log.
+func logDoSDK(log *slog.Logger) *slog.Logger {
+	return slog.New(apartirDe{Handler: log.Handler(), min: slog.LevelWarn})
+}
+
+// apartirDe descarta os registros abaixo de min.
+type apartirDe struct {
+	slog.Handler
+	min slog.Level
+}
+
+func (h apartirDe) Enabled(ctx context.Context, l slog.Level) bool {
+	return l >= h.min && h.Handler.Enabled(ctx, l)
+}
+
+func (h apartirDe) WithAttrs(as []slog.Attr) slog.Handler {
+	return apartirDe{Handler: h.Handler.WithAttrs(as), min: h.min}
+}
+
+func (h apartirDe) WithGroup(nome string) slog.Handler {
+	return apartirDe{Handler: h.Handler.WithGroup(nome), min: h.min}
 }
 
 // servidorDa escolhe o servidor pelo escopo da chave (getServer do SDK).
@@ -127,7 +154,9 @@ func (s *Servidor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	// A sessão do navegador nunca vale aqui (docs/MCP.md §3).
+	// A sessão do navegador nunca vale aqui (docs/MCP.md §3). Remove o
+	// cookie numa cópia, sem mexer na requisição recebida.
+	r = r.Clone(r.Context())
 	r.Header.Del("Cookie")
 
 	chave, ok := bearer(r)
