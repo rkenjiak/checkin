@@ -386,6 +386,11 @@ func TestInitialize(t *testing.T) {
 				t.Errorf("%s: instructions sem %q: %s", escopo, trecho, ini.Instructions)
 			}
 		}
+		escrita := strings.Contains(ini.Instructions, "registrar_checkin") && strings.Contains(ini.Instructions, "corrigir_dia")
+		soConsulta := strings.Contains(ini.Instructions, "só consulta")
+		if escrita != escopo.PodeEscrever() || soConsulta == escopo.PodeEscrever() {
+			t.Errorf("%s: instructions com escrita=%v e só consulta=%v: %s", escopo, escrita, soConsulta, ini.Instructions)
+		}
 		if ini.ServerInfo.Name != "checkin" || ini.Capabilities.Tools == nil || ini.Capabilities.Resources != nil || ini.Capabilities.Prompts != nil {
 			t.Errorf("%s: serverInfo/capabilities: %+v %+v", escopo, ini.ServerInfo, ini.Capabilities)
 		}
@@ -405,9 +410,9 @@ func TestToolsListGolden(t *testing.T) {
 			t.Fatal(err)
 		}
 		got = append(got, '\n')
-		// Até a CI-37, os dois escopos têm só as tools de leitura.
-		arquivo := filepath.Join("testdata", "tools_list.golden.json")
-		if *atualizar && escopo == domain.EscopoLeitura {
+		// LEITURA: só as 3 de leitura; ESCRITA: as 5.
+		arquivo := filepath.Join("testdata", "tools_list_"+strings.ToLower(string(escopo))+".golden.json")
+		if *atualizar {
 			if err := os.WriteFile(arquivo, got, 0o600); err != nil {
 				t.Fatal(err)
 			}

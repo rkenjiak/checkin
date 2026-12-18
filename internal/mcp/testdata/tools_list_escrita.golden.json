@@ -1,0 +1,158 @@
+[
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Corrigir dia"
+    },
+    "description": "Define o total exato de uma atividade num dia, de 2000-01-01 até hoje, substituindo o que havia (inclusive zerar), como o editor de dia do app. Use só quando a pessoa pedir para acertar ou zerar um dia (\"ontem na verdade bebi 1.800 ml\", \"zera hoje\"); para somar ao dia, use registrar_checkin. Devolve o mesmo recibo de registrar_checkin e pode trazer SEQUENCIA_RECUPERADA.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "atividade_id": {
+          "description": "ID da atividade (listar_atividades ou ver_dia).",
+          "type": "integer"
+        },
+        "data": {
+          "description": "Dia a corrigir. Formato AAAA-MM-DD, de 2000-01-01 até hoje.",
+          "type": "string"
+        },
+        "feito": {
+          "description": "Obrigatório em SIM_NAO: true = feito, false = sem registro.",
+          "type": "boolean"
+        },
+        "total": {
+          "description": "Obrigatório em CONTAGEM e QUANTIDADE: o total exato do dia, de 0 em diante (0 zera o dia), na unidade da atividade e com até 2 casas decimais (CONTAGEM: inteiro).",
+          "type": "number"
+        }
+      },
+      "required": [
+        "atividade_id",
+        "data"
+      ],
+      "type": "object"
+    },
+    "name": "corrigir_dia",
+    "title": "Corrigir dia"
+  },
+  {
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Listar atividades"
+    },
+    "description": "Lista as atividades da pessoa com ID, tipo, unidade, valores rápidos e meta atual, em ordem alfabética. Use para descobrir o atividade_id das outras tools.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "incluir_arquivadas": {
+          "description": "Inclui as arquivadas, depois das ativas; padrão: false.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "name": "listar_atividades",
+    "title": "Listar atividades"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Registrar check-in"
+    },
+    "description": "Registra um check-in em uma atividade num dia (padrão: hoje): em SIM_NAO, marca ou desmarca como feito; em CONTAGEM e QUANTIDADE, soma ou subtrai do total do dia. Devolve total_anterior e total_novo, o progresso, a situação, a sequência e os eventos de celebração. Use para \"fui na academia\", \"bebi 500 ml\", \"tira 1 copo\". Se a chamada falhar por rede ou timeout, confira com ver_dia antes de repetir um somar ou subtrair.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "acao": {
+          "description": "definir: só em SIM_NAO, com feito. somar ou subtrair: só em CONTAGEM e QUANTIDADE, com valor (subtrair para em 0).",
+          "enum": [
+            "definir",
+            "somar",
+            "subtrair"
+          ],
+          "type": "string"
+        },
+        "atividade_id": {
+          "description": "ID da atividade (listar_atividades ou ver_dia).",
+          "type": "integer"
+        },
+        "data": {
+          "description": "Dia do registro; padrão: hoje (calendario.hoje). Formato AAAA-MM-DD, de 2000-01-01 até hoje.",
+          "type": "string"
+        },
+        "feito": {
+          "description": "Só em SIM_NAO com definir: true marca como feito, false desmarca.",
+          "type": "boolean"
+        },
+        "valor": {
+          "description": "Só com somar ou subtrair: quanto somar ou tirar do total do dia, maior que 0, na unidade da atividade e com até 2 casas decimais (CONTAGEM: inteiro). Ex.: 250, 5.2.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "atividade_id",
+        "acao"
+      ],
+      "type": "object"
+    },
+    "name": "registrar_checkin",
+    "title": "Registrar check-in"
+  },
+  {
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Ver dia"
+    },
+    "description": "Mostra um dia como a tela Hoje do app: as atividades para o dia e as fora dele, o total, a situação (feito, parcial, nao_cumprido, pendente, extra, nao_programado, sem_registro), a meta vigente no dia e a sequência atual. Use para \"o que falta hoje?\" ou \"como fui ontem?\".",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "data": {
+          "description": "Dia a consultar; padrão: hoje (calendario.hoje). Formato AAAA-MM-DD, de 2000-01-01 até hoje.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "ver_dia",
+    "title": "Ver dia"
+  },
+  {
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Ver histórico"
+    },
+    "description": "Mostra dia a dia um período de até 31 dias (padrão: os últimos 7), cada dia avaliado com a meta da época, com a sequência e o recorde atuais. Sem atividade_id, traz todas as ativas e as arquivadas com registro no período. Use para retrospectivas da semana ou do mês.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "atividade_id": {
+          "description": "Só esta atividade (ativa ou arquivada); padrão: todas.",
+          "type": "integer"
+        },
+        "fim": {
+          "description": "Último dia do período; padrão: hoje. Formato AAAA-MM-DD, de 2000-01-01 até hoje.",
+          "type": "string"
+        },
+        "inicio": {
+          "description": "Primeiro dia do período; padrão: 6 dias antes do fim. Formato AAAA-MM-DD, de 2000-01-01 até hoje.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "ver_historico",
+    "title": "Ver histórico"
+  }
+]

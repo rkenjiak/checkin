@@ -268,8 +268,8 @@ Só `GET` e `POST`, para que tudo funcione também sem JavaScript.
 - **Servidor MCP e chaves de conexão (0.6.0)**:
   - **Montagem**: `POST /mcp` fica fora de `RequerUsuario` (nunca responde 303
     HTML nem aceita o cookie `checkin_sessao`), mas dentro da cadeia global
-    (`Recuperar`, `Log`, `CabecalhosSeguranca`, `CSRF`), protegido por rate
-    limit (CI-37) e verificador Bearer. O Bearer é conferido no próprio
+    (`Recuperar`, `Log`, `CabecalhosSeguranca`, `CSRF`), protegido por
+    verificador Bearer e rate limit por chave. O Bearer é conferido no próprio
     `internal/mcp` (401/503 em JSON, com o relógio do app); o
     `auth.RequireBearerToken` do SDK (`AllowMissingExpiration`, para "Sem
     vencimento") só leva a credencial já verificada às tools
@@ -287,6 +287,21 @@ Só `GET` e `POST`, para que tudo funcione também sem JavaScript.
     no miss), confere validade (`expira_em`) e **sempre** valida
     `auth.Acesso.PodeEntrar(email)` (RN-25, RN-30). Sem `resource_metadata` no
     401 enquanto houver só PAT (Q12).
+  - **Rate limit por chave (RN-34)**: em memória, por instância
+    (`golang.org/x/time/rate`, 30 req/min com rajada de 20), aplicado logo
+    depois de conferir a chave e antes de qualquer trabalho e do último uso;
+    acima disso, `429` em JSON com `Retry-After`. Limitadores ociosos são
+    varridos no máximo 1× por minuto. Com várias instâncias (serverless), o
+    limite efetivo é por instância: protege contra laço de agente e rajada,
+    não é cota exata.
+  - **Último uso em paralelo**: `RegistrarUso` roda num `sync.WaitGroup.Go`
+    junto com a requisição; o `ResponseWriter` embrulhado espera o
+    `WaitGroup` antes do primeiro byte, então nada fica rodando depois da
+    resposta (o serverless congela o processo). A gravação tem timeout
+    próprio de 5 s, para um banco pendurado não prender a requisição.
+  - **Escritas sem cancelamento**: `registrar_checkin` e `corrigir_dia` rodam
+    com `context.WithoutCancel` (limite próprio de 20 s): o cliente que
+    desiste no meio não deixa a escrita pela metade nem sem recibo no banco.
   - **`ALLOW_NO_AUTH` não abre `/mcp`**: no modo sem auth (dev/preview), o
     usuário local cria uma chave em `/conta/assistentes`. Para testar em preview
     da Vercel, o cliente envia `x-vercel-protection-bypass`.

@@ -22,10 +22,10 @@ var instrucoesEscrita = []string{
 	"Não altere metas nem preencha dias que a pessoa não mencionou.",
 }
 
-// temEscrita diz se o servidor de ESCRITA já tem as tools de escrita. Até a
-// CI-37 (registrar_checkin e corrigir_dia), os dois escopos veem só a
-// leitura, e as instruções não citam tools que não existem.
-const temEscrita = false
+// temEscrita diz se o servidor de ESCRITA tem as tools de escrita
+// (registrar_checkin e corrigir_dia); sem elas, as instruções não citam
+// tools que não existem.
+const temEscrita = true
 
 // Instrucoes são as instruções do servidor do escopo.
 func Instrucoes(escopo domain.EscopoChave) string {

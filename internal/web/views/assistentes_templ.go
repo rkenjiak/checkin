@@ -74,7 +74,7 @@ func PaginaAssistentes(p Pagina, d DadosAssistentes) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "<h1 class=\"text-2xl font-semibold\">Assistentes de IA</h1></div><div class=\"space-y-3 text-texto-secundario\"><p>Conecte o CheckIn a um assistente (como Muse ou Grokbot) para consultar e registrar check-ins conversando. Opcional.</p><p>O assistente vê e registra apenas seus dados; ele não altera nem apaga atividades. O que ele ler também passa pela empresa do assistente.</p></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "<h1 class=\"text-2xl font-semibold\">Assistentes de IA</h1></div><div class=\"space-y-3 text-texto-secundario\"><p>Conecte o CheckIn a um assistente (como o Muse) para consultar e registrar check-ins conversando. Opcional.</p><p>O assistente vê e registra apenas seus dados; ele não altera nem apaga atividades. O que ele ler também passa pela empresa do assistente.</p></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

@@ -87,7 +87,7 @@ func Handler(d Deps) http.Handler {
 	// Servidor MCP (docs/MCP.md): fora de RequerUsuario (nunca 303 nem cookie
 	// de sessão, nem no modo sem autenticação), sempre com chave de conexão.
 	// Todos os métodos vão ao handler, que responde 405 com Allow: POST.
-	mux.Handle(mcp.Caminho, mcp.Novo(mcp.Deps{App: svc, Tokens: tokens, Log: d.Log, Versao: d.Versao}))
+	mux.Handle(mcp.Caminho, mcp.Novo(mcp.Deps{App: svc, Tokens: tokens, Log: d.Log, Versao: d.Versao, Agora: d.Agora}))
 
 	// Protegidas
 	mux.Handle("GET /{$}", p(h.Hoje))
