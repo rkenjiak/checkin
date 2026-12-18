@@ -450,6 +450,8 @@ Folha com htmx; página sem JS. Nada de `hx-confirm`/`window.confirm`.
 
 Sem seletor de tema (escuro automático). PC: a mesma coluna em `max-w-xl`.
 
+**Novidades** (`/novidades`): o CHANGELOG com só a versão mais recente aberta; as anteriores ficam num `<details>` recolhido "Ver versões anteriores (N)", que some quando há uma versão só.
+
 ### 3.9.1 Administração (`/admin`, só admin)
 
 ```
@@ -698,7 +700,7 @@ Estados comuns: **padrão · hover** (só `@media (hover:hover)`) **· foco vis�
 | Chips de unidade | km, min, h, ml, L, páginas, copos, outra | "outra" revela campo (`:has`) |
 | Campo | texto, número com sufixo, textarea | erro (`aria-invalid` + `aria-describedby`); **16 px sempre** |
 | Botão | primário, secundário, fantasma, perigo, ícone | carregando (após 400 ms) |
-| Seção recolhível | "Fora de hoje", "Mais opções" | contador no `<summary>` |
+| Seção recolhível | "Fora de hoje", "Mais opções", "Ver versões anteriores" | contador no `<summary>` |
 | Estatística | número + rótulo | vazio ("—") |
 | Estado vazio | ícone + título + texto + ação | — |
 | Cartão de modelo | nome + meta | é um `<a>` |

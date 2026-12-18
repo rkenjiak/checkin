@@ -112,3 +112,12 @@ func (o OpConta) textoVersao() string {
 
 // URLNovidades é a página com o CHANGELOG.
 const URLNovidades = "/novidades"
+
+// versoesAnteriores são as versões depois da mais recente: as que a página
+// Novidades guarda no <details> "Ver versões anteriores".
+func versoesAnteriores(versoes []VersaoNovidades) []VersaoNovidades {
+	if len(versoes) < 2 {
+		return nil
+	}
+	return versoes[1:]
+}

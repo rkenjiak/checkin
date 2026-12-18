@@ -2,10 +2,12 @@ package views
 
 import (
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
 	"checkin"
+	"checkin/internal/domain"
 )
 
 const changelogTeste = `# Changelog
@@ -77,5 +79,57 @@ func TestOpConta_TextoVersao(t *testing.T) {
 		if got := o.textoVersao(); got != quero {
 			t.Errorf("%+v = %q, quero %q", o, got, quero)
 		}
+	}
+}
+
+func TestPaginaNovidades_SoUltimaVersaoAberta(t *testing.T) {
+	p := Pagina{Titulo: "Novidades", Usuario: &domain.Usuario{ID: 1, Nome: "Ana"}, Aba: AbaConta}
+	versoes := []VersaoNovidades{
+		{Titulo: "0.3.0 · 17/12/2026", Secoes: []SecaoNovidades{{Titulo: "Adicionado", Itens: []string{"Novidade recente"}}}},
+		{Titulo: "0.2.0 · 16/12/2026", Secoes: []SecaoNovidades{{Titulo: "Adicionado", Itens: []string{"Novidade antiga"}}}},
+		{Titulo: "0.1.0 · 10/12/2026", Secoes: []SecaoNovidades{{Titulo: "Corrigido", Itens: []string{"Novidade mais antiga"}}}},
+	}
+
+	html := renderizar(t, PaginaNovidades(p, versoes))
+	iDetails := strings.Index(html, "<details")
+	if iDetails < 0 {
+		t.Fatalf("sem <details> para as versões anteriores:\n%s", html)
+	}
+	if strings.Count(html, "<details") != 1 {
+		t.Errorf("quero um único <details>:\n%s", html)
+	}
+	if aberto := regexp.MustCompile(`<details[^>]*\bopen\b`); aberto.MatchString(html) {
+		t.Errorf("versões anteriores devem vir recolhidas:\n%s", html)
+	}
+	if i := strings.Index(html, "Novidade recente"); i < 0 || i > iDetails {
+		t.Errorf("a versão mais recente deve vir fora (antes) do <details>:\n%s", html)
+	}
+	resumo := html[iDetails:]
+	for _, quero := range []string{"<summary", "Ver versões anteriores (2)", "0.2.0 · 16/12/2026", "Novidade antiga", "0.1.0 · 10/12/2026", "Novidade mais antiga"} {
+		if !strings.Contains(resumo, quero) {
+			t.Errorf("dentro do <details> falta %q:\n%s", quero, resumo)
+		}
+	}
+	if strings.Index(resumo, "<summary") > strings.Index(resumo, "0.2.0") {
+		t.Errorf("<summary> deve vir antes das versões anteriores:\n%s", resumo)
+	}
+}
+
+func TestPaginaNovidades_UmaVersaoSemControle(t *testing.T) {
+	p := Pagina{Titulo: "Novidades", Usuario: &domain.Usuario{ID: 1, Nome: "Ana"}, Aba: AbaConta}
+	versoes := []VersaoNovidades{
+		{Titulo: "0.1.0 · 10/12/2026", Secoes: []SecaoNovidades{{Titulo: "Adicionado", Itens: []string{"Primeira versão"}}}},
+	}
+	html := renderizar(t, PaginaNovidades(p, versoes))
+	if !strings.Contains(html, "Primeira versão") {
+		t.Errorf("falta a única versão:\n%s", html)
+	}
+	if strings.Contains(html, "<details") || strings.Contains(html, "Ver versões anteriores") {
+		t.Errorf("com uma versão só não há controle de expansão:\n%s", html)
+	}
+
+	html = renderizar(t, PaginaNovidades(p, nil))
+	if strings.Contains(html, "<details") {
+		t.Errorf("sem versões não há controle de expansão:\n%s", html)
 	}
 }

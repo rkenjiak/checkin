@@ -13,6 +13,10 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ## [Não lançado]
 
+### Modificado
+
+- **Novidades** mostra aberta só a versão mais recente; as anteriores ficam em "Ver versões anteriores", que abre e fecha com toque ou teclado.
+
 ## [0.6.0] - 2026-12-18
 
 ### Adicionado

@@ -1,6 +1,8 @@
 package views
 
-// PaginaNovidades é /novidades: o CHANGELOG, link "Novidades" da Conta.
+// PaginaNovidades é /novidades: o CHANGELOG, link "Novidades" da Conta. Só a
+// versão mais recente aparece aberta; as anteriores ficam num <details>
+// recolhido, que nem é renderizado quando há uma versão só.
 templ PaginaNovidades(p Pagina, versoes []VersaoNovidades) {
 	@Base(p) {
 		<div class="mx-auto max-w-xl space-y-6">
@@ -9,19 +11,34 @@ templ PaginaNovidades(p Pagina, versoes []VersaoNovidades) {
 				Conta
 			}
 			<h1 class="text-2xl font-semibold">Novidades</h1>
-			for _, v := range versoes {
-				<section class="space-y-3">
-					<h2 class="text-lg font-semibold">{ v.Titulo }</h2>
-					for _, s := range v.Secoes {
-						<h3 class="text-sm font-semibold text-texto-secundario">{ s.Titulo }</h3>
-						<ul class="list-disc space-y-2 pl-5">
-							for _, item := range s.Itens {
-								<li class="break-words">{ item }</li>
-							}
-						</ul>
+			if len(versoes) > 0 {
+				@versaoNovidades(versoes[0])
+			}
+			if anteriores := versoesAnteriores(versoes); len(anteriores) > 0 {
+				<details class="group space-y-6">
+					<summary class="alvo titulo-secao cursor-pointer gap-2 rounded-lg tabular-nums">
+						@IconeChevronRight("size-4 transition-transform group-open:rotate-90")
+						Ver versões anteriores ({ len(anteriores) })
+					</summary>
+					for _, v := range anteriores {
+						@versaoNovidades(v)
 					}
-				</section>
+				</details>
 			}
 		</div>
 	}
+}
+
+templ versaoNovidades(v VersaoNovidades) {
+	<section class="space-y-3">
+		<h2 class="text-lg font-semibold">{ v.Titulo }</h2>
+		for _, s := range v.Secoes {
+			<h3 class="text-sm font-semibold text-texto-secundario">{ s.Titulo }</h3>
+			<ul class="list-disc space-y-2 pl-5">
+				for _, item := range s.Itens {
+					<li class="break-words">{ item }</li>
+				}
+			</ul>
+		}
+	</section>
 }
