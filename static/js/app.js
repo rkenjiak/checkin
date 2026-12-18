@@ -633,7 +633,9 @@ if ("serviceWorker" in navigator) {
 // esconde); com texto ao ficar offline; "Conexão de volta." por 3 s ao
 // voltar. Na /offline (<body data-offline>), a volta da rede recarrega a
 // página: a URL ainda é a que se tentou abrir.
+// A /offline não tem a faixa (a página já diz que não há rede).
 const DURACAO_FAIXA_ONLINE = 3000;
+const TEXTO_FAIXA_OFFLINE = "Você está sem internet. Os check-ins não serão salvos até a conexão voltar.";
 let timerFaixa = null;
 
 function atualizarFaixa(texto) {
@@ -643,30 +645,27 @@ function atualizarFaixa(texto) {
   faixa.textContent = texto;
 }
 
-window.addEventListener("offline", () => {
-  atualizarFaixa("Você está sem internet. Os check-ins não serão salvos até a conexão voltar.");
-});
+// Faixa conforme navigator.onLine agora: na carga e na volta do bfcache
+// (a página congelada perdeu os eventos online/offline).
+function sincronizarFaixa() {
+  atualizarFaixa(navigator.onLine === false ? TEXTO_FAIXA_OFFLINE : "");
+}
+
+window.addEventListener("offline", () => atualizarFaixa(TEXTO_FAIXA_OFFLINE));
 
 window.addEventListener("online", () => {
   if (document.body && document.body.hasAttribute("data-offline")) {
-    window.location.reload();
+    // Fallback do service worker: a URL é a que se tentou abrir, recarrega.
+    // A /offline aberta direto vai para a Hoje.
+    if (window.location.pathname === "/offline") window.location.replace("/");
+    else window.location.reload();
     return;
   }
   atualizarFaixa("Conexão de volta.");
   timerFaixa = setTimeout(() => atualizarFaixa(""), DURACAO_FAIXA_ONLINE);
 });
 
-document.addEventListener("DOMContentLoaded", () => {
-  if (navigator.onLine === false) {
-    atualizarFaixa("Você está sem internet. Os check-ins não serão salvos até a conexão voltar.");
-  }
-});
-
-// Voltar/avançar depois de um hx-push-url: com historyCacheSize 0, o htmx
-// busca a página por XHR e, se ela falha na rede, nada acontece (a URL muda
-// e o conteúdo, não). Aí recarregamos: a navegação passa pelo service
-// worker, que mostra a /offline se continuar sem rede.
-document.addEventListener("htmx:historyCacheMiss", (evento) => {
-  const xhr = evento.detail.xhr;
-  if (xhr) xhr.addEventListener("error", () => window.location.reload());
+document.addEventListener("DOMContentLoaded", sincronizarFaixa);
+window.addEventListener("pageshow", (evento) => {
+  if (evento.persisted) sincronizarFaixa();
 });

@@ -309,13 +309,15 @@
   }
 
   /* Faixa de conexão (UX §3.11): role="status" fixo no layout, vazio quando há
-     rede; o app.js põe o texto ao ficar offline (e "Conexão de volta." por 3 s). */
+     rede; o app.js põe o texto ao ficar offline (e "Conexão de volta." por 3 s).
+     Vazia ela fica com altura 0, mas NA árvore de acessibilidade (display:none
+     a tiraria, e o leitor de tela poderia não anunciar o texto inserido). */
   .faixa-conexao {
     @apply border-b border-aviso-borda bg-aviso-suave py-2 text-center text-sm font-medium text-aviso-texto;
     padding-left: max(1rem, env(safe-area-inset-left));
     padding-right: max(1rem, env(safe-area-inset-right));
   }
-  .faixa-conexao:empty { @apply hidden; }
+  .faixa-conexao:empty { @apply h-0 overflow-hidden border-0 p-0; }
 
   /* Região ÚNICA de avisos (UX §5.2): #avisos role="status" + filho role="alert".
      Celular: largura total − 32 px, acima da área segura; PC: canto inferior direito, 360 px. */

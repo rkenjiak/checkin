@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -98,7 +99,8 @@ func TestPWA_ServiceWorker(t *testing.T) {
 		t.Errorf("Cache-Control = %q", cc)
 	}
 	contem(t, corpo, `const CACHE = "checkin-teste-`, `const CAMINHO_OFFLINE = "/offline";`,
-		`self.addEventListener("fetch"`, `pedido.method !== "GET"`, `pedido.mode === "navigate"`)
+		`self.addEventListener("fetch"`, `pedido.method !== "GET"`, `pedido.mode === "navigate"`,
+		`pedido.headers.has("Range")`, `pedido.headers.has("HX-Request")`)
 
 	m := regexp.MustCompile(`const PRECACHE = (\[.*\]);`).FindStringSubmatch(corpo)
 	if m == nil {
@@ -110,6 +112,9 @@ func TestPWA_ServiceWorker(t *testing.T) {
 	}
 	if len(precache) == 0 || precache[0] != "/offline" {
 		t.Errorf("PRECACHE = %v, quero /offline primeiro", precache)
+	}
+	if !slices.Contains(precache, static.URLFonte) {
+		t.Errorf("PRECACHE = %v, sem a fonte %s (a /offline a pré-carrega)", precache, static.URLFonte)
 	}
 	for _, u := range precache[1:] {
 		if !strings.HasPrefix(u, "/static/") || !strings.Contains(u, "?v=") {
@@ -134,8 +139,9 @@ func TestPWA_PaginaOffline(t *testing.T) {
 		res := a.req("GET", "/offline", nil, o)
 		corpo := esperarStatus(t, res, http.StatusOK)
 		contem(t, corpo, "Você está sem internet.", `href="/"`, "Tentar de novo", "data-offline",
-			`id="faixa-conexao" role="status"`)
-		naoContem(t, corpo, "Ana Souza", "ana@exemplo.com", "Navegação principal", `action="/sair"`)
+			`<link rel="preload" href="`+static.URLFonte+`"`)
+		// A faixa de conexão repetiria o que a página já diz.
+		naoContem(t, corpo, "Ana Souza", "ana@exemplo.com", "Navegação principal", `action="/sair"`, `id="faixa-conexao"`)
 		if cc := res.Header.Get("Cache-Control"); cc != "no-cache" {
 			t.Errorf("Cache-Control = %q", cc)
 		}
@@ -149,5 +155,35 @@ func TestPWA_SairLimpaCache(t *testing.T) {
 	esperarStatus(t, res, http.StatusSeeOther)
 	if v := res.Header.Get("Clear-Site-Data"); v != `"cache"` {
 		t.Errorf("Clear-Site-Data = %q", v)
+	}
+}
+
+// A faixa de conexão (role="status") está nas páginas do app.
+func TestPWA_FaixaConexaoNoLayout(t *testing.T) {
+	a, u := novoApp(t, false)
+	corpo := esperarStatus(t, a.req("GET", "/", nil, opcoes{usuario: &u}), http.StatusOK)
+	contem(t, corpo, `<div id="faixa-conexao" role="status" class="faixa-conexao"></div>`)
+}
+
+// Página autenticada sai com no-store (nem cache HTTP nem bfcache guardam
+// dados do usuário), inclusive a recusa de sessão; a pública, não.
+func TestPWA_AutenticadaSemCache(t *testing.T) {
+	a, u := novoApp(t, false)
+	for _, caminho := range []string{"/", "/atividades", "/conta", "/conta/assistentes"} {
+		res := a.req("GET", caminho, nil, opcoes{usuario: &u})
+		esperarStatus(t, res, http.StatusOK)
+		if cc := res.Header.Get("Cache-Control"); cc != "no-store" {
+			t.Errorf("%s: Cache-Control = %q, quero no-store", caminho, cc)
+		}
+	}
+	res := a.req("GET", "/", nil, opcoes{})
+	esperarStatus(t, res, http.StatusSeeOther)
+	if cc := res.Header.Get("Cache-Control"); cc != "no-store" {
+		t.Errorf("sem sessão: Cache-Control = %q, quero no-store", cc)
+	}
+	res = a.req("GET", "/entrar", nil, opcoes{})
+	esperarStatus(t, res, http.StatusOK)
+	if cc := res.Header.Get("Cache-Control"); cc == "no-store" {
+		t.Error("/entrar não passa por RequerUsuario")
 	}
 }

@@ -41,7 +41,9 @@ templ Base(p Pagina) {
 		>
 			<a href="#conteudo" class="pular-conteudo">Pular para o conteúdo</a>
 			@cabecalho(p)
-			<div id="faixa-conexao" role="status" class="faixa-conexao"></div>
+			if !p.Offline {
+				<div id="faixa-conexao" role="status" class="faixa-conexao"></div>
+			}
 			<main id="conteudo" class={ "conteudo", templ.KV("conteudo-largo", p.Larga) }>
 				{ children... }
 			</main>

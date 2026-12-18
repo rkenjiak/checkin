@@ -35,14 +35,15 @@ var assetsOffline = []string{
 }
 
 // PrecacheServiceWorker é a lista de URLs guardadas na instalação: a /offline
-// e os assets dela, sempre com ?v=<hash>. Nada além disso entra no cache na
-// instalação.
+// e os assets dela, sempre com ?v= (o hash do conteúdo, ou a versão manual
+// da fonte, URLFonte, que o layout pré-carrega). Nada além disso entra no
+// cache do service worker.
 func PrecacheServiceWorker() []string {
 	urls := []string{CaminhoOffline}
 	for _, nome := range assetsOffline {
 		urls = append(urls, URL(nome))
 	}
-	return urls
+	return append(urls, URLFonte)
 }
 
 // NomeCacheServiceWorker é o nome do cache: a versão do app mais um resumo das

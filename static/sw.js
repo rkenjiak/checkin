@@ -4,13 +4,18 @@
 // PRECACHE (/offline e os assets com ?v=).
 //
 // Regras:
-// - Só entram no cache os assets versionados (/static/…?v=) e a /offline.
-//   Nenhum HTML autenticado, nada do /mcp ou de /conta/assistentes, nenhum
-//   POST: o que não é GET de asset versionado nem navegação passa direto
-//   para a rede, sem o service worker tocar.
+// - Só entram no cache a /offline e os assets versionados (/static/…?v=)
+//   que ela usa, todos listados em PRECACHE. Nenhum HTML autenticado, nada
+//   do /mcp ou de /conta/assistentes, nenhum POST: o que não é navegação nem
+//   asset de PRECACHE passa direto para a rede, sem o service worker tocar
+//   (pedidos do htmx e com Range também).
 // - Navegação: rede primeiro; sem rede, a /offline do cache. A resposta da
 //   rede nunca é guardada.
-// - Assets com ?v=: cache primeiro (o hash muda junto com o conteúdo).
+// - Assets de PRECACHE: cache primeiro. Os outros assets com ?v= (ícones do
+//   manifest etc.) ficam no cache HTTP do navegador (immutable, 1 ano): o
+//   servidor ignora o ?v= e serve o conteúdo atual, então guardar aqui um
+//   ?v= que não é desta versão poderia prender um conteúdo novo sob a chave
+//   antiga.
 // - activate apaga todo cache que não seja o desta versão.
 
 self.addEventListener("install", (evento) => {
@@ -31,13 +36,18 @@ self.addEventListener("activate", (evento) => {
   );
 });
 
+// Caminho + busca dos assets pré-carregados (a /offline fica de fora: só
+// é servida no fallback da navegação).
+const ASSETS = new Set(PRECACHE.filter((url) => url !== CAMINHO_OFFLINE));
+
 function assetVersionado(url) {
-  return url.pathname.startsWith("/static/") && url.searchParams.has("v");
+  return url.pathname.startsWith("/static/") && Boolean(url.searchParams.get("v"));
 }
 
 self.addEventListener("fetch", (evento) => {
   const pedido = evento.request;
   if (pedido.method !== "GET") return;
+  if (pedido.headers.has("Range") || pedido.headers.has("HX-Request")) return;
   const url = new URL(pedido.url);
   if (url.origin !== self.location.origin) return;
 
@@ -45,10 +55,10 @@ self.addEventListener("fetch", (evento) => {
     evento.respondWith(fetch(pedido).catch(() => paginaOffline()));
     return;
   }
-  if (assetVersionado(url)) {
+  if (assetVersionado(url) && ASSETS.has(url.pathname + url.search)) {
     evento.respondWith(assetDoCache(pedido));
   }
-  // Todo o resto (pedidos do htmx, /mcp, /health…) vai direto à rede.
+  // Todo o resto (outros assets, /mcp, /health…) vai direto à rede.
 });
 
 function paginaOffline() {
@@ -67,7 +77,10 @@ function assetDoCache(pedido) {
     cache.match(pedido).then((guardada) => {
       if (guardada) return guardada;
       return fetch(pedido).then((resposta) => {
-        if (resposta.ok && resposta.type === "basic") cache.put(pedido, resposta.clone());
+        // Repõe uma entrada do PRECACHE que o navegador tenha despejado.
+        if (resposta.status === 200 && resposta.type === "basic") {
+          cache.put(pedido, resposta.clone()).catch(() => {});
+        }
         return resposta;
       });
     }),

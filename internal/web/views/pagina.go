@@ -109,8 +109,11 @@ func semBarra(p Pagina) Pagina {
 // docs/IDENTIDADE_VISUAL.md §12). historyCacheSize=0: o Voltar do navegador
 // depois de um hx-push-url busca a página fresca no servidor em vez de um
 // retrato velho do <body> no sessionStorage (que também guardaria HTML de
-// página autenticada).
-const htmxConfig = `{"allowEval":false,"includeIndicatorStyles":false,"historyCacheSize":0,"responseHandling":[` +
+// página autenticada). refreshOnHistoryMiss=true: esse Voltar recarrega a
+// página como navegação normal em vez de buscá-la por XHR, que não segue
+// HX-Redirect (sessão expirada congelaria a tela) nem falha para a /offline
+// do service worker sem rede.
+const htmxConfig = `{"allowEval":false,"includeIndicatorStyles":false,"historyCacheSize":0,"refreshOnHistoryMiss":true,"responseHandling":[` +
 	`{"code":"204","swap":false},{"code":"[23]..","swap":true},` +
 	`{"code":"422","swap":true},{"code":"[45]..","swap":false,"error":true}]}`
 
