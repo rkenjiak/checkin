@@ -43,8 +43,10 @@ type HistoricoPeriodo struct {
 //   - com atividadeID, só ela, ativa ou arquivada: a atividade, as metas
 //     anteriores e os registros dela (três consultas); ≤ 0 é
 //     domain.ErrNaoEncontrado;
-//   - com atividadeID nil, todas as ativas: as atividades com as metas
-//     anteriores e os registros de todas (duas consultas).
+//   - com atividadeID nil, todas as ativas e, depois delas, as arquivadas
+//     com registro no período (docs/MCP.md §5.3): as ativas com as metas
+//     anteriores, os registros delas e as arquivadas já com as metas e os
+//     registros (três consultas; duas sem atividade ativa).
 //
 // Todo o histórico é lido (a sequência e o recorde olham desde o primeiro
 // registro, RN-19, RN-20); cada dia é avaliado com a meta da época, sem
@@ -77,15 +79,20 @@ func (s *Servico) HistoricoPeriodo(ctx context.Context, usuarioID int64, inicio,
 		p.Atividades = []HistoricoPeriodo{historicoNoPeriodo(a, h.Anteriores, h.Registros, inicio, fim, hoje)}
 		return p, nil
 	}
-	// TODO(CI-36): incluir as arquivadas com registro no intervalo
-	// (docs/MCP.md §5.3), sem N+1: pede uma consulta nova no store.
 	d, err := s.lerHoje(ctx, usuarioID, domain.DataMinimaCheckin)
 	if err != nil {
 		return Periodo{}, err
 	}
-	p.Atividades = make([]HistoricoPeriodo, 0, len(d.atividades))
+	arquivadas, antArquivadas, regArquivadas, err := s.store.ListarArquivadasComRegistro(ctx, usuarioID, inicio, fim)
+	if err != nil {
+		return Periodo{}, err
+	}
+	p.Atividades = make([]HistoricoPeriodo, 0, len(d.atividades)+len(arquivadas))
 	for _, a := range d.atividades {
 		p.Atividades = append(p.Atividades, historicoNoPeriodo(a, d.anteriores[a.ID], d.registros[a.ID], inicio, fim, hoje))
+	}
+	for _, a := range arquivadas {
+		p.Atividades = append(p.Atividades, historicoNoPeriodo(a, antArquivadas[a.ID], regArquivadas[a.ID], inicio, fim, hoje))
 	}
 	return p, nil
 }

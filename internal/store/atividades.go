@@ -178,6 +178,64 @@ func (s *Store) ListarAtividadesComMetas(ctx context.Context, usuarioID int64) (
 	return atividades, anteriores, nil
 }
 
+// ListarArquivadasComRegistro devolve as atividades arquivadas do usuário com
+// algum registro (valor > 0) entre inicio e fim (inclusive), em ordem
+// alfabética, com as versões anteriores da meta de cada uma (como
+// ListarAtividadesComMetas) e todos os registros delas (a sequência e o
+// recorde olham o histórico inteiro), numa consulta só: o histórico de um
+// período inclui as arquivadas com registro nele (docs/MCP.md §5.3) sem N+1
+// (RNF-04).
+func (s *Store) ListarArquivadasComRegistro(ctx context.Context, usuarioID int64, inicio, fim domain.Data) ([]domain.Atividade, map[int64][]domain.VersaoMeta, map[int64]domain.Registros, error) {
+	linhas, err := s.q.ListarArquivadasComRegistro(ctx, db.ListarArquivadasComRegistroParams{
+		UsuarioID: usuarioID, Inicio: inicio.String(), Fim: fim.String(),
+	})
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("listar arquivadas com registro: %w", err)
+	}
+	atividades := make([]domain.Atividade, len(linhas))
+	anteriores := make(map[int64][]domain.VersaoMeta)
+	registros := make(map[int64]domain.Registros, len(linhas))
+	for i, l := range linhas {
+		if atividades[i], err = paraAtividade(l.Atividade); err != nil {
+			return nil, nil, nil, err
+		}
+		v, err := lerMetasJSON(l.Atividade.ID, l.MetasAnteriores)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		if len(v) > 0 {
+			anteriores[l.Atividade.ID] = v
+		}
+		if registros[l.Atividade.ID], err = lerRegistrosJSON(l.Atividade.ID, l.Checkins); err != nil {
+			return nil, nil, nil, err
+		}
+	}
+	return atividades, anteriores, registros, nil
+}
+
+// lerRegistrosJSON lê a coluna checkins de ListarArquivadasComRegistro:
+// [[data, valor], ...].
+func lerRegistrosJSON(atividadeID int64, s string) (domain.Registros, error) {
+	var linhas [][2]json.RawMessage
+	if err := json.Unmarshal([]byte(s), &linhas); err != nil {
+		return nil, fmt.Errorf("check-ins da atividade %d: %w", atividadeID, err)
+	}
+	out := make(domain.Registros, len(linhas))
+	for _, l := range linhas {
+		var data string
+		var valor int64
+		if err := errors.Join(json.Unmarshal(l[0], &data), json.Unmarshal(l[1], &valor)); err != nil {
+			return nil, fmt.Errorf("check-ins da atividade %d: %w", atividadeID, err)
+		}
+		d, err := domain.ParseData(data)
+		if err != nil {
+			return nil, fmt.Errorf("check-in da atividade %d: %w", atividadeID, err)
+		}
+		out[d] = domain.Centesimos(valor)
+	}
+	return out, nil
+}
+
 // lerMetasJSON lê a coluna metas_anteriores de ListarAtividadesComMetas:
 // [[id, desde, ate, modo_meta, alvo_dia, vezes_semana, dias_semana], ...],
 // com null nas colunas que não valem no modo. A ordem (desde, id, a que

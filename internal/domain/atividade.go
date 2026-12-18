@@ -92,6 +92,33 @@ func (a Atividade) DescricaoDe(m Meta) string {
 	}
 }
 
+// ProgressoDia é o progresso de um total v do dia, com a meta m com que o
+// dia é avaliado (a da época, RN-14), em pt-BR e com a unidade exibida:
+// "1.250 de 2.000 ml", com " ✓" acima do alvo ("2.300 de 2.000 ml ✓"); em
+// Sem meta, só o total ("3 copos"); no Sim/não, "Feito". Sem registro (v =
+// 0 no Sim/não e no Sem meta), "Sem registro": a Hoje troca esse caso pelos
+// textos do card ("Pendente", "Nada hoje"). Usado pela Hoje e pelo MCP.
+func (a Atividade) ProgressoDia(m Meta, v Centesimos) string {
+	if a.Tipo == TipoSimNao {
+		if v >= ValorFeito {
+			return "Feito"
+		}
+		return "Sem registro"
+	}
+	u := a.UnidadeExibida()
+	if m.Modo == MetaSemMeta {
+		if v == 0 {
+			return "Sem registro"
+		}
+		return v.ComUnidade(u)
+	}
+	s := v.String() + " de " + m.AlvoDia.ComUnidade(u)
+	if v > m.AlvoDia {
+		s += " ✓"
+	}
+	return s
+}
+
 // EntradaAtividade são os dados crus, como vieram do formulário.
 type EntradaAtividade struct {
 	Nome           string

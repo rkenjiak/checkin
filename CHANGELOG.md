@@ -15,7 +15,8 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ### Adicionado
 
-- **Assistentes de IA** na Conta: em "Assistentes de IA ›", crie uma chave de conexão com um nome, o que o assistente pode fazer ("Consultar e registrar" ou "Só consultar") e a validade (90 dias, 1 ano ou sem vencimento). O endereço e a chave aparecem uma única vez, com [Copiar]; recarregar a página não os mostra de novo. A lista mostra cada conexão com o final da chave, a permissão, quando foi criada, o último uso e a validade, e [Desconectar] corta o acesso do assistente em até 1 minuto, sem mexer nos seus check-ins. Até 5 conexões ativas por pessoa; quem sai da lista de e-mails autorizados perde as chaves. A conexão do assistente em si chega numa próxima versão.
+- **Assistentes de IA** na Conta: em "Assistentes de IA ›", crie uma chave de conexão com um nome, o que o assistente pode fazer ("Consultar e registrar" ou "Só consultar") e a validade (90 dias, 1 ano ou sem vencimento). O endereço e a chave aparecem uma única vez, com [Copiar]; recarregar a página não os mostra de novo. A lista mostra cada conexão com o final da chave, a permissão, quando foi criada, o último uso e a validade, e [Desconectar] corta o acesso do assistente em até 1 minuto, sem mexer nos seus check-ins. Até 5 conexões ativas por pessoa; quem sai da lista de e-mails autorizados perde as chaves.
+- **Assistentes de IA consultam o CheckIn**: com a chave, um assistente compatível com MCP conecta no endereço `/mcp` e pode ver um dia (o que falta hoje, como foi ontem), listar suas atividades e ver o histórico de até 31 dias, com datas, totais, situação e sequência calculados pelo app no horário de Brasília e num tom sem culpa. Sem a chave, ou com chave vencida, desconectada ou de quem saiu da lista de e-mails autorizados, o acesso é recusado; a sessão do navegador nunca vale ali. Registrar check-ins pelo assistente chega numa próxima versão.
 
 ## [0.5.0] - 2026-12-17
 

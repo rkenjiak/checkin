@@ -1,0 +1,73 @@
+[
+  {
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Listar atividades"
+    },
+    "description": "Lista as atividades da pessoa com ID, tipo, unidade, valores rápidos e meta atual, em ordem alfabética. Use para descobrir o atividade_id das outras tools.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "incluir_arquivadas": {
+          "description": "Inclui as arquivadas, depois das ativas; padrão: false.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "name": "listar_atividades",
+    "title": "Listar atividades"
+  },
+  {
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Ver dia"
+    },
+    "description": "Mostra um dia como a tela Hoje do app: as atividades para o dia e as fora dele, o total, a situação (feito, parcial, nao_cumprido, pendente, extra, nao_programado, sem_registro), a meta vigente no dia e a sequência atual. Use para \"o que falta hoje?\" ou \"como fui ontem?\".",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "data": {
+          "description": "Dia a consultar; padrão: hoje (calendario.hoje). Formato AAAA-MM-DD, de 2000-01-01 até hoje.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "ver_dia",
+    "title": "Ver dia"
+  },
+  {
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Ver histórico"
+    },
+    "description": "Mostra dia a dia um período de até 31 dias (padrão: os últimos 7), cada dia avaliado com a meta da época, com a sequência e o recorde atuais. Sem atividade_id, traz todas as ativas e as arquivadas com registro no período. Use para retrospectivas da semana ou do mês.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "atividade_id": {
+          "description": "Só esta atividade (ativa ou arquivada); padrão: todas.",
+          "type": "integer"
+        },
+        "fim": {
+          "description": "Último dia do período; padrão: hoje. Formato AAAA-MM-DD, de 2000-01-01 até hoje.",
+          "type": "string"
+        },
+        "inicio": {
+          "description": "Primeiro dia do período; padrão: 6 dias antes do fim. Formato AAAA-MM-DD, de 2000-01-01 até hoje.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "ver_historico",
+    "title": "Ver histórico"
+  }
+]

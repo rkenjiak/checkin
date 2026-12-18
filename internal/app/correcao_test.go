@@ -99,8 +99,8 @@ func TestHistoricoPeriodo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n != 2 {
-		t.Errorf("todas: %d consultas (quero 2, sem N+1)", n)
+	if n != 3 {
+		t.Errorf("todas: %d consultas (quero 3, sem N+1)", n)
 	}
 	if len(p.Atividades) != 3 || p.Inicio != inicio || p.Fim != dia15 {
 		t.Fatalf("período: %+v", p)
@@ -133,6 +133,37 @@ func TestHistoricoPeriodo(t *testing.T) {
 	}
 	if n != 3 || len(p.Atividades) != 1 || len(p.Atividades[0].Dias) != 1 || p.Atividades[0].Dias[0].Valor != 2_00 {
 		t.Errorf("uma arquivada: consultas=%d período=%+v", n, p)
+	}
+
+	// Sem atividade_id, as arquivadas com registro no período entram depois
+	// das ativas (docs/MCP.md §5.3); as sem registro nele, não. Continua em
+	// três consultas, com qualquer número de arquivadas.
+	yoga := c.simNao("Yoga")
+	c.definir(yoga, domain.ValorFeito, dia15.SomarDias(-20))
+	if _, err := c.store.ArquivarAtividade(c.ctx, c.u.ID, yoga.ID); err != nil {
+		t.Fatal(err)
+	}
+	n = c.contar(func() { p, err = c.svc.HistoricoPeriodo(c.ctx, c.u.ID, inicio, dia15, nil, dia15) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	var nomes []string
+	for _, h := range p.Atividades {
+		nomes = append(nomes, h.Atividade.Nome)
+	}
+	if quero := []string{"Água", "Livro", "Copos"}; n != 3 || !slices.Equal(nomes, quero) {
+		t.Errorf("com arquivadas: consultas=%d atividades=%v, quero 3 e %v", n, nomes, quero)
+	}
+	if cp := p.Atividades[2]; !cp.Atividade.Arquivada() || cp.Dias[4].Valor != 2_00 || cp.Cumpridos != 0 {
+		t.Errorf("copos arquivada: %+v", cp)
+	}
+	// O período de 20 dias atrás pega a Yoga (e o histórico inteiro dela).
+	p, err = c.svc.HistoricoPeriodo(c.ctx, c.u.ID, dia15.SomarDias(-20), dia15.SomarDias(-20), nil, dia15)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last := p.Atividades[len(p.Atividades)-1]; last.Atividade.ID != yoga.ID || last.Cumpridos != 1 || last.Sequencia.Recorde != 1 {
+		t.Errorf("yoga arquivada: %+v", last)
 	}
 
 	// Limites: 31 dias inclusive.

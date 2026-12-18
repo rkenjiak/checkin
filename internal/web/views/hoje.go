@@ -390,18 +390,13 @@ func (c cardHoje) progresso() string {
 // ml", com " ✓" acima do alvo ("2.300 de 2.000 ml ✓"); em Sem meta, "Hoje: 3
 // copos" / "Nada hoje" (RF-09). Números em pt-BR e a unidade cadastrada.
 func (c cardHoje) progressoDia() string {
-	unidade := c.Atividade.UnidadeExibida()
 	if c.Meta.Modo == domain.MetaSemMeta {
 		if c.Valor == 0 {
 			return "Nada " + c.quando()
 		}
-		return c.rotuloDia() + ": " + c.Valor.ComUnidade(unidade)
+		return c.rotuloDia() + ": " + c.Atividade.ProgressoDia(c.Meta, c.Valor)
 	}
-	s := c.Valor.String() + " de " + c.Meta.AlvoDia.ComUnidade(unidade)
-	if c.Valor > c.Meta.AlvoDia {
-		s += " ✓"
-	}
-	return s
+	return c.Atividade.ProgressoDia(c.Meta, c.Valor)
 }
 
 // detalhe é a linha secundária: o estado do dia no X por semana e os dias no
