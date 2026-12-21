@@ -153,6 +153,23 @@ func TestBancoRemoto(t *testing.T) {
 		t.Fatalf("o lote deveria ter sido desfeito: %d linhas (%v)", n, err)
 	}
 
+	// Comentário "--" no fim de cada comando: o lote inteiro grava, com COMMIT.
+	tx, err = sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, email := range []string{"comentario1@exemplo.com", "comentario2@exemplo.com"} {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO usuarios (email, nome, criado_em, atualizado_em) VALUES (?, ?, 0, 0) -- comentário", email, "Lote"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("lote com comentário no fim dos comandos: %v", err)
+	}
+	if err := sqlDB.QueryRowContext(ctx, "SELECT count(*) FROM usuarios WHERE email LIKE 'comentario%'").Scan(&n); err != nil || n != 2 {
+		t.Fatalf("o lote com comentários deveria ter gravado 2 linhas: %d (%v)", n, err)
+	}
+
 	// Limpa, para não deixar nada num banco de verdade.
 	for _, ddl := range []string{"DROP TABLE tokens_api", "DROP TABLE emails_autorizados", "DROP TABLE checkins_dia", "DROP TABLE metas_anteriores", "DROP TABLE atividades", "DROP TABLE usuarios", "DROP TABLE goose_db_version"} {
 		if _, err := sqlDB.ExecContext(ctx, ddl); err != nil {

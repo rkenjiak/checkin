@@ -104,7 +104,9 @@ migracao: ## Cria nova migração: make migracao nome=adiciona_checkins
 test: ## Roda os testes (com race detector)
 	go test -race -count=1 ./...
 
-LIBSQL_IMAGEM := ghcr.io/tursodatabase/libsql-server:latest
+# Versão e digest (multi-arquitetura) fixos. O .github/workflows/ci.yml repete
+# esta referência: troque nos dois (docs/ARQUITETURA.md#ferramentas).
+LIBSQL_IMAGEM := ghcr.io/tursodatabase/libsql-server:v0.24.33@sha256:f8ca0134cdded747793888e48591aece07647d9d598d3ac229aabfa93159ca88
 
 .PHONY: test-turso
 test-turso: ## Roda o teste do store contra um servidor libSQL (Docker), como o Turso

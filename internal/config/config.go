@@ -57,11 +57,13 @@ func (c Config) GoogleAtivo() bool { return c.GoogleID != "" }
 func (c Config) SemAuth() bool { return !c.GoogleAtivo() }
 
 // BancoRemoto informa se o banco é um servidor libSQL (Turso) em vez de um arquivo.
-func (c Config) BancoRemoto() bool { return EhURLRemota(c.Banco) }
+func (c Config) BancoRemoto() bool { return ehURLRemota(c.Banco) }
 
-// EhURLRemota informa se banco é uma URL de servidor libSQL (libsql://, https://,
-// http://, wss:// ou ws://) e não um caminho de arquivo.
-func EhURLRemota(banco string) bool {
+// ehURLRemota informa se banco é uma URL de servidor libSQL (libsql://, https://,
+// http://, wss:// ou ws://) e não um caminho de arquivo. O store tem uma igual,
+// para nenhum dos dois pacotes importar o outro: mude as duas juntas (os testes
+// dos dois lados usam a mesma tabela).
+func ehURLRemota(banco string) bool {
 	for _, esquema := range []string{"libsql://", "https://", "http://", "wss://", "ws://"} {
 		if strings.HasPrefix(banco, esquema) {
 			return true

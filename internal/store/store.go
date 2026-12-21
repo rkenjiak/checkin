@@ -27,7 +27,6 @@ import (
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 
-	"checkin/internal/config"
 	"checkin/internal/store/db"
 	"checkin/internal/store/migrations"
 )
@@ -38,10 +37,21 @@ const Memoria = ":memory:"
 // Abrir abre o banco indicado por banco: uma URL libSQL (Turso, com token) ou
 // o caminho de um arquivo SQLite local (token ignorado).
 func Abrir(ctx context.Context, banco, token string) (*sql.DB, error) {
-	if config.EhURLRemota(banco) {
+	if ehURLRemota(banco) {
 		return abrirRemoto(ctx, banco, token)
 	}
 	return abrirArquivo(ctx, banco)
+}
+
+// ehURLRemota informa se banco é uma URL de servidor libSQL e não um caminho de
+// arquivo. Tem de aceitar os mesmos esquemas que ehURLRemota em internal/config.
+func ehURLRemota(banco string) bool {
+	for _, esquema := range []string{"libsql://", "https://", "http://", "wss://", "ws://"} {
+		if strings.HasPrefix(banco, esquema) {
+			return true
+		}
+	}
+	return false
 }
 
 // abrirRemoto conecta a um servidor libSQL (Turso) por HTTP, repetindo a

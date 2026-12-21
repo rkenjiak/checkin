@@ -136,7 +136,7 @@ func (s *Servico) RegistrarCheckin(ctx context.Context, usuarioID int64, a domai
 			return ResultadoCheckin{}, domain.ErrCheckinAcao
 		}
 	case (c.Acao == AcaoSomar || c.Acao == AcaoSubtrair) && (a.Tipo == domain.TipoContagem || a.Tipo == domain.TipoQuantidade):
-		if !valorDoTipo(a.Tipo, c.Valor) {
+		if !domain.ValorCheckinValido(a.Tipo, c.Valor) {
 			return ResultadoCheckin{}, ErrValorInvalido
 		}
 	default:
@@ -281,18 +281,6 @@ func novoRecorde(antes, depois domain.EstadoSequencia) bool {
 // depois do início da avaliação, RN-19) de "sem registro" (neutro).
 func estadoDoDia(metaEm domain.MetaNoDia, r domain.Registros, d, hoje domain.Data) domain.EstadoDia {
 	return domain.StatusDia(metaEm, r, domain.InicioAvaliacao(domain.Data{}, r), d, hoje)
-}
-
-// valorDoTipo: o valor de um somar/subtrair cabe nas regras do tipo
-// (RF-03): Contagem, inteiro de 1 a 999; Quantidade, de 0,01 a 99.999,99.
-func valorDoTipo(t domain.TipoRegistro, v domain.Centesimos) bool {
-	switch t {
-	case domain.TipoContagem:
-		return v >= domain.ContagemMin && v <= domain.ContagemMax && v.Inteiro()
-	case domain.TipoQuantidade:
-		return v >= domain.QuantidadeMin && v <= domain.QuantidadeMax
-	}
-	return false
 }
 
 // erroGravacao traduz a atividade arquivada entre a leitura e o comando

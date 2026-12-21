@@ -110,6 +110,20 @@ func LerValorCheckin(tipo TipoRegistro, s string) (Centesimos, error) {
 	return v, nil
 }
 
+// ValorCheckinValido diz se um valor já lido cabe num somar ou subtrair do
+// tipo (RF-03): Contagem, inteiro de 1 a 999; Quantidade, de 0,01 a
+// 99.999,99; Sim/não não soma. É a regra de LerValorCheckin para quem recebe
+// o número em vez do texto.
+func ValorCheckinValido(tipo TipoRegistro, v Centesimos) bool {
+	switch tipo {
+	case TipoContagem:
+		return v >= ContagemMin && v <= ContagemMax && v.Inteiro()
+	case TipoQuantidade:
+		return v >= QuantidadeMin && v <= QuantidadeMax
+	}
+	return false
+}
+
 // PassoMenos é o que o [−] da Contagem subtrai: sempre 1 (RN-05).
 const PassoMenos Centesimos = 1_00
 
