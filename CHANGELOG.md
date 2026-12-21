@@ -15,6 +15,7 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ### Corrigido
 
+- Corrigir um dia com os **valores rápidos** não troca mais o número digitado: se o "Total do dia" tem algo que o app não aceita (como "1.000" ou "5,255"), tocar em "+250 ml" mantém o que você escreveu, mostra o que ajustar e volta ao campo. Antes, "1.000" virava "251" sem avisar.
 - Abrir o app depois de um tempo sem uso não mostra mais uma página de erro quando o banco de dados falha por um instante: o app tenta se conectar de novo por alguns segundos antes de desistir.
 
 ## [0.7.0] - 2026-12-18

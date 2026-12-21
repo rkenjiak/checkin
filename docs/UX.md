@@ -309,6 +309,10 @@ direita (`lg:grid-cols-[2fr_1fr]`). Células de 64 px mostram o total ("1.250").
 └──────────────────────────────────────┘
 ```
 
+Valor rápido com o campo vazio soma a partir de 0. Se o campo tem algo que o
+[Salvar] recusaria (RN-06), nada é somado: o digitado fica, com a mesma mensagem
+de erro e o foco no campo; editar limpa o erro.
+
 Salvar atualiza a célula, os 3 números e a sequência na mesma resposta (OOB);
 se a sequência voltou, aviso "Sequência recuperada: ♨ 12 dias".
 

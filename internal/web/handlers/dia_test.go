@@ -135,8 +135,10 @@ func TestEditorDia_Contagem(t *testing.T) {
 	a.somar(u, copos, dia14, 3_00)
 	folha := esperarStatus(t, a.req("GET", urlDia(copos, "2026-12-14"), nil, opcoes{htmx: true}), http.StatusOK)
 	contem(t, folha, "Total do dia", `data-stepper`, `data-passo="-1"`, `data-passo="1"`, `type="number"`,
-		`min="0"`, `max="999999"`, `value="3"`, "Meta: 8 copos por dia", "autofocus")
-	naoContem(t, folha, "Zerar dia", "data-somar", `role="switch"`)
+		`min="0"`, `max="999999"`, `value="3"`, "Meta: 8 copos por dia", "autofocus", erroTotalOculto)
+	naoContem(t, folha, "Zerar dia", "data-somar", `role="switch"`, "aria-invalid")
+	contem(t, esperarStatus(t, a.req("POST", urlDia(copos, "2026-12-14"), formTotal("1,5"), daAtividade(copos)), http.StatusUnprocessableEntity),
+		erroTotalVisivel("Use um número inteiro."), `aria-invalid="true"`, `aria-describedby="total-dia-erro"`)
 
 	esperarStatus(t, a.req("POST", urlDia(copos, "2026-12-14"), formTotal("7"), daAtividade(copos)), http.StatusOK)
 	if v := a.valorEm(u, copos, dia14); v != 7_00 {
@@ -148,6 +150,14 @@ func TestEditorDia_Contagem(t *testing.T) {
 	}
 }
 
+// erroTotalOculto é o erro do "Total do dia" sem erro: no HTML, escondido.
+const erroTotalOculto = `<p id="total-dia-erro" class="erro-campo" role="alert" hidden></p>`
+
+// erroTotalVisivel é o mesmo elemento no 422, com a mensagem.
+func erroTotalVisivel(msg string) string {
+	return `<p id="total-dia-erro" class="erro-campo" role="alert">` + msg + `</p>`
+}
+
 // Quantidade: "Total do dia" + valores rápidos (somam no campo, só com JS)
 // + [Zerar dia] (com registro), num formulário à parte para o Enter salvar.
 func TestEditorDia_QuantidadeEZerar(t *testing.T) {
@@ -155,8 +165,14 @@ func TestEditorDia_QuantidadeEZerar(t *testing.T) {
 	agua := a.agua(u)
 	vazio := esperarStatus(t, a.req("GET", urlDia(agua, "2026-12-13"), nil, opcoes{htmx: true}), http.StatusOK)
 	contem(t, vazio, "Total do dia", `inputmode="decimal"`, `placeholder="0"`, `value=""`, `data-somas="total-dia"`,
-		`data-somar="250"`, `aria-label="Somar 250 ml ao total do dia"`, "+1.000 ml", "Meta: 2.000 ml por dia")
-	naoContem(t, vazio, "Zerar dia")
+		`data-somar="250"`, `aria-label="Somar 250 ml ao total do dia"`, "+1.000 ml", "Meta: 2.000 ml por dia",
+		// O erro já está na página, oculto, e as mensagens do domínio vão no
+		// grupo dos valores rápidos (o app.js só as copia).
+		erroTotalOculto, `data-maximo="99999999"`,
+		`data-erro-numero="Informe um número, como 5 ou 5,2."`,
+		`data-erro-casas="Use no máximo 2 casas decimais."`,
+		`data-erro-intervalo="Use um valor de 0 a 999.999,99."`)
+	naoContem(t, vazio, "Zerar dia", "aria-invalid", "aria-describedby=\"total-dia-erro\"")
 
 	esperarStatus(t, a.req("POST", urlDia(agua, "2026-12-13"), formTotal("1.250,5"), daAtividade(agua)), http.StatusOK)
 	if v := a.valorEm(u, agua, dia14.SomarDias(-1)); v != 1250_50 {
@@ -180,7 +196,7 @@ func TestEditorDia_TotalInvalido(t *testing.T) {
 	agua := a.agua(u)
 	res := a.req("POST", urlDia(agua, "2026-12-14"), formTotal("1,555"), daAtividade(agua))
 	corpo := esperarStatus(t, res, http.StatusUnprocessableEntity)
-	contem(t, corpo, `id="folha-titulo"`, "Use no máximo 2 casas decimais.", `aria-invalid="true"`,
+	contem(t, corpo, `id="folha-titulo"`, erroTotalVisivel("Use no máximo 2 casas decimais."), `aria-invalid="true"`,
 		`aria-describedby="total-dia-erro"`, `value="1,555"`)
 	if res.Header.Get("HX-Retarget") != "#folha-conteudo" || res.Header.Get("HX-Reswap") != "innerHTML" {
 		t.Errorf("HX-Retarget/Reswap = %q/%q", res.Header.Get("HX-Retarget"), res.Header.Get("HX-Reswap"))
@@ -188,7 +204,8 @@ func TestEditorDia_TotalInvalido(t *testing.T) {
 
 	f := url.Values{"total": {""}, "voltar": {urlPagina(agua)}}
 	corpo = esperarStatus(t, a.req("POST", urlDia(agua, "2026-12-14"), f, opcoes{}), http.StatusUnprocessableEntity)
-	contem(t, corpo, "<html", "Informe o total do dia.", `name="voltar" value="`+urlPagina(agua)+`"`)
+	contem(t, corpo, "<html", erroTotalVisivel("Informe o total do dia."), `aria-invalid="true"`,
+		`aria-describedby="total-dia-erro"`, `name="voltar" value="`+urlPagina(agua)+`"`)
 	if v := a.valorEm(u, agua, dia14); v != 0 {
 		t.Errorf("gravou com total inválido: %v", v)
 	}
