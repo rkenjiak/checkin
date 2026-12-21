@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/tursodatabase/libsql-client-go/sqliteparserutils"
 )
 
 // conectorRemotoFalso faz o papel do driver libSQL: registra o que chega e, se
@@ -237,6 +239,45 @@ func TestConnRemota_TetoDefensivo(t *testing.T) {
 					t.Errorf("prazo no driver = %v, quero ~%v", c.prazos, quero)
 				}
 			})
+		}
+	}
+}
+
+// Um comentário "--" no fim de um comando vai até a quebra de linha: não pode
+// engolir o ";" que o separa do seguinte (ou do COMMIT). Quem divide o lote é o
+// driver, então o teste usa o divisor dele.
+func TestCommitRemoto_ComentarioNoFimDoComando(t *testing.T) {
+	c := &conectorRemotoFalso{}
+	sqlDB := abrirFalso(t, c)
+	ctx := context.Background()
+	tx, err := sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, comando := range []string{
+		"INSERT INTO a VALUES (1) -- sem ponto e vírgula",
+		"INSERT INTO b VALUES (2); -- depois do ponto e vírgula",
+		"INSERT INTO c VALUES (3);",
+		"INSERT INTO d VALUES (4) -- último",
+	} {
+		if _, err := tx.ExecContext(ctx, comando); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if len(c.comandos) != 1 {
+		t.Fatalf("o lote deveria ir numa requisição só: %q", c.comandos)
+	}
+	comandos, _ := sqliteparserutils.SplitStatement(c.comandos[0])
+	quero := []string{"BEGIN", "INSERT INTO a", "INSERT INTO b", "INSERT INTO c", "INSERT INTO d", "COMMIT"}
+	if len(comandos) != len(quero) {
+		t.Fatalf("o driver viu %d comandos, quero %d: %q", len(comandos), len(quero), comandos)
+	}
+	for i, prefixo := range quero {
+		if !strings.HasPrefix(comandos[i], prefixo) {
+			t.Errorf("comando %d = %q, quero %q…", i, comandos[i], prefixo)
 		}
 	}
 }

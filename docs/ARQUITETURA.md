@@ -67,10 +67,23 @@ cmd/app → web ─┬→ handlers → app → store → db
                └→ auth → domain
 ```
 
-`domain` não importa nada do projeto. `store` não conhece HTTP. `handlers` não
-escreve SQL. `mcp` não acessa `store` nem `views`, e só `internal/mcp` importa o
-`go-sdk` (regras travadas via `depguard` no `golangci-lint`). `app` calcula
-`hoje` uma vez por operação (RN-01) e não conhece HTTP.
+`handlers` não escreve SQL. `app` calcula `hoje` uma vez por operação (RN-01).
+
+O `depguard` (`.golangci.yml`, em `make lint` e no CI) trava os imports:
+
+| Pacote | Não importa | Arquivos de teste |
+|---|---|---|
+| `internal/domain` | nada de `checkin/*`, `net/http`, `database/sql` | mesma regra; os testes externos (`domain_test`) só podem importar o próprio `domain` |
+| `internal/store` | `checkin/internal/{app,auth,config,mcp,web}` | mesma regra |
+| `internal/store` | `net/http` | liberado: simulam o servidor libSQL |
+| `internal/app` | `checkin/internal/web` | mesma regra |
+| `internal/app` | `net/http` | liberado |
+| `internal/mcp` | `checkin/internal/store`, `checkin/internal/web/views` | liberado: montam o banco com o store |
+| todos, menos `internal/mcp` | `go-sdk` do MCP | mesma regra |
+
+Cada linha vale também para os subpacotes (`net/http/httptest`,
+`database/sql/driver`, `internal/web/handlers`). Como `store` e `config` não se
+importam, cada um tem a sua `ehURLRemota`; os testes dos dois usam a mesma tabela.
 
 ## Fluxo de uma requisição
 
@@ -351,6 +364,8 @@ Só `GET` e `POST`, para que tudo funcione também sem JavaScript.
   - transação vira **lote**: os comandos são guardados e vão juntos no
     `Commit` (`BEGIN; …; COMMIT`, com `ROLLBACK` se um falhar), numa
     requisição só. Só escrita; ler dentro do lote dá erro. É o que o goose usa.
+    O `;` entre os comandos vai numa linha própria, para um comentário `--` no
+    fim de um comando não o engolir.
   - No app, operação que precisa ser atômica vira **um comando SQL**. Ex.:
     `CriarAtividade` é `INSERT … SELECT … WHERE (SELECT count(*) …) < limite
     RETURNING *`; nenhuma linha devolvida = limite atingido.
@@ -371,10 +386,18 @@ Só `GET` e `POST`, para que tudo funcione também sem JavaScript.
   comportamento: rode-o contra um banco Turso descartável ao mexer no store.
 - Migrações rodam na subida (`store.Migrar`), via `goose.Provider` sobre o
   `embed.FS`. Novas: `make migracao nome=descricao` (versão = timestamp UTC).
-  Na Vercel, cada partida a frio migra; duas partidas simultâneas logo após um
-  deploy com migração nova podem disputar, e a perdedora falha e sobe de novo
-  na próxima requisição. Aceitável no volume deste app; se incomodar, mover a
-  migração para um passo de deploy.
+- **Migração concorrente.** Na Vercel, cada partida a frio migra, e duas podem
+  disputar logo após um deploy com migração nova. `store.Migrar` cuida disso:
+  - Sem nada pendente (`HasPending`), termina ali.
+  - Antes de aplicar, garante um `UNIQUE INDEX` em `goose_db_version (version_id)`,
+    que o goose não cria (e apaga versões repetidas que já existam). Cada migração
+    grava a versão na mesma transação, então a instância que perder a corrida falha
+    (no próprio SQL da migração ou no `INSERT` da versão) e o `ROLLBACK` desfaz tudo.
+  - Depois de qualquer falha, espera (150 ms × tentativa, mais até 200 ms de
+    jitter) e confere de novo: se a outra instância já aplicou tudo, segue sem
+    erro, com um aviso no log; se ainda falta algo, tenta outra vez, até 3
+    tentativas no total. Só então a partida falha.
+  - O fim do `ctx` (prazo de 20 s da partida) interrompe as tentativas.
 - Nos testes, `store.Memoria` abre `:memory:` com uma única conexão que nunca
   expira (cada conexão teria um banco diferente). `make test-turso` (e o CI)
   roda o store contra um `libsql-server` em Docker, o mesmo servidor do Turso.
@@ -505,22 +528,45 @@ devolvida = 404/422):
 ```sql
 -- name: SomarCheckin :one          -- contagem e quantidade (+valor)
 INSERT INTO checkins_dia (atividade_id, data, valor, atualizado_em)
-SELECT a.id, @data, @delta, @agora FROM atividades a
+SELECT a.id, @data,
+       min(@delta, CASE a.tipo WHEN 'CONTAGEM' THEN 99999900 ELSE 99999999 END),
+       @agora
+FROM atividades AS a
 WHERE a.id = @atividade_id AND a.usuario_id = @usuario_id AND a.arquivada_em IS NULL
 ON CONFLICT (atividade_id, data) DO UPDATE
-  SET valor = min(checkins_dia.valor + excluded.valor, 99999999), atualizado_em = excluded.atualizado_em
+  SET valor = min(checkins_dia.valor + excluded.valor,
+                  (SELECT CASE t.tipo WHEN 'CONTAGEM' THEN 99999900 ELSE 99999999 END
+                   FROM atividades AS t WHERE t.id = checkins_dia.atividade_id)),
+      atualizado_em = excluded.atualizado_em
 RETURNING valor;
 
 -- name: DefinirCheckin :one        -- sim/não (0|100) e editor de dia (total)
---   igual ao anterior, com DO UPDATE SET valor = excluded.valor, ...
+--   mesma forma, com @valor no SELECT e DO UPDATE SET valor = excluded.valor, ...
 
 -- name: SubtrairCheckin :one       -- "−", desfazer
-UPDATE checkins_dia SET valor = max(valor - @delta, 0), atualizado_em = @agora
-WHERE atividade_id = @atividade_id AND data = @data
-  AND atividade_id IN (SELECT id FROM atividades WHERE usuario_id = @usuario_id AND arquivada_em IS NULL)
+INSERT INTO checkins_dia (atividade_id, data, valor, atualizado_em)
+SELECT a.id, @data,
+       CASE WHEN EXISTS (SELECT 1 FROM checkins_dia AS c
+                         WHERE c.atividade_id = a.id AND c.data = @data)
+            THEN min(@delta, 99999999) ELSE 0 END,
+       @agora
+FROM atividades AS a
+WHERE a.id = @atividade_id AND a.usuario_id = @usuario_id AND a.arquivada_em IS NULL
+ON CONFLICT (atividade_id, data) DO UPDATE
+  SET valor = max(checkins_dia.valor - excluded.valor, 0), atualizado_em = excluded.atualizado_em
 RETURNING valor;
 ```
 
+(Os `CAST` que o sqlc exige foram omitidos; o texto exato está em
+`internal/store/queries/checkins.sql`.)
+
+- `SomarCheckin` para no teto do tipo (`domain.TetoDia`): 999.999 na Contagem,
+  sempre inteiro, e 999.999,99 na Quantidade.
+- `SubtrairCheckin` para no piso 0 e também é um `INSERT … ON CONFLICT`, para
+  sempre devolver o total quando a atividade aceita registro: um dia sem linha
+  ganha uma com valor 0. Assim, nenhuma linha devolvida só quer dizer atividade
+  inexistente, de outro usuário ou arquivada, e o caso comum não precisa de uma
+  segunda consulta.
 - Linhas com valor 0 ficam e contam como "sem registro".
 - **Hoje ≤ 3 consultas**: atividades ativas **já com as versões anteriores
   da meta** (`ListarAtividadesComMetas`); `checkins_dia` dessas atividades
@@ -694,6 +740,18 @@ para a `develop` com as libs Go (`go.mod`, inclusive o `templ`), as GitHub
 Actions e as imagens do `Dockerfile`; as atualizações menores de Go vêm num
 PR só. As ferramentas fixadas no `Makefile` e o htmx são atualizados à mão,
 trocando a versão no topo do `Makefile`.
+
+**Imagem do `libsql-server`** (`make test-turso`, `make bench-turso` e CI): fixada
+por versão e digest em dois lugares, `LIBSQL_IMAGEM` no `Makefile` e o serviço
+`libsql` em `.github/workflows/ci.yml`. O Dependabot não a atualiza. Para trocar:
+
+1. Veja as versões em
+   [ghcr.io/tursodatabase/libsql-server](https://github.com/tursodatabase/libsql/pkgs/container/libsql-server).
+2. Pegue o digest do índice multi-arquitetura (a linha `Digest` do topo, não a de
+   uma plataforma): `docker buildx imagetools inspect ghcr.io/tursodatabase/libsql-server:vX.Y.Z`.
+3. Ponha a mesma referência `…:vX.Y.Z@sha256:…` nos dois arquivos. Com o digest,
+   o Docker ignora a tag, então os dois têm de mudar juntos.
+4. Rode `make test-turso`.
 
 ## Deploy
 

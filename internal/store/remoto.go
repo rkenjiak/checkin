@@ -172,7 +172,10 @@ func (t txRemota) Commit() error {
 	// só; cada passo só roda se o anterior deu certo, e o driver acrescenta um
 	// ROLLBACK caso o último (o COMMIT) não rode. Com o BEGIN explícito, o
 	// conjunto é atômico.
-	sql := "BEGIN;\n" + strings.Join(l.comandos, ";\n") + ";\nCOMMIT"
+	//
+	// O ";" fica na própria linha: colado no comando, um comentário "--" no fim
+	// dele engoliria o separador e juntaria o comando ao seguinte.
+	sql := "BEGIN;\n" + strings.Join(l.comandos, "\n;\n") + "\n;\nCOMMIT"
 	_, err := comConexao(t.ctx, t.c, func(ctx context.Context, conn driver.Conn) (driver.Result, error) {
 		return conn.(driver.ExecerContext).ExecContext(ctx, sql, l.args)
 	})

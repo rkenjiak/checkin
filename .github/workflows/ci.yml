@@ -31,8 +31,9 @@ jobs:
     runs-on: ubuntu-latest
     services:
       # Servidor libSQL (o mesmo do Turso) para o teste do banco remoto.
+      # Mesma referência de LIBSQL_IMAGEM no Makefile: troque nos dois.
       libsql:
-        image: ghcr.io/tursodatabase/libsql-server:latest
+        image: ghcr.io/tursodatabase/libsql-server:v0.24.33@sha256:f8ca0134cdded747793888e48591aece07647d9d598d3ac229aabfa93159ca88
         ports:
           - 8080:8080
     env:

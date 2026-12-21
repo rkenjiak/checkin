@@ -18,6 +18,44 @@ linters:
       # checkin/internal/store também pega store/db, e checkin/internal/web
       # pega views, handlers e middleware.
       rules:
+        # Vale para os testes também: o próprio domain fica liberado só para os
+        # testes externos (package domain_test); em código seria ciclo.
+        domain-puro:
+          list-mode: lax
+          files:
+            - "**/internal/domain/**"
+          allow:
+            - checkin/internal/domain$
+          deny:
+            - pkg: checkin
+              desc: internal/domain não importa nada do projeto
+            - pkg: net/http
+              desc: internal/domain não conhece HTTP
+            - pkg: database/sql
+              desc: internal/domain não conhece SQL
+        store-sem-camadas-de-cima:
+          list-mode: lax
+          files:
+            - "**/internal/store/**"
+          deny:
+            - pkg: checkin/internal/app
+              desc: o store não conhece os casos de uso
+            - pkg: checkin/internal/auth
+              desc: o store não conhece a autenticação
+            - pkg: checkin/internal/config
+              desc: o store recebe os valores prontos, não a configuração
+            - pkg: checkin/internal/mcp
+              desc: o store não conhece o mcp
+            - pkg: checkin/internal/web
+              desc: o store não conhece a web
+        store-sem-http:
+          list-mode: lax
+          files:
+            - "**/internal/store/**"
+            - "!$test" # os testes simulam o servidor libSQL por HTTP
+          deny:
+            - pkg: net/http
+              desc: o store não conhece HTTP (a borda é web ou mcp)
         mcp-sem-store-nem-views:
           list-mode: lax
           files:

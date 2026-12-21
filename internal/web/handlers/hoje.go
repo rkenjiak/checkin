@@ -82,23 +82,11 @@ func mensagemCheckin(aviso string, v domain.Hoje, hoje domain.Data) string {
 	acao, tipo := partes[1], c.Atividade.Tipo
 	switch {
 	case acao == views.AcaoDefinir && tipo == domain.TipoSimNao && (valor == 0 || valor == int64(domain.ValorFeito)):
-	case (acao == views.AcaoSomar || acao == views.AcaoSubtrair) && valorDoTipo(tipo, domain.Centesimos(valor)):
+	case (acao == views.AcaoSomar || acao == views.AcaoSubtrair) && domain.ValorCheckinValido(tipo, domain.Centesimos(valor)):
 	default:
 		return ""
 	}
 	return views.OpRegistro{Atividade: c.Atividade, Acao: acao, Valor: domain.Centesimos(valor), Dia: data, Hoje: hoje}.Mensagem()
-}
-
-// valorDoTipo: o valor de um somar/subtrair cabe nas regras do tipo
-// (RF-03): Contagem, inteiro de 1 a 999; Quantidade, de 0,01 a 99.999,99.
-func valorDoTipo(t domain.TipoRegistro, v domain.Centesimos) bool {
-	switch t {
-	case domain.TipoContagem:
-		return v >= domain.ContagemMin && v <= domain.ContagemMax && v%1_00 == 0
-	case domain.TipoQuantidade:
-		return v >= domain.QuantidadeMin && v <= domain.QuantidadeMax
-	}
-	return false
 }
 
 // Checkin: POST /atividades/{id}/checkin (RF-08). Campos: acao, data (a

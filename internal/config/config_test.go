@@ -295,3 +295,25 @@ func TestAdminsEEmailsPermitidos(t *testing.T) {
 		})
 	}
 }
+
+// A mesma tabela está em internal/store (TestEhURLRemota): os dois pacotes têm
+// de concordar sobre o que é banco remoto.
+func TestBancoRemoto(t *testing.T) {
+	for banco, quero := range map[string]bool{
+		"libsql://checkin-eu.turso.io": true,
+		"https://checkin-eu.turso.io":  true,
+		"http://127.0.0.1:8080":        true,
+		"wss://checkin-eu.turso.io":    true,
+		"ws://127.0.0.1:8080":          true,
+		"data/checkin.db":              false,
+		"/tmp/libsql://x.db":           false,
+		"file:checkin.db":              false,
+		"libsql:checkin.db":            false,
+		":memory:":                     false,
+		"":                             false,
+	} {
+		if got := (config.Config{Banco: banco}).BancoRemoto(); got != quero {
+			t.Errorf("BancoRemoto(%q) = %v, quero %v", banco, got, quero)
+		}
+	}
+}

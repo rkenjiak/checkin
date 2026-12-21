@@ -47,6 +47,44 @@ func TestLerValorCheckin(t *testing.T) {
 	}
 }
 
+// RF-03: a mesma regra de LerValorCheckin, para o número já lido.
+func TestValorCheckinValido(t *testing.T) {
+	casos := []struct {
+		tipo  TipoRegistro
+		valor Centesimos
+		quero bool
+	}{
+		{TipoContagem, ContagemMin, true},
+		{TipoContagem, 5_00, true},
+		{TipoContagem, ContagemMax, true},
+		{TipoContagem, 0, false},
+		{TipoContagem, 1, false},
+		{TipoContagem, 99, false},
+		{TipoContagem, 1_01, false},
+		{TipoContagem, 2_50, false},
+		{TipoContagem, 998_99, false},
+		{TipoContagem, ContagemMax + 1, false},
+		{TipoContagem, 1000_00, false},
+		{TipoContagem, -1_00, false},
+		{TipoContagem, -1_50, false},
+		{TipoQuantidade, QuantidadeMin, true},
+		{TipoQuantidade, 5_20, true},
+		{TipoQuantidade, 99_999_99, true},
+		{TipoQuantidade, 0, false},
+		{TipoQuantidade, 100_000_00, false},
+		{TipoQuantidade, -1, false},
+		{TipoSimNao, ValorNaoFeito, false},
+		{TipoSimNao, ValorFeito, false},
+		{TipoRegistro("OUTRO"), 1_00, false},
+		{"", 1_00, false},
+	}
+	for _, c := range casos {
+		if got := ValorCheckinValido(c.tipo, c.valor); got != c.quero {
+			t.Errorf("ValorCheckinValido(%q, %d) = %v, quero %v", c.tipo, c.valor, got, c.quero)
+		}
+	}
+}
+
 // RF-03: o botão do card é o 1º valor rápido, ou +1 na Contagem.
 func TestAtividade_Passo(t *testing.T) {
 	casos := []struct {

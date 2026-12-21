@@ -1,7 +1,8 @@
 # Atualizações automáticas de dependências. Os PRs vão para a develop
 # (gitflow) com título em Conventional Commits.
 # Fora do alcance do Dependabot: as ferramentas fixadas no Makefile
-# (sqlc, air, golangci-lint, tailwind, govulncheck) e o htmx em static/js.
+# (sqlc, air, golangci-lint, tailwind, govulncheck), o htmx em static/js e a
+# imagem do libsql-server (Makefile e ci.yml; docs/ARQUITETURA.md#ferramentas).
 version: 2
 updates:
   - package-ecosystem: gomod

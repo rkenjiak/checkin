@@ -9,7 +9,6 @@ import (
 	"io"
 	"log/slog"
 	"net"
-	"net/http"
 	"regexp"
 	"strconv"
 	"syscall"
@@ -25,6 +24,13 @@ const (
 	conectarJitterMax       = 150 * time.Millisecond
 	conectarLimiteTentativa = 1500 * time.Millisecond
 	conectarLimiteTotal     = 5 * time.Second
+)
+
+// Status HTTP passageiros fora da faixa 5xx. Ficam aqui, e não em net/http,
+// porque o store não conhece HTTP (docs/ARQUITETURA.md#camadas).
+const (
+	statusRequestTimeout  = 408
+	statusTooManyRequests = 429
 )
 
 type opcoesConectar struct {
@@ -140,8 +146,8 @@ func erroPassageiro(err error) bool {
 	}
 	if status, ok := statusHTTP(err); ok {
 		return status >= 500 && status <= 599 ||
-			status == http.StatusRequestTimeout ||
-			status == http.StatusTooManyRequests
+			status == statusRequestTimeout ||
+			status == statusTooManyRequests
 	}
 	for _, alvo := range errosDeRedePassageiros {
 		if errors.Is(err, alvo) {
