@@ -327,6 +327,11 @@ Só `GET` e `POST`, para que tudo funcione também sem JavaScript.
     `journal_mode=WAL`, `synchronous=NORMAL` e `_txlock=immediate` (transações
     pegam o lock de escrita logo no `BEGIN`, evitando `SQLITE_BUSY` ao promover
     leitura para escrita).
+- **Partida com o Turso instável** (`store/conectar.go`): o ping inicial é
+  repetido até 3 vezes (espera de 200, 400 e 800 ms, mais jitter), com 1,5 s por
+  tentativa e 5 s no total. Só falhas passageiras se repetem: rede, HTTP 5xx, 408
+  e 429. Token recusado, host inexistente e erro de TLS falham na hora. Cada
+  repetição gera um aviso no log. O `/health` não repete: mostra o banco como está.
 - Erros: o driver local tem códigos tipados; o remoto só a mensagem do servidor.
   `violaUnicidade` trata os dois.
 - **Sem transações interativas.** O Turso de nuvem fala Hrana por HTTP sem
