@@ -16,6 +16,7 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 ### Corrigido
 
 - Abrir o app depois de um tempo sem uso não mostra mais uma página de erro quando o banco de dados falha por um instante: o app tenta se conectar de novo por alguns segundos antes de desistir.
+- **Uma falha no login do Google não derruba mais o app**: quem já entrou continua usando o CheckIn, os assistentes de IA seguem conectados, e quem tenta entrar vê "Não deu para entrar. Tente de novo." em cerca de 10 segundos, no máximo. Se o banco de dados parar de responder, o app também desiste depois de alguns segundos em vez de ficar esperando sem fim.
 
 ## [0.7.0] - 2026-12-18
 

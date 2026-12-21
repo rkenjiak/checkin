@@ -215,6 +215,15 @@ Só `GET` e `POST`, para que tudo funcione também sem JavaScript.
   comparados sempre por `domain.NormalizarEmail` (minúsculas, sem espaços nas
   pontas) no login, no middleware e na tabela. O callback grava
   `usuarios.ultimo_login_em`.
+- **Discovery OIDC sob demanda**: `auth.NovoGoogle` não acessa a rede. A
+  configuração do Google (`oidc.NewProvider`) é buscada no primeiro `Entrar` ou
+  `Callback` da instância, então o Google fora do ar não impede a partida nem
+  afeta `/health`, `/mcp` e quem já tem sessão. Logins simultâneos dividem um
+  discovery só, que roda com contexto próprio (quem desiste não derruba os
+  outros); o sucesso fica em memória, a falha não: a tentativa seguinte refaz.
+  Limites: 10 s por requisição HTTP (o mesmo cliente serve ao discovery, à troca
+  do código e às chaves públicas/JWKS) e 10 s no total da parte de rede de cada
+  `Entrar` ou `Callback`. Estourou, volta para `/entrar?erro=falhou`.
 - **Login dentro do PWA instalado (0.3.0)**: o fluxo é o mesmo do navegador,
   sem popup nem JS: `/auth/google` → Google → `/auth/google/callback` são
   navegações completas de nível superior, então os cookies `SameSite=Lax`
@@ -345,6 +354,18 @@ Só `GET` e `POST`, para que tudo funcione também sem JavaScript.
   - No app, operação que precisa ser atômica vira **um comando SQL**. Ex.:
     `CriarAtividade` é `INSERT … SELECT … WHERE (SELECT count(*) …) < limite
     RETURNING *`; nenhuma linha devolvida = limite atingido.
+- **Limites de tempo.** O driver remoto usa um cliente HTTP sem timeout e só
+  respeita o `ctx`:
+  - **Partida**: abrir o banco, migrar e, sem autenticação, gravar o usuário
+    local dividem um prazo de 20 s (`prazoPartida` em `cmd/app/main.go`). O
+    contexto dele termina antes de o servidor subir.
+  - **Cada ida ao servidor**: sem prazo no `ctx`, `store/remoto.go` aplica 15 s.
+    Um prazo que já exista fica como está (`/health` 2 s, `RegistrarUso` 5 s,
+    partida e escritas do MCP 20 s).
+  - **`Commit` do lote**: segue o `ctx` do `BeginTx`. Se ele já acabou, nada é
+    enviado; se acabar com a requisição no ar, o erro não diz se o servidor
+    gravou, mas o lote é atômico e a migração confere o que falta na próxima
+    partida. `Rollback` não vai à rede.
 - O `libsql-server` do teste local e do CI guarda sessão; o Turso de nuvem não.
   O teste remoto passa nos dois, mas só o Turso de verdade reproduz esse
   comportamento: rode-o contra um banco Turso descartável ao mexer no store.

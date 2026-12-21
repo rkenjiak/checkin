@@ -9,8 +9,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -19,7 +17,6 @@ import (
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
-	"golang.org/x/oauth2"
 
 	"checkin/internal/domain"
 )
@@ -102,17 +99,10 @@ func acessoTabela(emails ...string) *Acesso { return NovoAcesso(nil, nil, &fonte
 func googleComProvedor(t *testing.T, p *provedorFalso, acesso *Acesso) (*Google, *usuariosFalsos) {
 	t.Helper()
 	us := &usuariosFalsos{}
-	return &Google{
-		oauth: oauth2.Config{
-			ClientID: "id", ClientSecret: "segredo-cliente", RedirectURL: "https://app.exemplo" + CaminhoCallback,
-			Endpoint: oauth2.Endpoint{AuthURL: "https://accounts.google.com/o/oauth2/auth", TokenURL: p.srv.URL + "/token"},
-		},
-		verificador: oidc.NewVerifier(emissorGoogle, &oidc.StaticKeySet{PublicKeys: []crypto.PublicKey{&p.chave.PublicKey}}, &oidc.Config{ClientID: "id"}),
-		acesso:      acesso,
-		sessoes:     NovasSessoes("segredo", false),
-		usuarios:    us,
-		log:         slog.New(slog.NewTextHandler(io.Discard, nil)),
-	}, us
+	g := googleDeTeste(acesso, us)
+	g.cliente.oauth.Endpoint.TokenURL = p.srv.URL + "/token"
+	g.cliente.verificador = oidc.NewVerifier(emissorGoogle, &oidc.StaticKeySet{PublicKeys: []crypto.PublicKey{&p.chave.PublicKey}}, &oidc.Config{ClientID: "id"})
+	return g, us
 }
 
 // iniciarLogin passa por Entrar e devolve o cookie de estado e o estado gravado.
@@ -120,6 +110,12 @@ func iniciarLogin(t *testing.T, g *Google, volta string) (*http.Cookie, estadoOA
 	t.Helper()
 	rec := httptest.NewRecorder()
 	g.Entrar(rec, httptest.NewRequest(http.MethodGet, urlGoogleBruto(volta), nil))
+	return lerEstado(t, g, rec)
+}
+
+// lerEstado extrai o cookie de estado OAuth gravado por Entrar.
+func lerEstado(t *testing.T, g *Google, rec *httptest.ResponseRecorder) (*http.Cookie, estadoOAuth) {
+	t.Helper()
 	c := cookieDe(t, rec)
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.AddCookie(c)
