@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -11,15 +10,15 @@ import (
 	"golang.org/x/oauth2"
 )
 
-func googleDeTeste() *Google {
-	return &Google{
-		oauth: oauth2.Config{
-			ClientID: "id", RedirectURL: "https://app.exemplo" + CaminhoCallback,
-			Endpoint: oauth2.Endpoint{AuthURL: "https://accounts.google.com/o/oauth2/auth", TokenURL: "https://oauth2.googleapis.com/token"},
-		},
-		sessoes: NovasSessoes("segredo", false),
-		log:     slog.New(slog.NewTextHandler(io.Discard, nil)),
-	}
+// googleDeTeste pula o discovery: já nasce com o cliente OIDC pronto.
+func googleDeTeste(acesso *Acesso, usuarios RepositorioUsuarios) *Google {
+	g := NovoGoogle(ConfigGoogle{ClientID: "id", ClientSecret: "segredo-cliente", BaseURL: "https://app.exemplo"},
+		acesso, NovasSessoes("segredo", false), usuarios, slog.New(slog.DiscardHandler))
+	g.cliente = &clienteOIDC{oauth: oauth2.Config{
+		ClientID: "id", ClientSecret: "segredo-cliente", RedirectURL: "https://app.exemplo" + CaminhoCallback,
+		Endpoint: oauth2.Endpoint{AuthURL: "https://accounts.google.com/o/oauth2/auth", TokenURL: "https://oauth2.googleapis.com/token"},
+	}}
+	return g
 }
 
 // O caminho de volta viaja no cookie assinado do estado OAuth (não na URL
@@ -31,7 +30,7 @@ func TestGoogleEntrar_GuardaVoltaNoEstado(t *testing.T) {
 		"https://exemplo.com": "",
 	}
 	for volta, quero := range casos {
-		g := googleDeTeste()
+		g := googleDeTeste(acessoTabela(), &usuariosFalsos{})
 		rec := httptest.NewRecorder()
 		g.Entrar(rec, httptest.NewRequest(http.MethodGet, urlGoogleBruto(volta), nil))
 		if rec.Code != http.StatusFound {
@@ -52,7 +51,7 @@ func TestGoogleEntrar_GuardaVoltaNoEstado(t *testing.T) {
 // Cancelar na tela do Google (error=access_denied) volta para /entrar com a
 // mensagem de falha, mantendo o caminho de volta.
 func TestGoogleCallback_CancelamentoMantemVolta(t *testing.T) {
-	g := googleDeTeste()
+	g := googleDeTeste(acessoTabela(), &usuariosFalsos{})
 	rec := httptest.NewRecorder()
 	g.Entrar(rec, httptest.NewRequest(http.MethodGet, urlGoogleBruto("/atividades/3"), nil))
 	c := cookieDe(t, rec)
