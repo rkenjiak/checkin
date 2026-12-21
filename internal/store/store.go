@@ -44,7 +44,8 @@ func Abrir(ctx context.Context, banco, token string) (*sql.DB, error) {
 	return abrirArquivo(ctx, banco)
 }
 
-// abrirRemoto conecta a um servidor libSQL (Turso) por HTTP.
+// abrirRemoto conecta a um servidor libSQL (Turso) por HTTP, repetindo a
+// conexão se a falha for passageira (ver conectar.go).
 func abrirRemoto(ctx context.Context, url, token string) (*sql.DB, error) {
 	var opts []libsql.Option
 	if token != "" {
@@ -54,13 +55,7 @@ func abrirRemoto(ctx context.Context, url, token string) (*sql.DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("configurar banco remoto: %w", err)
 	}
-	sqlDB := sql.OpenDB(conectorRemoto{base: conector})
-	if err := sqlDB.PingContext(ctx); err != nil {
-		_ = sqlDB.Close()
-		// A URL não tem segredo (o token vai à parte), então pode ir para o log.
-		return nil, fmt.Errorf("conectar ao banco %s: %w", url, err)
-	}
-	return sqlDB, nil
+	return abrirRemotoCom(ctx, url, conectorRemoto{base: conector}, opcoesConectarPadrao())
 }
 
 // abrirArquivo abre o SQLite local em modo WAL, com chaves estrangeiras ligadas
@@ -226,7 +221,11 @@ func erroMigrar(err, extra error) error {
 }
 
 func esperarComJitter(ctx context.Context, tentativa int) error {
-	espera := time.Duration(tentativa)*migrarEsperaBase + jitterAleatorio(migrarJitterMax)
+	return dormir(ctx, time.Duration(tentativa)*migrarEsperaBase+jitterAleatorio(migrarJitterMax))
+}
+
+// dormir espera pela duração indicada ou até o ctx encerrar.
+func dormir(ctx context.Context, espera time.Duration) error {
 	timer := time.NewTimer(espera)
 	defer timer.Stop()
 	select {

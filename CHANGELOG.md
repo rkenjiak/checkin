@@ -13,6 +13,10 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ## [Não lançado]
 
+### Corrigido
+
+- Abrir o app depois de um tempo sem uso não mostra mais uma página de erro quando o banco de dados falha por um instante: o app tenta se conectar de novo por alguns segundos antes de desistir.
+
 ## [0.7.0] - 2026-12-18
 
 ### Adicionado
