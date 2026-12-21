@@ -680,8 +680,9 @@ document.addEventListener("htmx:afterSettle", (evento) => {
 // Editor de dia (docs/UX.md §3.5): os valores rápidos da Quantidade somam
 // no campo "Total do dia" (não gravam: o [Salvar] grava o total). O grupo
 // [data-somas="<id do campo>"] nasce hidden e só aparece com JS; sem JS,
-// digita-se o total. O campo aceita o formato pt-BR ("1.250,5", "1250.5"),
-// como o servidor (domain.ParseCentesimos); algo ilegível conta como 0.
+// digita-se o total. O campo vazio conta como 0; o que o servidor recusaria
+// (domain.LerTotalDia) fica como foi digitado, com a mesma mensagem dele no
+// #<id do campo>-erro e o foco no campo.
 function prepararSomas(raiz) {
   if (!raiz.querySelectorAll) return;
   raiz.querySelectorAll("[data-somas]").forEach((grupo) => {
@@ -692,12 +693,28 @@ function prepararSomas(raiz) {
 document.addEventListener("DOMContentLoaded", () => prepararSomas(document));
 document.addEventListener("htmx:load", (evento) => prepararSomas(evento.detail.elt));
 
+// Espelha domain.ParseCentesimos, só com inteiros: um único separador, ","
+// ou ".", é sempre decimal, com até 2 casas ("5,2", "5.2"; "1.000" é erro de
+// casas); milhar só com os dois separadores e grupos de 3 ("1.250,5"). Sem
+// sinal, expoente, hexadecimal ou parte vazia (",5", "5,"). Até 12 dígitos
+// inteiros, sem contar zeros à esquerda. Devolve { valor } em centésimos ou
+// { erro }: "numero", "casas" ou "grande".
+const MAX_DIGITOS_INTEIROS = 12;
+
+// Como strings.TrimSpace (trim() difere em U+0085 e U+FEFF).
+function apararEspacos(texto) {
+  return texto.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
+}
+
 function lerCentesimos(texto) {
-  let s = texto.trim();
-  if (s.includes(",") && s.includes(".")) s = s.replaceAll(".", "");
-  s = s.replace(",", ".");
-  const n = Number(s);
-  return s === "" || !Number.isFinite(n) || n < 0 ? 0 : Math.round(n * 100);
+  const partes = /^([0-9]+|[1-9][0-9]{0,2}(?:\.[0-9]{3})+(?=,))(?:[.,]([0-9]+))?$/.exec(apararEspacos(texto));
+  if (!partes) return { erro: "numero" };
+  const inteira = partes[1].replaceAll(".", "").replace(/^0+/, "");
+  const fracao = partes[2] || "";
+  if (fracao.length > 2) return { erro: "casas" };
+  if (inteira.length > MAX_DIGITOS_INTEIROS) return { erro: "grande" };
+  // Até 14 dígitos: cabe exato num inteiro do JS.
+  return { valor: parseInt(inteira + fracao.padEnd(2, "0"), 10) };
 }
 
 // O inverso, como domain.Centesimos.Entrada: "1250", "1250,5", "0,25".
@@ -708,17 +725,49 @@ function formatarEntrada(centesimos) {
   return `${inteiro},${String(fracao).padStart(2, "0").replace(/0$/, "")}`;
 }
 
+// O erro do "Total do dia": o <p> já vem no HTML (hidden sem erro), o mesmo
+// do 422 do servidor.
+function mostrarErroTotal(campo, mensagem) {
+  const erro = document.getElementById(campo.id + "-erro");
+  if (!erro) return;
+  erro.textContent = mensagem;
+  erro.hidden = false;
+  campo.setAttribute("aria-invalid", "true");
+  campo.setAttribute("aria-describedby", erro.id);
+}
+
+function limparErroTotal(campo) {
+  const erro = document.getElementById(campo.id + "-erro");
+  if (!erro || erro.hidden) return;
+  erro.hidden = true;
+  erro.textContent = "";
+  campo.removeAttribute("aria-invalid");
+  campo.removeAttribute("aria-describedby");
+}
+
+document.addEventListener("input", (evento) => {
+  if (evento.target.id === "total-dia") limparErroTotal(evento.target);
+});
+
 document.addEventListener("click", (evento) => {
   const chip = evento.target.closest("[data-somar]");
   const grupo = chip && chip.closest("[data-somas]");
   const campo = grupo && document.getElementById(grupo.dataset.somas);
   if (!campo) return;
-  const maximo = Number(grupo.dataset.maximo) || Infinity;
-  const total = Math.min(lerCentesimos(campo.value) + lerCentesimos(chip.dataset.somar), maximo);
-  campo.value = formatarEntrada(total);
+  const maximo = Number(grupo.dataset.maximo);
+  const eco = grupo.querySelector("[data-eco-total]");
+  const lido = apararEspacos(campo.value) === "" ? { valor: 0 } : lerCentesimos(campo.value);
+  if (lido.erro || lido.valor > maximo) {
+    const { erroNumero, erroCasas, erroIntervalo } = grupo.dataset;
+    mostrarErroTotal(campo, { numero: erroNumero, casas: erroCasas }[lido.erro] || erroIntervalo);
+    if (eco) eco.textContent = "";
+    campo.focus();
+    return;
+  }
+  campo.value = formatarEntrada(Math.min(lido.valor + lerCentesimos(chip.dataset.somar).valor, maximo));
+  // Também limpa o erro anterior (acima).
   campo.dispatchEvent(new Event("input", { bubbles: true }));
   // O foco fica no chip (vários toques seguidos); o total é anunciado.
-  const eco = grupo.querySelector("[data-eco-total]");
   if (eco) eco.textContent = `Total do dia: ${campo.value} ${grupo.dataset.unidade || ""}`.trim();
 });
 

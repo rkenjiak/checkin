@@ -120,9 +120,8 @@ templ totalDia(o OpDia, emFolha bool) {
 				<span class="text-texto-secundario">{ o.Atividade.UnidadeExibida() }</span>
 			</span>
 		}
-		if o.Erro != "" {
-			<p id={ IDTotalDia + "-erro" } class="erro-campo">{ o.Erro }</p>
-		}
+		// Sempre no HTML: o app.js mostra aqui o erro dos valores rápidos.
+		<p id={ IDTotalDia + "-erro" } class="erro-campo" role="alert" hidden?={ o.Erro == "" }>{ o.Erro }</p>
 		if !o.contagem() && len(o.Atividade.ValoresRapidos) > 0 {
 			<div class="mt-3 flex flex-wrap gap-2" { o.atributosSomas()... }>
 				for _, v := range o.Atividade.ValoresRapidos {
