@@ -120,6 +120,41 @@ func TestVercelProducaoRecusaBancoEmArquivo(t *testing.T) {
 	}
 }
 
+func TestVercelProducaoRecusaAllowNoAuth(t *testing.T) {
+	base := map[string]string{
+		"VERCEL":             "1",
+		"VERCEL_ENV":         "production",
+		"APP_ENV":            "production",
+		"TURSO_DATABASE_URL": "libsql://checkin-prod.turso.io",
+		"TURSO_AUTH_TOKEN":   "token",
+		"ALLOW_NO_AUTH":      "true",
+	}
+	if _, err := carregar(t, base); err == nil || !strings.Contains(err.Error(), "ALLOW_NO_AUTH") {
+		t.Fatalf("esperava recusa de ALLOW_NO_AUTH na produção da Vercel, veio %v", err)
+	}
+
+	// Mesmo com Google configurado, ALLOW_NO_AUTH não pode vazar para a produção da Vercel.
+	base["GOOGLE_CLIENT_ID"] = "id"
+	base["GOOGLE_CLIENT_SECRET"] = "segredo"
+	base["BASE_URL"] = "https://checkin.exemplo.com"
+	base["AUTH_SECRET"] = strings.Repeat("x", 32)
+	base["ADMIN_EMAILS"] = "dono@exemplo.com"
+	if _, err := carregar(t, base); err == nil || !strings.Contains(err.Error(), "ALLOW_NO_AUTH") {
+		t.Fatalf("esperava recusa de ALLOW_NO_AUTH na produção da Vercel com Google, veio %v", err)
+	}
+
+	// No preview da Vercel, ALLOW_NO_AUTH continua permitido (protegido pela Vercel Authentication).
+	preview := map[string]string{
+		"VERCEL":        "1",
+		"VERCEL_ENV":    "preview",
+		"APP_ENV":       "production",
+		"ALLOW_NO_AUTH": "true",
+	}
+	if c, err := carregar(t, preview); err != nil || !c.SemAuth() || !c.BancoEfemero {
+		t.Fatalf("preview com ALLOW_NO_AUTH deveria subir: err=%v, semAuth=%v, efemero=%v", err, c.SemAuth(), c.BancoEfemero)
+	}
+}
+
 func TestVercelPreviewSemTursoUsaBancoEfemero(t *testing.T) {
 	base := map[string]string{"VERCEL": "1", "VERCEL_ENV": "preview", "DATABASE_PATH": "/data/checkin.db"}
 	c, err := carregar(t, base)
@@ -258,5 +293,27 @@ func TestAdminsEEmailsPermitidos(t *testing.T) {
 				t.Errorf("aviso de sem listas = %v, quero %v; avisos: %q", temAviso, c.semListas, avisos)
 			}
 		})
+	}
+}
+
+// A mesma tabela está em internal/store (TestEhURLRemota): os dois pacotes têm
+// de concordar sobre o que é banco remoto.
+func TestBancoRemoto(t *testing.T) {
+	for banco, quero := range map[string]bool{
+		"libsql://checkin-eu.turso.io": true,
+		"https://checkin-eu.turso.io":  true,
+		"http://127.0.0.1:8080":        true,
+		"wss://checkin-eu.turso.io":    true,
+		"ws://127.0.0.1:8080":          true,
+		"data/checkin.db":              false,
+		"/tmp/libsql://x.db":           false,
+		"file:checkin.db":              false,
+		"libsql:checkin.db":            false,
+		":memory:":                     false,
+		"":                             false,
+	} {
+		if got := (config.Config{Banco: banco}).BancoRemoto(); got != quero {
+			t.Errorf("BancoRemoto(%q) = %v, quero %v", banco, got, quero)
+		}
 	}
 }

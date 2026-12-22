@@ -57,11 +57,13 @@ func (c Config) GoogleAtivo() bool { return c.GoogleID != "" }
 func (c Config) SemAuth() bool { return !c.GoogleAtivo() }
 
 // BancoRemoto informa se o banco é um servidor libSQL (Turso) em vez de um arquivo.
-func (c Config) BancoRemoto() bool { return EhURLRemota(c.Banco) }
+func (c Config) BancoRemoto() bool { return ehURLRemota(c.Banco) }
 
-// EhURLRemota informa se banco é uma URL de servidor libSQL (libsql://, https://,
-// http://, wss:// ou ws://) e não um caminho de arquivo.
-func EhURLRemota(banco string) bool {
+// ehURLRemota informa se banco é uma URL de servidor libSQL (libsql://, https://,
+// http://, wss:// ou ws://) e não um caminho de arquivo. O store tem uma igual,
+// para nenhum dos dois pacotes importar o outro: mude as duas juntas (os testes
+// dos dois lados usam a mesma tabela).
+func ehURLRemota(banco string) bool {
 	for _, esquema := range []string{"libsql://", "https://", "http://", "wss://", "ws://"} {
 		if strings.HasPrefix(banco, esquema) {
 			return true
@@ -131,7 +133,8 @@ func Carregar(getenv func(string) string) (Config, error) {
 		c.SegredoAuth = SegredoDev
 	}
 
-	errs = append(errs, c.validar()...)
+	vercelProducao := c.Vercel && env("VERCEL_ENV", "") == "production"
+	errs = append(errs, c.validar(vercelProducao)...)
 	return c, errors.Join(errs...)
 }
 
@@ -174,11 +177,14 @@ func urlVercel(env func(chave, padrao string) string) string {
 	return "https://" + host
 }
 
-func (c Config) validar() []error {
+func (c Config) validar(vercelProducao bool) []error {
 	var errs []error
 
 	if c.Vercel && !c.BancoRemoto() && !c.BancoEfemero {
 		errs = append(errs, errors.New("na produção da Vercel o disco é efêmero e os dados se perderiam: configure TURSO_DATABASE_URL e TURSO_AUTH_TOKEN"))
+	}
+	if vercelProducao && c.PermitirSemAuth {
+		errs = append(errs, errors.New("ALLOW_NO_AUTH não é permitido na produção da Vercel (mantenha-a só no ambiente Preview)"))
 	}
 	if c.BancoRemoto() && c.TokenBanco == "" && !strings.HasPrefix(c.Banco, "http://") && !strings.HasPrefix(c.Banco, "ws://") {
 		errs = append(errs, errors.New("TURSO_AUTH_TOKEN é obrigatório para um banco Turso remoto"))

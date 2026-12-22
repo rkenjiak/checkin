@@ -5,6 +5,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"strings"
+	"time"
 )
 
 // O Turso de nuvem fala o protocolo Hrana por HTTP sem guardar sessão: cada
@@ -26,6 +27,10 @@ var (
 	errLeituraEmLote   = errors.New("banco remoto: transação em lote não permite leitura (os comandos só rodam no commit)")
 	errResultadoEmLote = errors.New("banco remoto: resultado indisponível antes do commit da transação em lote")
 )
+
+// tempoMaxRemoto limita uma ida ao servidor quando quem chamou não definiu
+// prazo: o driver usa o http.DefaultClient, sem timeout, e só respeita o ctx.
+const tempoMaxRemoto = 15 * time.Second
 
 type conectorRemoto struct{ base driver.Connector }
 
@@ -58,15 +63,21 @@ var (
 
 // comConexao roda fn numa conexão nova do driver e a fecha em seguida. Fechar
 // é seguro mesmo com linhas pendentes: o driver traz o resultado inteiro na
-// resposta HTTP.
-func comConexao[T any](ctx context.Context, c *connRemota, fn func(driver.Conn) (T, error)) (T, error) {
+// resposta HTTP (por isso também dá para cancelar o ctx na saída). Sem prazo em
+// ctx, aplica tempoMaxRemoto; um prazo que já exista, menor ou maior, fica.
+func comConexao[T any](ctx context.Context, c *connRemota, fn func(context.Context, driver.Conn) (T, error)) (T, error) {
 	var zero T
+	if _, temPrazo := ctx.Deadline(); !temPrazo {
+		var cancelar context.CancelFunc
+		ctx, cancelar = context.WithTimeout(ctx, tempoMaxRemoto)
+		defer cancelar()
+	}
 	conn, err := c.base.Connect(ctx)
 	if err != nil {
 		return zero, err
 	}
 	defer func() { _ = conn.Close() }()
-	return fn(conn)
+	return fn(ctx, conn)
 }
 
 func (c *connRemota) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
@@ -74,7 +85,7 @@ func (c *connRemota) ExecContext(ctx context.Context, query string, args []drive
 		c.lote.adicionar(query, args)
 		return resultadoEmLote{}, nil
 	}
-	return comConexao(ctx, c, func(conn driver.Conn) (driver.Result, error) {
+	return comConexao(ctx, c, func(ctx context.Context, conn driver.Conn) (driver.Result, error) {
 		return conn.(driver.ExecerContext).ExecContext(ctx, query, args)
 	})
 }
@@ -83,7 +94,7 @@ func (c *connRemota) QueryContext(ctx context.Context, query string, args []driv
 	if c.lote != nil {
 		return nil, errLeituraEmLote
 	}
-	return comConexao(ctx, c, func(conn driver.Conn) (driver.Rows, error) {
+	return comConexao(ctx, c, func(ctx context.Context, conn driver.Conn) (driver.Rows, error) {
 		return conn.(driver.QueryerContext).QueryContext(ctx, query, args)
 	})
 }
@@ -94,7 +105,7 @@ func (c *connRemota) Ping(ctx context.Context) error {
 	return err
 }
 
-func (c *connRemota) BeginTx(_ context.Context, opts driver.TxOptions) (driver.Tx, error) {
+func (c *connRemota) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
 	if c.lote != nil {
 		return nil, errors.New("banco remoto: transação já aberta nesta conexão")
 	}
@@ -102,7 +113,7 @@ func (c *connRemota) BeginTx(_ context.Context, opts driver.TxOptions) (driver.T
 		return nil, errors.New("banco remoto: transação somente leitura não é suportada")
 	}
 	c.lote = &lote{}
-	return txRemota{c}, nil
+	return txRemota{ctx: ctx, c: c}, nil
 }
 
 func (c *connRemota) Begin() (driver.Tx, error) {
@@ -137,25 +148,41 @@ func (l *lote) adicionar(query string, args []driver.NamedValue) {
 	}
 }
 
-type txRemota struct{ c *connRemota }
+// txRemota guarda o ctx do BeginTx porque driver.Tx.Commit não recebe um, e é
+// só no Commit que a transação em lote vai à rede.
+type txRemota struct {
+	ctx context.Context
+	c   *connRemota
+}
 
+// Commit envia o lote respeitando o prazo e o cancelamento do ctx de BeginTx.
+// Com o ctx já encerrado, nada é enviado. Se ele encerrar com a requisição no
+// ar, o erro não diz se o servidor chegou a gravar, mas o lote é atômico: foi
+// inteiro ou nada. A conexão continua utilizável nos dois casos.
 func (t txRemota) Commit() error {
 	l := t.c.lote
 	t.c.lote = nil
 	if l == nil || len(l.comandos) == 0 {
 		return nil
 	}
+	if err := t.ctx.Err(); err != nil {
+		return err
+	}
 	// Vários comandos num ExecContext viram um lote do Hrana numa requisição
 	// só; cada passo só roda se o anterior deu certo, e o driver acrescenta um
 	// ROLLBACK caso o último (o COMMIT) não rode. Com o BEGIN explícito, o
 	// conjunto é atômico.
-	sql := "BEGIN;\n" + strings.Join(l.comandos, ";\n") + ";\nCOMMIT"
-	_, err := comConexao(context.Background(), t.c, func(conn driver.Conn) (driver.Result, error) {
-		return conn.(driver.ExecerContext).ExecContext(context.Background(), sql, l.args)
+	//
+	// O ";" fica na própria linha: colado no comando, um comentário "--" no fim
+	// dele engoliria o separador e juntaria o comando ao seguinte.
+	sql := "BEGIN;\n" + strings.Join(l.comandos, "\n;\n") + "\n;\nCOMMIT"
+	_, err := comConexao(t.ctx, t.c, func(ctx context.Context, conn driver.Conn) (driver.Result, error) {
+		return conn.(driver.ExecerContext).ExecContext(ctx, sql, l.args)
 	})
 	return err
 }
 
+// Rollback só descarta o lote, sem rede: funciona mesmo com o ctx encerrado.
 func (t txRemota) Rollback() error {
 	t.c.lote = nil
 	return nil

@@ -27,7 +27,6 @@ import (
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 
-	"checkin/internal/config"
 	"checkin/internal/store/db"
 	"checkin/internal/store/migrations"
 )
@@ -38,13 +37,25 @@ const Memoria = ":memory:"
 // Abrir abre o banco indicado por banco: uma URL libSQL (Turso, com token) ou
 // o caminho de um arquivo SQLite local (token ignorado).
 func Abrir(ctx context.Context, banco, token string) (*sql.DB, error) {
-	if config.EhURLRemota(banco) {
+	if ehURLRemota(banco) {
 		return abrirRemoto(ctx, banco, token)
 	}
 	return abrirArquivo(ctx, banco)
 }
 
-// abrirRemoto conecta a um servidor libSQL (Turso) por HTTP.
+// ehURLRemota informa se banco é uma URL de servidor libSQL e não um caminho de
+// arquivo. Tem de aceitar os mesmos esquemas que ehURLRemota em internal/config.
+func ehURLRemota(banco string) bool {
+	for _, esquema := range []string{"libsql://", "https://", "http://", "wss://", "ws://"} {
+		if strings.HasPrefix(banco, esquema) {
+			return true
+		}
+	}
+	return false
+}
+
+// abrirRemoto conecta a um servidor libSQL (Turso) por HTTP, repetindo a
+// conexão se a falha for passageira (ver conectar.go).
 func abrirRemoto(ctx context.Context, url, token string) (*sql.DB, error) {
 	var opts []libsql.Option
 	if token != "" {
@@ -54,13 +65,7 @@ func abrirRemoto(ctx context.Context, url, token string) (*sql.DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("configurar banco remoto: %w", err)
 	}
-	sqlDB := sql.OpenDB(conectorRemoto{base: conector})
-	if err := sqlDB.PingContext(ctx); err != nil {
-		_ = sqlDB.Close()
-		// A URL não tem segredo (o token vai à parte), então pode ir para o log.
-		return nil, fmt.Errorf("conectar ao banco %s: %w", url, err)
-	}
-	return sqlDB, nil
+	return abrirRemotoCom(ctx, url, conectorRemoto{base: conector}, opcoesConectarPadrao())
 }
 
 // abrirArquivo abre o SQLite local em modo WAL, com chaves estrangeiras ligadas
@@ -226,7 +231,11 @@ func erroMigrar(err, extra error) error {
 }
 
 func esperarComJitter(ctx context.Context, tentativa int) error {
-	espera := time.Duration(tentativa)*migrarEsperaBase + jitterAleatorio(migrarJitterMax)
+	return dormir(ctx, time.Duration(tentativa)*migrarEsperaBase+jitterAleatorio(migrarJitterMax))
+}
+
+// dormir espera pela duração indicada ou até o ctx encerrar.
+func dormir(ctx context.Context, espera time.Duration) error {
 	timer := time.NewTimer(espera)
 	defer timer.Stop()
 	select {

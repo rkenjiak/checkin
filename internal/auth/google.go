@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -25,6 +26,10 @@ const (
 	CaminhoLogin    = "/entrar"
 	CaminhoGoogle   = "/auth/google"
 	CaminhoCallback = "/auth/google/callback"
+
+	// prazoGoogle limita cada requisição HTTP ao Google e, no total, a parte de
+	// rede de um Entrar ou de um Callback (discovery + token + chaves públicas).
+	prazoGoogle = 10 * time.Second
 )
 
 // Códigos de erro passados para a página de login (?erro=...).
@@ -51,37 +56,121 @@ type ConfigGoogle struct {
 
 // Google implementa o fluxo Authorization Code + PKCE do OpenID Connect.
 type Google struct {
-	oauth       oauth2.Config
-	verificador *oidc.IDTokenVerifier
-	acesso      *Acesso
-	sessoes     *Sessoes
-	usuarios    RepositorioUsuarios
-	log         *slog.Logger
+	cfg      ConfigGoogle
+	emissor  string
+	http     *http.Client
+	prazo    time.Duration
+	acesso   *Acesso
+	sessoes  *Sessoes
+	usuarios RepositorioUsuarios
+	log      *slog.Logger
+
+	mu      sync.Mutex   // protege cliente e busca; nunca fica preso durante a rede
+	cliente *clienteOIDC // nil até o primeiro discovery que der certo
+	busca   *buscaOIDC   // discovery em andamento, se houver
 }
 
-// NovoGoogle busca a configuração do provedor (discovery) e monta o cliente.
-// Quem pode entrar é decidido por acesso (RN-23).
-func NovoGoogle(ctx context.Context, cfg ConfigGoogle, acesso *Acesso, sessoes *Sessoes, usuarios RepositorioUsuarios, log *slog.Logger) (*Google, error) {
+// clienteOIDC é o que depende do discovery; não muda depois de pronto.
+type clienteOIDC struct {
+	oauth       oauth2.Config
+	verificador *oidc.IDTokenVerifier
+}
+
+// buscaOIDC é um discovery em andamento, compartilhado por quem chegar durante
+// ele. cliente e err só podem ser lidos depois que pronto fechar.
+type buscaOIDC struct {
+	pronto  chan struct{}
+	cliente *clienteOIDC
+	err     error
+}
+
+// NovoGoogle monta o login sem acessar a rede: o discovery do provedor só
+// acontece no primeiro login, para o Google fora do ar não impedir a partida
+// do app. Quem pode entrar é decidido por acesso (RN-23).
+func NovoGoogle(cfg ConfigGoogle, acesso *Acesso, sessoes *Sessoes, usuarios RepositorioUsuarios, log *slog.Logger) *Google {
 	if acesso == nil {
 		panic("auth.NovoGoogle: o controle de acesso é obrigatório")
 	}
-	provedor, err := oidc.NewProvider(ctx, emissorGoogle)
+	return &Google{
+		cfg:      cfg,
+		emissor:  emissorGoogle,
+		http:     &http.Client{Timeout: prazoGoogle},
+		prazo:    prazoGoogle,
+		acesso:   acesso,
+		sessoes:  sessoes,
+		usuarios: usuarios,
+		log:      log,
+	}
+}
+
+// contextoRede deriva o contexto das chamadas ao Google: prazo próprio e o
+// cliente HTTP com timeout (oauth2 e go-oidc o leem do contexto).
+func (g *Google) contextoRede(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(oidc.ClientContext(ctx, g.http), g.prazo)
+}
+
+// obterCliente devolve o cliente pronto ou espera o discovery, iniciando um se
+// não houver outro em andamento. Falha não fica guardada: a próxima chamada
+// tenta de novo. Cada chamador espera no máximo até o fim do próprio ctx.
+func (g *Google) obterCliente(ctx context.Context) (*clienteOIDC, error) {
+	g.mu.Lock()
+	if g.cliente != nil {
+		defer g.mu.Unlock()
+		return g.cliente, nil
+	}
+	b := g.busca
+	if b == nil {
+		b = &buscaOIDC{pronto: make(chan struct{})}
+		g.busca = b
+		// Sem o cancelamento nem o prazo de quem pediu primeiro: se ele
+		// desistir, os outros que esperam o mesmo discovery não falham junto.
+		go g.buscar(context.WithoutCancel(ctx), b)
+	}
+	g.mu.Unlock()
+
+	select {
+	case <-b.pronto:
+		return b.cliente, b.err
+	case <-ctx.Done():
+		return nil, fmt.Errorf("esperar o discovery OIDC do Google: %w", ctx.Err())
+	}
+}
+
+func (g *Google) buscar(ctx context.Context, b *buscaOIDC) {
+	ctx, cancelar := g.contextoRede(ctx)
+	defer cancelar()
+	b.cliente, b.err = g.descobrir(ctx)
+
+	g.mu.Lock()
+	g.cliente, g.busca = b.cliente, nil
+	g.mu.Unlock()
+	close(b.pronto)
+}
+
+// descobrir lê a configuração do provedor. Do ctx, o provedor guarda só o
+// cliente HTTP, que o RemoteKeySet reusa para buscar as chaves públicas (JWKS).
+//
+// Roda numa goroutine própria, fora do middleware Recuperar: um panic aqui vira
+// erro do login em vez de derrubar o processo.
+func (g *Google) descobrir(ctx context.Context) (_ *clienteOIDC, err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("panic no discovery OIDC do Google: %v", p)
+		}
+	}()
+	provedor, err := oidc.NewProvider(ctx, g.emissor)
 	if err != nil {
 		return nil, fmt.Errorf("descobrir provedor OIDC do Google: %w", err)
 	}
-	return &Google{
+	return &clienteOIDC{
 		oauth: oauth2.Config{
-			ClientID:     cfg.ClientID,
-			ClientSecret: cfg.ClientSecret,
+			ClientID:     g.cfg.ClientID,
+			ClientSecret: g.cfg.ClientSecret,
 			Endpoint:     provedor.Endpoint(),
-			RedirectURL:  cfg.BaseURL + CaminhoCallback,
+			RedirectURL:  g.cfg.BaseURL + CaminhoCallback,
 			Scopes:       []string{oidc.ScopeOpenID, "email", "profile"},
 		},
-		verificador: provedor.Verifier(&oidc.Config{ClientID: cfg.ClientID}),
-		acesso:      acesso,
-		sessoes:     sessoes,
-		usuarios:    usuarios,
-		log:         log,
+		verificador: provedor.Verifier(&oidc.Config{ClientID: g.cfg.ClientID}),
 	}, nil
 }
 
@@ -99,11 +188,18 @@ func (g *Google) Entrar(w http.ResponseWriter, r *http.Request) {
 		State: aleatorio(), Nonce: aleatorio(), Verifier: oauth2.GenerateVerifier(),
 		Volta: VoltaSegura(r.URL.Query().Get(ParamVolta)),
 	}
+	ctx, cancelar := g.contextoRede(r.Context())
+	defer cancelar()
+	cliente, err := g.obterCliente(ctx)
+	if err != nil {
+		g.falhar(w, r, est.Volta, "preparar login", err)
+		return
+	}
 	if err := g.sessoes.gravar(w, cookieOAuth, est, validadeOAuth); err != nil {
 		g.falhar(w, r, est.Volta, "gravar estado OAuth", err)
 		return
 	}
-	url := g.oauth.AuthCodeURL(est.State,
+	url := cliente.oauth.AuthCodeURL(est.State,
 		oidc.Nonce(est.Nonce),
 		oauth2.S256ChallengeOption(est.Verifier),
 		oauth2.SetAuthURLParam("prompt", "select_account"),
@@ -132,7 +228,16 @@ func (g *Google) Callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tok, err := g.oauth.Exchange(r.Context(), q.Get("code"), oauth2.VerifierOption(est.Verifier))
+	// Um prazo só para toda a conversa com o Google. O resto (banco) segue o
+	// contexto da requisição.
+	ctx, cancelar := g.contextoRede(r.Context())
+	defer cancelar()
+	cliente, err := g.obterCliente(ctx)
+	if err != nil {
+		g.falhar(w, r, volta, "preparar login", err)
+		return
+	}
+	tok, err := cliente.oauth.Exchange(ctx, q.Get("code"), oauth2.VerifierOption(est.Verifier))
 	if err != nil {
 		g.falhar(w, r, volta, "trocar código por token", err)
 		return
@@ -142,7 +247,7 @@ func (g *Google) Callback(w http.ResponseWriter, r *http.Request) {
 		g.falhar(w, r, volta, "resposta sem id_token", nil)
 		return
 	}
-	idt, err := g.verificador.Verify(r.Context(), bruto)
+	idt, err := cliente.verificador.Verify(ctx, bruto)
 	if err != nil {
 		g.falhar(w, r, volta, "verificar ID token", err)
 		return

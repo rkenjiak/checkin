@@ -42,3 +42,10 @@ make release versao=0.2.0   # gitflow: abre release/0.2.0 e o PR para main
 - [docs/MCP.md](docs/MCP.md): contrato do servidor MCP (transporte, autenticação, tools, erros e limites).
 - [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md): gitflow, Conventional Commits, changelog e releases.
 - [CHANGELOG.md](CHANGELOG.md): o que mudou em cada versão.
+
+## Sobre o projeto
+
+Este repositório é um projeto de uso pessoal, mantido aberto para fins de
+portfólio e referência. Não aceita pull requests externos e não possui licença
+open source (todos os direitos reservados ao autor; ativos de terceiros mantêm
+suas respectivas licenças).

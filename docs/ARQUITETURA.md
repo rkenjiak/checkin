@@ -67,10 +67,23 @@ cmd/app → web ─┬→ handlers → app → store → db
                └→ auth → domain
 ```
 
-`domain` não importa nada do projeto. `store` não conhece HTTP. `handlers` não
-escreve SQL. `mcp` não acessa `store` nem `views`, e só `internal/mcp` importa o
-`go-sdk` (regras travadas via `depguard` no `golangci-lint`). `app` calcula
-`hoje` uma vez por operação (RN-01) e não conhece HTTP.
+`handlers` não escreve SQL. `app` calcula `hoje` uma vez por operação (RN-01).
+
+O `depguard` (`.golangci.yml`, em `make lint` e no CI) trava os imports:
+
+| Pacote | Não importa | Arquivos de teste |
+|---|---|---|
+| `internal/domain` | nada de `checkin/*`, `net/http`, `database/sql` | mesma regra; os testes externos (`domain_test`) só podem importar o próprio `domain` |
+| `internal/store` | `checkin/internal/{app,auth,config,mcp,web}` | mesma regra |
+| `internal/store` | `net/http` | liberado: simulam o servidor libSQL |
+| `internal/app` | `checkin/internal/web` | mesma regra |
+| `internal/app` | `net/http` | liberado |
+| `internal/mcp` | `checkin/internal/store`, `checkin/internal/web/views` | liberado: montam o banco com o store |
+| todos, menos `internal/mcp` | `go-sdk` do MCP | mesma regra |
+
+Cada linha vale também para os subpacotes (`net/http/httptest`,
+`database/sql/driver`, `internal/web/handlers`). Como `store` e `config` não se
+importam, cada um tem a sua `ehURLRemota`; os testes dos dois usam a mesma tabela.
 
 ## Fluxo de uma requisição
 
@@ -215,6 +228,15 @@ Só `GET` e `POST`, para que tudo funcione também sem JavaScript.
   comparados sempre por `domain.NormalizarEmail` (minúsculas, sem espaços nas
   pontas) no login, no middleware e na tabela. O callback grava
   `usuarios.ultimo_login_em`.
+- **Discovery OIDC sob demanda**: `auth.NovoGoogle` não acessa a rede. A
+  configuração do Google (`oidc.NewProvider`) é buscada no primeiro `Entrar` ou
+  `Callback` da instância, então o Google fora do ar não impede a partida nem
+  afeta `/health`, `/mcp` e quem já tem sessão. Logins simultâneos dividem um
+  discovery só, que roda com contexto próprio (quem desiste não derruba os
+  outros); o sucesso fica em memória, a falha não: a tentativa seguinte refaz.
+  Limites: 10 s por requisição HTTP (o mesmo cliente serve ao discovery, à troca
+  do código e às chaves públicas/JWKS) e 10 s no total da parte de rede de cada
+  `Entrar` ou `Callback`. Estourou, volta para `/entrar?erro=falhou`.
 - **Login dentro do PWA instalado (0.3.0)**: o fluxo é o mesmo do navegador,
   sem popup nem JS: `/auth/google` → Google → `/auth/google/callback` são
   navegações completas de nível superior, então os cookies `SameSite=Lax`
@@ -257,8 +279,9 @@ Só `GET` e `POST`, para que tudo funcione também sem JavaScript.
   [REQUISITOS.md](REQUISITOS.md#86-acesso-e-administração).
 - **Produção recusa iniciar sem auth**: com `APP_ENV=production`, sem
   `GOOGLE_CLIENT_ID` o processo sai com erro, a menos que `ALLOW_NO_AUTH=true`
-  (ex.: atrás de uma VPN ou de um proxy com autenticação própria). Também
-  exige `AUTH_SECRET` com 32+ caracteres quando o Google está ativo.
+  (ex.: atrás de uma VPN ou de um proxy com autenticação própria). Na produção
+  da Vercel (`VERCEL_ENV=production`), `ALLOW_NO_AUTH=true` é sempre recusada.
+  Também exige `AUTH_SECRET` com 32+ caracteres quando o Google está ativo.
 - **Modo sem auth** (dev, ou `ALLOW_NO_AUTH=true`): um usuário local
   (`local@checkin.local`) é criado na subida e usado em todas as requisições;
   ele é admin.
@@ -326,6 +349,11 @@ Só `GET` e `POST`, para que tudo funcione também sem JavaScript.
     `journal_mode=WAL`, `synchronous=NORMAL` e `_txlock=immediate` (transações
     pegam o lock de escrita logo no `BEGIN`, evitando `SQLITE_BUSY` ao promover
     leitura para escrita).
+- **Partida com o Turso instável** (`store/conectar.go`): o ping inicial é
+  repetido até 3 vezes (espera de 200, 400 e 800 ms, mais jitter), com 1,5 s por
+  tentativa e 5 s no total. Só falhas passageiras se repetem: rede, HTTP 5xx, 408
+  e 429. Token recusado, host inexistente e erro de TLS falham na hora. Cada
+  repetição gera um aviso no log. O `/health` não repete: mostra o banco como está.
 - Erros: o driver local tem códigos tipados; o remoto só a mensagem do servidor.
   `violaUnicidade` trata os dois.
 - **Sem transações interativas.** O Turso de nuvem fala Hrana por HTTP sem
@@ -336,18 +364,40 @@ Só `GET` e `POST`, para que tudo funcione também sem JavaScript.
   - transação vira **lote**: os comandos são guardados e vão juntos no
     `Commit` (`BEGIN; …; COMMIT`, com `ROLLBACK` se um falhar), numa
     requisição só. Só escrita; ler dentro do lote dá erro. É o que o goose usa.
+    O `;` entre os comandos vai numa linha própria, para um comentário `--` no
+    fim de um comando não o engolir.
   - No app, operação que precisa ser atômica vira **um comando SQL**. Ex.:
     `CriarAtividade` é `INSERT … SELECT … WHERE (SELECT count(*) …) < limite
     RETURNING *`; nenhuma linha devolvida = limite atingido.
+- **Limites de tempo.** O driver remoto usa um cliente HTTP sem timeout e só
+  respeita o `ctx`:
+  - **Partida**: abrir o banco, migrar e, sem autenticação, gravar o usuário
+    local dividem um prazo de 20 s (`prazoPartida` em `cmd/app/main.go`). O
+    contexto dele termina antes de o servidor subir.
+  - **Cada ida ao servidor**: sem prazo no `ctx`, `store/remoto.go` aplica 15 s.
+    Um prazo que já exista fica como está (`/health` 2 s, `RegistrarUso` 5 s,
+    partida e escritas do MCP 20 s).
+  - **`Commit` do lote**: segue o `ctx` do `BeginTx`. Se ele já acabou, nada é
+    enviado; se acabar com a requisição no ar, o erro não diz se o servidor
+    gravou, mas o lote é atômico e a migração confere o que falta na próxima
+    partida. `Rollback` não vai à rede.
 - O `libsql-server` do teste local e do CI guarda sessão; o Turso de nuvem não.
   O teste remoto passa nos dois, mas só o Turso de verdade reproduz esse
   comportamento: rode-o contra um banco Turso descartável ao mexer no store.
 - Migrações rodam na subida (`store.Migrar`), via `goose.Provider` sobre o
   `embed.FS`. Novas: `make migracao nome=descricao` (versão = timestamp UTC).
-  Na Vercel, cada partida a frio migra; duas partidas simultâneas logo após um
-  deploy com migração nova podem disputar, e a perdedora falha e sobe de novo
-  na próxima requisição. Aceitável no volume deste app; se incomodar, mover a
-  migração para um passo de deploy.
+- **Migração concorrente.** Na Vercel, cada partida a frio migra, e duas podem
+  disputar logo após um deploy com migração nova. `store.Migrar` cuida disso:
+  - Sem nada pendente (`HasPending`), termina ali.
+  - Antes de aplicar, garante um `UNIQUE INDEX` em `goose_db_version (version_id)`,
+    que o goose não cria (e apaga versões repetidas que já existam). Cada migração
+    grava a versão na mesma transação, então a instância que perder a corrida falha
+    (no próprio SQL da migração ou no `INSERT` da versão) e o `ROLLBACK` desfaz tudo.
+  - Depois de qualquer falha, espera (150 ms × tentativa, mais até 200 ms de
+    jitter) e confere de novo: se a outra instância já aplicou tudo, segue sem
+    erro, com um aviso no log; se ainda falta algo, tenta outra vez, até 3
+    tentativas no total. Só então a partida falha.
+  - O fim do `ctx` (prazo de 20 s da partida) interrompe as tentativas.
 - Nos testes, `store.Memoria` abre `:memory:` com uma única conexão que nunca
   expira (cada conexão teria um banco diferente). `make test-turso` (e o CI)
   roda o store contra um `libsql-server` em Docker, o mesmo servidor do Turso.
@@ -478,22 +528,45 @@ devolvida = 404/422):
 ```sql
 -- name: SomarCheckin :one          -- contagem e quantidade (+valor)
 INSERT INTO checkins_dia (atividade_id, data, valor, atualizado_em)
-SELECT a.id, @data, @delta, @agora FROM atividades a
+SELECT a.id, @data,
+       min(@delta, CASE a.tipo WHEN 'CONTAGEM' THEN 99999900 ELSE 99999999 END),
+       @agora
+FROM atividades AS a
 WHERE a.id = @atividade_id AND a.usuario_id = @usuario_id AND a.arquivada_em IS NULL
 ON CONFLICT (atividade_id, data) DO UPDATE
-  SET valor = min(checkins_dia.valor + excluded.valor, 99999999), atualizado_em = excluded.atualizado_em
+  SET valor = min(checkins_dia.valor + excluded.valor,
+                  (SELECT CASE t.tipo WHEN 'CONTAGEM' THEN 99999900 ELSE 99999999 END
+                   FROM atividades AS t WHERE t.id = checkins_dia.atividade_id)),
+      atualizado_em = excluded.atualizado_em
 RETURNING valor;
 
 -- name: DefinirCheckin :one        -- sim/não (0|100) e editor de dia (total)
---   igual ao anterior, com DO UPDATE SET valor = excluded.valor, ...
+--   mesma forma, com @valor no SELECT e DO UPDATE SET valor = excluded.valor, ...
 
 -- name: SubtrairCheckin :one       -- "−", desfazer
-UPDATE checkins_dia SET valor = max(valor - @delta, 0), atualizado_em = @agora
-WHERE atividade_id = @atividade_id AND data = @data
-  AND atividade_id IN (SELECT id FROM atividades WHERE usuario_id = @usuario_id AND arquivada_em IS NULL)
+INSERT INTO checkins_dia (atividade_id, data, valor, atualizado_em)
+SELECT a.id, @data,
+       CASE WHEN EXISTS (SELECT 1 FROM checkins_dia AS c
+                         WHERE c.atividade_id = a.id AND c.data = @data)
+            THEN min(@delta, 99999999) ELSE 0 END,
+       @agora
+FROM atividades AS a
+WHERE a.id = @atividade_id AND a.usuario_id = @usuario_id AND a.arquivada_em IS NULL
+ON CONFLICT (atividade_id, data) DO UPDATE
+  SET valor = max(checkins_dia.valor - excluded.valor, 0), atualizado_em = excluded.atualizado_em
 RETURNING valor;
 ```
 
+(Os `CAST` que o sqlc exige foram omitidos; o texto exato está em
+`internal/store/queries/checkins.sql`.)
+
+- `SomarCheckin` para no teto do tipo (`domain.TetoDia`): 999.999 na Contagem,
+  sempre inteiro, e 999.999,99 na Quantidade.
+- `SubtrairCheckin` para no piso 0 e também é um `INSERT … ON CONFLICT`, para
+  sempre devolver o total quando a atividade aceita registro: um dia sem linha
+  ganha uma com valor 0. Assim, nenhuma linha devolvida só quer dizer atividade
+  inexistente, de outro usuário ou arquivada, e o caso comum não precisa de uma
+  segunda consulta.
 - Linhas com valor 0 ficam e contam como "sem registro".
 - **Hoje ≤ 3 consultas**: atividades ativas **já com as versões anteriores
   da meta** (`ListarAtividadesComMetas`); `checkins_dia` dessas atividades
@@ -642,6 +715,26 @@ A Hoje lê o histórico inteiro das ativas (a sequência e o recorde olham desde
 o primeiro registro, RN-19, RN-20): ~3.800 linhas por pedido nesta carga. É o
 que domina o tempo no libSQL local e o que o Turso cobra como linhas lidas.
 
+Em produção, a linha `requisição` do log traz a `duracao` e o grupo `saida`,
+com o tempo de rede dos pedidos HTTP que ela fez (as consultas ao Turso e, no
+login, o Google): `pedidos`, `conexoes_novas`, `ociosidade` (maior tempo parada
+de uma conexão reaproveitada), `dns`, `tcp`, `tls` e `espera` (do pedido enviado
+ao 1º byte da resposta, sem a leitura do corpo). No JSON, as durações saem em
+nanossegundos. Como ler um pedido lento:
+
+- `tcp` e `tls` altos: conexão reaberta;
+- `espera` alta com `conexoes_novas` = 0: demora do banco ou da rede;
+- `duracao` bem maior que a soma dos tempos de `saida`: tempo no próprio
+  processo (CPU, instância voltando de uma suspensão) ou lendo um corpo grande;
+- `ociosidade` bem menor que o intervalo entre os logs: indício de instância
+  suspensa, com o relógio dela parado.
+
+`pedidos` conta conexões obtidas: uma nova tentativa após a conexão cair soma
+mais um sem ser outra consulta, e uma falha antes de conectar aparece com 0. Os
+tempos supõem consultas em série; no `/mcp`, o registro do último uso da chave
+pode rodar junto e misturá-los. Suspensão antes de o pedido chegar ao app não
+aparece na `duracao`.
+
 ## Ferramentas
 
 Versões fixadas no `Makefile` e instaladas em `./bin` com a versão no nome
@@ -667,6 +760,18 @@ para a `develop` com as libs Go (`go.mod`, inclusive o `templ`), as GitHub
 Actions e as imagens do `Dockerfile`; as atualizações menores de Go vêm num
 PR só. As ferramentas fixadas no `Makefile` e o htmx são atualizados à mão,
 trocando a versão no topo do `Makefile`.
+
+**Imagem do `libsql-server`** (`make test-turso`, `make bench-turso` e CI): fixada
+por versão e digest em dois lugares, `LIBSQL_IMAGEM` no `Makefile` e o serviço
+`libsql` em `.github/workflows/ci.yml`. O Dependabot não a atualiza. Para trocar:
+
+1. Veja as versões em
+   [ghcr.io/tursodatabase/libsql-server](https://github.com/tursodatabase/libsql/pkgs/container/libsql-server).
+2. Pegue o digest do índice multi-arquitetura (a linha `Digest` do topo, não a de
+   uma plataforma): `docker buildx imagetools inspect ghcr.io/tursodatabase/libsql-server:vX.Y.Z`.
+3. Ponha a mesma referência `…:vX.Y.Z@sha256:…` nos dois arquivos. Com o digest,
+   o Docker ignora a tag, então os dois têm de mudar juntos.
+4. Rode `make test-turso`.
 
 ## Deploy
 
@@ -706,12 +811,14 @@ O commit do `/health` vem de `VERCEL_GIT_COMMIT_SHA`; a versão, da última rele
   **segundo** banco Turso (ex. `checkin-preview`) ao ambiente Preview. Nunca o
   de produção, porque o preview roda as migrações da `develop`.
 - **Sem login no preview**: o preview roda com `ALLOW_NO_AUTH=true` (usuário
-  local único), definida **só no ambiente Preview**. As variáveis do Google
-  (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`) e `ADMIN_EMAILS` ficam **só em
-  Production**: se `GOOGLE_CLIENT_ID` chegar ao preview, o login com Google
-  liga e o callback não bate com o domínio. Quem barra o acesso ao preview é a
-  Deployment Protection da Vercel (Vercel Authentication), que precisa ficar
-  ligada; sem ela, qualquer um com o link usa o app.
+  local único), definida **só no ambiente Preview** (na produção da Vercel,
+  `VERCEL_ENV=production`, o app recusa subir se `ALLOW_NO_AUTH=true` estiver
+  definida). As variáveis do Google (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`)
+  e `ADMIN_EMAILS` ficam **só em Production**: se `GOOGLE_CLIENT_ID` chegar ao
+  preview, o login com Google liga e o callback não bate com o domínio. Quem
+  barra o acesso ao preview é a Deployment Protection da Vercel (Vercel
+  Authentication), que precisa ficar ligada; sem ela, qualquer um com o link usa
+  o app.
 
 **Docker/VPS**: a imagem final é `distroless/static` (sem shell), roda como
 `nonroot`, escuta em `$PORT` (8080) e, sem `TURSO_DATABASE_URL`, guarda o banco

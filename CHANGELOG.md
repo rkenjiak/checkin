@@ -13,6 +13,14 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ## [Não lançado]
 
+## [0.7.1] - 2026-12-22
+
+### Corrigido
+
+- Corrigir um dia com os **valores rápidos** não troca mais o número digitado: se o "Total do dia" tem algo que o app não aceita (como "1.000" ou "5,255"), tocar em "+250 ml" mantém o que você escreveu, mostra o que ajustar e volta ao campo. Antes, "1.000" virava "251" sem avisar.
+- Abrir o app depois de um tempo sem uso não mostra mais uma página de erro quando o banco de dados falha por um instante: o app tenta se conectar de novo por alguns segundos antes de desistir.
+- **Uma falha no login do Google não derruba mais o app**: quem já entrou continua usando o CheckIn, os assistentes de IA seguem conectados, e quem tenta entrar vê "Não deu para entrar. Tente de novo." em cerca de 10 segundos, no máximo. Se o banco de dados parar de responder, o app também desiste depois de alguns segundos em vez de ficar esperando sem fim.
+
 ## [0.7.0] - 2026-12-18
 
 ### Adicionado
@@ -118,7 +126,8 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 - Banco Turso/libSQL remoto (`TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`); o SQLite em arquivo continua para dev e Docker/VPS. Como o Turso por HTTP não guarda sessão, não há transações interativas: as do goose vão num lote atômico e a criação de atividade com limite é um comando SQL só.
 - Deploy na Vercel como Container: só `main` (produção) e `develop` (preview) fazem deploy. Na produção o app recusa subir sem Turso; no preview sem Turso usa um SQLite descartável e roda sem login. A `BASE_URL` e o commit vêm do ambiente da Vercel.
 
-[Não lançado]: https://github.com/rkenjiak/checkin/compare/v0.7.0...develop
+[Não lançado]: https://github.com/rkenjiak/checkin/compare/v0.7.1...develop
+[0.7.1]: https://github.com/rkenjiak/checkin/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/rkenjiak/checkin/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/rkenjiak/checkin/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/rkenjiak/checkin/compare/v0.4.0...v0.5.0

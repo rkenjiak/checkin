@@ -233,6 +233,6 @@ func TestAcesso_DependenciasObrigatorias(t *testing.T) {
 	}
 	entraEmPanico("NovoAcesso sem fonte", func() { NovoAcesso(nil, nil, nil) })
 	entraEmPanico("NovoGoogle sem acesso", func() {
-		_, _ = NovoGoogle(context.Background(), ConfigGoogle{}, nil, nil, nil, nil)
+		NovoGoogle(ConfigGoogle{}, nil, nil, nil, nil)
 	})
 }

@@ -146,14 +146,29 @@ func (o OpDia) rotuloAcessivelSomar(v domain.Centesimos) string {
 }
 
 // atributosSomas: o grupo dos valores rápidos; nasce hidden e o app.js o
-// mostra (sem JS, digita-se o total).
+// mostra (sem JS, digita-se o total). As mensagens de erro vão junto, para o
+// chip recusar um total ilegível como o [Salvar] recusaria.
 func (o OpDia) atributosSomas() templ.Attributes {
+	teto := domain.TetoDia(o.Atividade.Tipo)
 	return templ.Attributes{
-		"data-somas":   IDTotalDia,
-		"data-maximo":  fmt.Sprint(int64(domain.TetoDia(o.Atividade.Tipo))),
-		"data-unidade": o.Atividade.UnidadeExibida(),
-		"hidden":       true,
+		"data-somas":          IDTotalDia,
+		"data-maximo":         fmt.Sprint(int64(teto)),
+		"data-unidade":        o.Atividade.UnidadeExibida(),
+		"data-erro-numero":    o.erroDoTotal("x"),
+		"data-erro-casas":     o.erroDoTotal("0,001"),
+		"data-erro-intervalo": o.erroDoTotal((teto + 1).Entrada()),
+		"hidden":              true,
 	}
+}
+
+// erroDoTotal é a mensagem com que o servidor recusa entrada no "Total do
+// dia": sai de domain.LerTotalDia, para o texto não ter cópia no JS.
+func (o OpDia) erroDoTotal(entrada string) string {
+	_, err := domain.LerTotalDia(o.Atividade.Tipo, entrada)
+	if err == nil {
+		return ""
+	}
+	return err.Error()
 }
 
 // MensagemSequenciaRecuperada: "Sequência recuperada: 6 dias" (RF-12).
