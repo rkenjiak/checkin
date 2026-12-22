@@ -715,6 +715,14 @@ A Hoje lê o histórico inteiro das ativas (a sequência e o recorde olham desde
 o primeiro registro, RN-19, RN-20): ~3.800 linhas por pedido nesta carga. É o
 que domina o tempo no libSQL local e o que o Turso cobra como linhas lidas.
 
+Em produção, a linha `requisição` do log traz a `duracao` e o grupo `saida`,
+com o tempo de rede dos pedidos HTTP que ela fez (as consultas ao Turso e, no
+login, o Google): `pedidos`, `conexoes_novas`, `ociosidade` (maior tempo parada
+de uma conexão reaproveitada), `dns`, `tcp`, `tls` e `espera` (do pedido enviado
+ao 1º byte da resposta). `tcp` e `tls` altos indicam conexão reaberta; `espera`
+alta com `conexoes_novas` = 0, demora do banco ou da rede. No JSON, as durações
+saem em nanossegundos. Os tempos supõem consultas em série.
+
 ## Ferramentas
 
 Versões fixadas no `Makefile` e instaladas em `./bin` com a versão no nome
