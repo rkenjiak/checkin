@@ -324,9 +324,10 @@
   nav:is([data-navegando], :has(a:active)) .aba-topo { transition: none; }
   /* Espera longa (UX §5.7): traço que cresce e encolhe na borda da aba, só
      depois de 400 ms. Só visual. Com reduced-motion (§6), fica parado e
-     inteiro, depois dos mesmos 400 ms. */
+     inteiro, depois dos mesmos 400 ms. É borda, e não fundo, para aparecer
+     também em alto contraste (forced-colors). */
   :is(.aba-topo, .aba-inferior)[data-pendente]::after {
-    @apply absolute inset-x-3 h-0.5 rounded-full bg-marca;
+    @apply absolute inset-x-3 rounded-full border-t-2 border-marca;
     content: "";
     animation: aba-espera 700ms ease-in-out 400ms infinite alternate both;
   }
