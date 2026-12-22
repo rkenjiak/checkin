@@ -2,12 +2,17 @@ package middleware
 
 import (
 	"bytes"
+	"context"
+	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -86,5 +91,92 @@ func TestLog_Saida(t *testing.T) {
 	// Sem pedidos para fora, o grupo não aparece.
 	if linha := registrar(t, consultar(0)); linha["saida"] != nil {
 		t.Errorf("saida = %v numa requisição sem pedidos", linha["saida"])
+	}
+}
+
+// Os ganchos chamados na ordem do Transport, com o relógio falso do synctest.
+func TestSaida_Falhas(t *testing.T) {
+	const ms = time.Millisecond
+	falha := errors.New("falhou")
+	casos := []struct {
+		nome    string
+		passos  func(*httptrace.ClientTrace)
+		pedidos int
+		tcp     time.Duration
+		tls     time.Duration
+		espera  time.Duration
+		omitido bool
+	}{
+		{
+			nome: "nova tentativa após a conexão parada cair",
+			passos: func(c *httptrace.ClientTrace) {
+				c.GotConn(httptrace.GotConnInfo{Reused: true, WasIdle: true, IdleTime: 3 * time.Second})
+				c.WroteRequest(httptrace.WroteRequestInfo{})
+				time.Sleep(5 * ms)
+				c.ConnectStart("tcp", "a")
+				time.Sleep(10 * ms)
+				c.ConnectDone("tcp", "a", nil)
+				c.TLSHandshakeStart()
+				time.Sleep(20 * ms)
+				c.TLSHandshakeDone(tls.ConnectionState{}, nil)
+				c.GotConn(httptrace.GotConnInfo{})
+				c.WroteRequest(httptrace.WroteRequestInfo{})
+				time.Sleep(7 * ms)
+				c.GotFirstResponseByte()
+			},
+			pedidos: 2, tcp: 10 * ms, tls: 20 * ms, espera: 7 * ms,
+		},
+		{
+			nome: "erro ao enviar não conta como espera",
+			passos: func(c *httptrace.ClientTrace) {
+				c.GotConn(httptrace.GotConnInfo{})
+				c.WroteRequest(httptrace.WroteRequestInfo{Err: falha})
+				time.Sleep(5 * ms)
+				c.GotFirstResponseByte()
+			},
+			pedidos: 1,
+		},
+		{
+			nome: "falha de TCP aparece e não contamina a conexão seguinte",
+			passos: func(c *httptrace.ClientTrace) {
+				c.ConnectStart("tcp", "a")
+				time.Sleep(10 * ms)
+				c.ConnectDone("tcp", "a", falha)
+				time.Sleep(100 * ms)
+				c.ConnectStart("tcp", "a")
+				time.Sleep(3 * ms)
+				c.ConnectDone("tcp", "a", nil)
+			},
+			tcp: 13 * ms,
+		},
+		{
+			nome: "IPv4 e IPv6 em disputa: vale a primeira que conecta",
+			passos: func(c *httptrace.ClientTrace) {
+				c.ConnectStart("tcp", "v6")
+				time.Sleep(4 * ms)
+				c.ConnectStart("tcp", "v4")
+				time.Sleep(6 * ms)
+				c.ConnectDone("tcp", "v4", nil)
+				time.Sleep(50 * ms)
+				c.ConnectDone("tcp", "v6", falha)
+			},
+			tcp: 10 * ms,
+		},
+		{nome: "sem rede", passos: func(*httptrace.ClientTrace) {}, omitido: true},
+	}
+	for _, c := range casos {
+		t.Run(c.nome, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var s saida
+				c.passos(httptrace.ContextClientTrace(medirSaida(context.Background(), &s)))
+				if s.pedidos != c.pedidos || s.tcp != c.tcp || s.tls != c.tls || s.espera != c.espera {
+					t.Errorf("pedidos, tcp, tls, espera = %d, %v, %v, %v; quero %d, %v, %v, %v",
+						s.pedidos, s.tcp, s.tls, s.espera, c.pedidos, c.tcp, c.tls, c.espera)
+				}
+				if omitido := s.atributo().Equal(slog.Attr{}); omitido != c.omitido {
+					t.Errorf("omitido do log = %v, quero %v", omitido, c.omitido)
+				}
+			})
+		})
 	}
 }
