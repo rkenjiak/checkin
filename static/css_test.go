@@ -170,3 +170,54 @@ func TestCSS_TextoGrandeEFocoVisivel(t *testing.T) {
 		}
 	}
 }
+
+// Troca de página (docs/UX.md §5.7): o fade entre documentos só existe em
+// prefers-reduced-motion: no-preference (o * do bloco reduce não alcança os
+// ::view-transition-*), com o cabeçalho e a barra inferior em grupos próprios.
+func TestCSS_TransicaoDePaginaSoSemReducedMotion(t *testing.T) {
+	css := lerAppCSS(t)
+	i := strings.Index(css, "@media (prefers-reduced-motion:no-preference)")
+	if i < 0 {
+		t.Fatal("sem @media (prefers-reduced-motion: no-preference)")
+	}
+	bloco := blocoBalanceado(css[i:])
+	for _, s := range []string{
+		"@view-transition{navigation:auto}",
+		"view-transition-name:cabecalho",
+		"view-transition-name:barra-inferior",
+		"animation-duration:.15s",
+	} {
+		if !strings.Contains(bloco, s) {
+			t.Errorf("transição de página sem %q", s)
+		}
+	}
+	if fora := strings.Replace(css, bloco, "", 1); strings.Contains(fora, "view-transition") {
+		t.Error("view-transition fora do no-preference: animaria com reduced-motion")
+	}
+}
+
+// Aba pendente (docs/UX.md §5.7): marcada como a atual, a anterior perde o
+// destaque e o traço de espera só começa depois de 400 ms.
+func TestCSS_AbaPendente(t *testing.T) {
+	css := lerAppCSS(t)
+	for _, s := range []string{
+		":is([aria-current=page],[data-pendente],:active){color:var(--cor-marca-texto)}",
+		"nav[data-navegando] :is(.aba-topo,.aba-inferior):not([data-pendente],:active){color:var(--cor-texto-secundario)}",
+		"animation:.7s ease-in-out .4s infinite alternate both aba-espera",
+	} {
+		if !strings.Contains(css, s) {
+			t.Errorf("app.css sem %q", s)
+		}
+	}
+}
+
+// O estado pendente é só visual: o app.js nunca escreve aria-current.
+func TestAppJS_NaoAlteraAriaCurrent(t *testing.T) {
+	b, err := os.ReadFile("js/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if regexp.MustCompile(`(set|remove|toggle)Attribute\("aria-current"|ariaCurrent`).Match(b) {
+		t.Error("app.js altera aria-current")
+	}
+}

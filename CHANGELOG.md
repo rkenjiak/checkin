@@ -13,6 +13,10 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ## [Não lançado]
 
+### Modificado
+
+- **Trocar de aba responde na hora**: ao tocar em Hoje, Atividades ou Conta, a aba já aparece marcada, sem esperar a página carregar. Se demorar, um traço discreto na aba mostra que o app está trabalhando, e as páginas agora trocam com uma transição suave, com o cabeçalho e a barra de baixo parados. Quem prefere menos movimento no aparelho continua sem a transição.
+
 ## [0.7.1] - 2026-12-22
 
 ### Corrigido

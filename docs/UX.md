@@ -677,6 +677,32 @@ Num `hx-post`, o middleware responde 401 com `HX-Redirect: /entrar?erro=expirou&
 (nada de login dentro do card). Sem htmx: 303. A tela mostra "Sua sessão
 expirou. Entre de novo." e, depois do login, volta para a página.
 
+### 5.7 Troca de aba e de página
+
+As abas são links comuns: cada troca é uma navegação completa. Vale para a barra
+inferior (celular) e para as abas do topo (PC).
+
+| Momento | O que aparece | Como |
+|---|---|---|
+| Toque | A aba tocada já fica marcada e a anterior perde o destaque | `:active` em CSS; no clique, `app.js` põe `data-pendente` no link e `data-navegando` no `<nav>` |
+| Espera > 400 ms | Traço de 2 px na borda da aba, que cresce e encolhe | `animation-delay`, só CSS |
+| Página nova | Fade de 150 ms do conteúdo; cabeçalho e barra inferior parados | `@view-transition { navigation: auto }` |
+
+- Tudo isso é **só visual**: o JS não toca no `aria-current` (a página atual ainda
+  é a que está na tela), não há `aria-live` e `#faixa-conexao` não é usada.
+- Nunca duas abas marcadas: a última tocada vence. Tocar em outro link comum desfaz a marca.
+- Ctrl/Cmd/Shift/Alt+clique, botão do meio, "abrir em nova aba" e clique com
+  `preventDefault` não marcam nada.
+- Navegação cancelada: a marca sai pelo `signal` do evento `navigate`
+  (Navigation API). Em navegador sem essa API não há aviso confiável: a marca fica
+  até o próximo toque num link ou a próxima página. Volta do bfcache
+  (`pageshow`): a marca sai.
+- O fade vale para toda navegação interna. Em tela sem barra inferior (ex.: Nova
+  atividade), a barra some ou aparece junto com o conteúdo.
+- Durante os 150 ms do fade o navegador não entrega toques à página.
+- `prefers-reduced-motion`: sem fade; a marca continua imediata e o traço fica parado.
+- Sem JS: só o `:active`. Sem View Transitions: a página troca de uma vez.
+
 ## 6. Componentes e estados
 
 Estados comuns: **padrão · hover** (só `@media (hover:hover)`) **· foco visível**
