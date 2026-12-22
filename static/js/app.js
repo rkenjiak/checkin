@@ -799,6 +799,50 @@ document.addEventListener("click", (evento) => {
   );
 });
 
+// Troca de aba (docs/UX.md §5.7): a aba tocada já aparece marcada enquanto a
+// página dela não chega. Só visual (o CSS lê data-pendente no link e
+// data-navegando no <nav>): o aria-current continua na página que está na
+// tela. A última tocada vence; tocar em outro link comum desfaz. O click não
+// dispara no botão do meio nem no "abrir em nova aba"; com Ctrl/Cmd/Shift/Alt
+// o link abre fora daqui. No window, para rodar depois de quem chama
+// preventDefault (htmx).
+let sinalNavegacao = null; // AbortSignal da navegação que a aba pendente espera
+
+function desmarcarAbaPendente() {
+  sinalNavegacao = null;
+  document.querySelectorAll("[data-pendente]").forEach((aba) => aba.removeAttribute("data-pendente"));
+  document.querySelectorAll("[data-navegando]").forEach((nav) => nav.removeAttribute("data-navegando"));
+}
+
+window.addEventListener("click", (evento) => {
+  if (evento.defaultPrevented || evento.ctrlKey || evento.metaKey || evento.shiftKey || evento.altKey) return;
+  const link = evento.target.closest && evento.target.closest("a[href]");
+  if (!link) return;
+  desmarcarAbaPendente();
+  if (!link.matches(".aba-topo, .aba-inferior")) return;
+  link.setAttribute("data-pendente", "");
+  link.closest("nav").setAttribute("data-navegando", "");
+});
+
+// Navegação cancelada (Parar do navegador, Esc): só a Navigation API avisa,
+// pelo signal. O de uma navegação trocada por outra mais nova é ignorado. Sem
+// a API, a marca fica até o próximo toque num link ou a próxima página.
+if (window.navigation) {
+  window.navigation.addEventListener("navigate", (evento) => {
+    if (evento.destination.sameDocument || !document.querySelector("[data-pendente]")) return;
+    const sinal = evento.signal;
+    sinalNavegacao = sinal;
+    sinal.addEventListener("abort", () => {
+      if (sinal === sinalNavegacao) desmarcarAbaPendente();
+    });
+  });
+}
+
+// Página restaurada do bfcache: volta como foi congelada, com a marca.
+window.addEventListener("pageshow", (evento) => {
+  if (evento.persisted) desmarcarAbaPendente();
+});
+
 // PWA (docs/UX.md §8 e §3.11). O service worker (/sw.js, na raiz) só guarda
 // os assets com ?v= e a /offline; sem rede, a navegação mostra a /offline.
 if ("serviceWorker" in navigator) {

@@ -291,13 +291,19 @@ Personalidade: **carimbo tátil**. Resposta imediata, leve elasticidade, nada de
 | `animate-carimbo` | 380 ms, scale .84 → 1.09 → 1 | ✓ ao fechar o período (`[data-celebrar]`) |
 | `animate-pulso` | 220 ms, scale 1 → 1.14 → 1 | número que acabou de mudar |
 | `animate-entrar` | 260 ms, fade + 8 px | aviso entrando |
+| troca de página | 150 ms, fade (`::view-transition-*`) | conteúdo entre páginas; cabeçalho e barra inferior parados |
+| `aba-espera` | 700 ms, traço de 2 px que cresce e encolhe, após 400 ms | aba cuja página demora |
 
+- Aba tocada: a marca (pill `marca-suave` + `marca-texto`) troca **na hora**, sem
+  os 150 ms de cor, que ficam só para o hover (UX §5.7).
 - Celebração **só** no fragmento que o servidor marcou com `data-celebrar`; nada
   inserido acima dos cards (não empurra os botões).
 - Barra de progresso: a troca `outerHTML` cria um elemento novo, então não há
   transição de largura (e não precisa).
 - `prefers-reduced-motion: reduce`: animações e transições em `0.01ms`
-  (não `100ms`, que faria tudo animar) e `scale` de `:active` anulado.
+  (não `100ms`, que faria tudo animar) e `scale` de `:active` anulado. A troca de
+  página fica em `no-preference`, porque o `*` do bloco `reduce` não alcança os
+  `::view-transition-*`.
 
 ## 10. Cores por atividade (v1.1)
 
