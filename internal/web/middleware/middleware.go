@@ -46,13 +46,15 @@ func (r *respostaRegistrada) Write(b []byte) (int, error) {
 // Unwrap permite que http.ResponseController alcance o writer original.
 func (r *respostaRegistrada) Unwrap() http.ResponseWriter { return r.ResponseWriter }
 
-// Log registra cada requisição com método, caminho, status e duração.
+// Log registra cada requisição com método, caminho, status e duração, além do
+// tempo de rede dos pedidos que ela fez ao banco (ver saida).
 func Log(log *slog.Logger) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			inicio := time.Now()
 			rr := &respostaRegistrada{ResponseWriter: w}
-			next.ServeHTTP(rr, r)
+			var fora saida
+			next.ServeHTTP(rr, r.WithContext(medirSaida(r.Context(), &fora)))
 
 			nivel := slog.LevelInfo
 			switch {
@@ -68,6 +70,7 @@ func Log(log *slog.Logger) Middleware {
 				slog.Int("bytes", rr.bytes),
 				slog.Duration("duracao", time.Since(inicio)),
 				slog.Bool("htmx", r.Header.Get("HX-Request") == "true"),
+				fora.atributo(),
 			)
 		})
 	}
