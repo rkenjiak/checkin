@@ -713,7 +713,9 @@ iterações, p50/p95 em ms):
 
 A Hoje lê o histórico inteiro das ativas (a sequência e o recorde olham desde
 o primeiro registro, RN-19, RN-20): ~3.800 linhas por pedido nesta carga. É o
-que domina o tempo no libSQL local e o que o Turso cobra como linhas lidas.
+que domina o tempo no libSQL local e o que o Turso cobra como linhas lidas. A
+consulta (`ListarCheckinsDesde`) não tem `ORDER BY`: ordenar numa `TEMP B-TREE`
+contaria cada linha de novo, e o store põe tudo num mapa. Um teste trava o plano.
 
 Em produção, a linha `requisição` do log traz a `duracao` e o grupo `saida`,
 com o tempo de rede dos pedidos HTTP que ela fez (as consultas ao Turso e, no

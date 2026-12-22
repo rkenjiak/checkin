@@ -15,15 +15,16 @@ RETURNING valor;
 
 -- name: ListarCheckinsDesde :many
 -- Registros (valor > 0) das atividades ativas do usuario a partir de uma
--- data: UMA consulta para a Hoje inteira (RNF-04, sem N+1).
+-- data: UMA consulta para a Hoje inteira (RNF-04, sem N+1). Sem ORDER BY de
+-- proposito: o store poe tudo num mapa, e ordenar dobraria as linhas lidas
+-- que o Turso cobra (a TEMP B-TREE conta cada linha de novo).
 SELECT c.atividade_id, c.data, c.valor
 FROM checkins_dia AS c
 JOIN atividades AS a ON a.id = c.atividade_id
 WHERE a.usuario_id = @usuario_id
   AND a.arquivada_em IS NULL
   AND c.data >= @desde
-  AND c.valor > 0
-ORDER BY c.atividade_id, c.data;
+  AND c.valor > 0;
 
 -- name: ListarCheckinsAtividade :many
 -- Registros (valor > 0) de UMA atividade do usuario, ativa ou arquivada

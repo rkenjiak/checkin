@@ -6,18 +6,70 @@ import (
 	"errors"
 	"maps"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
 	"checkin/internal/domain"
 	"checkin/internal/store"
+	"checkin/internal/store/db"
 )
 
 func TestCheckins(t *testing.T) {
 	db, st := abrirMemoria(t)
 	testarCheckins(t, db, st)
+	testarPlanoCheckinsDesde(t, db)
 	testarSomarSubtrair(t, st)
 	testarArquivadasComRegistro(t, st)
+}
+
+// capturaConsulta guarda o SQL e os argumentos que o código gerado pelo sqlc
+// manda ao banco.
+type capturaConsulta struct {
+	*sql.DB
+	query string
+	args  []any
+}
+
+func (c *capturaConsulta) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	c.query, c.args = query, args
+	return c.DB.QueryContext(ctx, query, args...)
+}
+
+// testarPlanoCheckinsDesde roda nos dois drivers: a leitura da Hoje não pode
+// ordenar, porque o Turso cobra de novo cada linha que passa pela TEMP B-TREE
+// (#101). O plano é o do SQL gerado, não o de uma cópia.
+func testarPlanoCheckinsDesde(t *testing.T, sqlDB *sql.DB) {
+	t.Helper()
+	ctx := context.Background()
+	captura := &capturaConsulta{DB: sqlDB}
+	if _, err := db.New(captura).ListarCheckinsDesde(ctx, db.ListarCheckinsDesdeParams{UsuarioID: 1, Desde: domain.DataMinimaCheckin.String()}); err != nil {
+		t.Fatal(err)
+	}
+	linhas, err := sqlDB.QueryContext(ctx, "EXPLAIN QUERY PLAN "+captura.query, captura.args...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = linhas.Close() }()
+	var plano []string
+	for linhas.Next() {
+		var id, pai, naoUsado int
+		var detalhe string
+		if err := linhas.Scan(&id, &pai, &naoUsado, &detalhe); err != nil {
+			t.Fatal(err)
+		}
+		plano = append(plano, detalhe)
+	}
+	if err := linhas.Err(); err != nil {
+		t.Fatal(err)
+	}
+	texto := strings.Join(plano, "\n")
+	if !strings.Contains(texto, "SEARCH") && !strings.Contains(texto, "SCAN") {
+		t.Fatalf("plano de ListarCheckinsDesde não reconhecido:\n%s", texto)
+	}
+	if strings.Contains(texto, "TEMP B-TREE") {
+		t.Errorf("ListarCheckinsDesde não deveria ordenar (dobra as linhas lidas no Turso):\n%s", texto)
+	}
 }
 
 // testarCheckins roda nos dois drivers (local e libSQL): o upsert
