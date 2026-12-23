@@ -246,6 +246,7 @@ navegador do PC.
 
 - O card mostra a sequência com o período: "12 dias", "3 semanas", "5 seguidos" (Dias fixos). Oculta quando 0 ("Comece hoje", sem destaque de erro).
 - **Em risco**: sequência > 0 e período atual ainda não cumprido → selo neutro + "faça hoje para manter" / "faltam 2 até domingo".
+- **Em dia passado na Hoje** (`/?data=…`, RF-12), o selo continua e mostra a sequência atual, mas sem as dicas de hoje: nada de "Comece hoje", "faça hoje para manter" ou "faltam 2 até domingo".
 - **Recorde**: na página da atividade; no card, indicador quando sequência = recorde > 1.
 - **Sem meta**: sem sequência nem recorde; mostra "N dias neste mês".
 - Critério de aceite: os exemplos [E1–E13](#9-exemplos-para-testes-de-domínio) passam como testes de domínio.
@@ -263,7 +264,7 @@ navegador do PC.
 - **Editor de dia** `/atividades/{id}/dias/{AAAA-MM-DD}` (folha com htmx; página sem JS): **define o total do dia**. Sim/não: interruptor; Contagem: `[−] n [+]`; Quantidade: campo "Total do dia" + valores rápidos (somam no campo) + "Zerar dia".
 - **Dado** que esqueceu 11/12, **quando** define 2.000 ml em 11/12, **então** calendário e números são recalculados na mesma resposta (E7); se a correção religou a sequência, aviso "Sequência recuperada: 6 dias".
 - **Dado** uma data futura ou inválida na URL, **então** 404. **Dado** um dia anterior à criação, **então** é aceito e passa a contar (RN-19).
-- **Últimos 7 dias na Hoje**: `‹ ›` no cabeçalho navegam por `/?data=AAAA-MM-DD` (de hoje−7 a hoje). Fora de hoje, faixa fixa "Editando seg, 15 dez · Voltar para hoje" e todo check-in grava naquela data. Data futura ou além de 7 dias → redireciona para `/`.
+- **Últimos 7 dias na Hoje**: `‹ ›` no cabeçalho navegam por `/?data=AAAA-MM-DD` (de hoje−7 a hoje). Fora de hoje, faixa fixa "Editando seg, 15 dez · Voltar para hoje" e todo check-in grava naquela data; as seções se chamam "Para este dia" e "Fora deste dia (N)" (as regras da RN-16 não mudam). Data futura ou além de 7 dias → redireciona para `/`.
 
 ### RF-13 PWA e mobile
 

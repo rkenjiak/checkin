@@ -13,7 +13,8 @@ import "checkin/internal/domain"
 //
 // ‹ › navegam pelos últimos 7 dias (/?data=AAAA-MM-DD, RF-12). Fora de hoje,
 // o título vira a data e a faixa "Editando seg, 15 dez · Voltar para hoje"
-// fica no topo: seções, resumo e check-ins são daquele dia.
+// fica no topo: seções ("Para este dia", "Fora deste dia"), resumo e check-ins
+// são daquele dia.
 templ PaginaHoje(p Pagina, h domain.Hoje, hoje domain.Data, op OpHoje) {
 	@Base(comDataHoje(p, hoje)) {
 		<div class="space-y-6">
@@ -65,7 +66,7 @@ templ PaginaHoje(p Pagina, h domain.Hoje, hoje domain.Data, op OpHoje) {
 				default:
 					if len(h.ParaHoje) > 0 {
 						<section aria-labelledby="para-hoje" class="space-y-3">
-							<h2 id="para-hoje" class="titulo-secao">Para hoje</h2>
+							<h2 id="para-hoje" class="titulo-secao">{ tituloParaHoje(h.Dia, hoje) }</h2>
 							@listaCards(cardsDe(h, hoje, h.ParaHoje))
 							if op.Dica {
 								@dicaHoje(h)
@@ -88,7 +89,7 @@ templ PaginaHoje(p Pagina, h domain.Hoje, hoje domain.Data, op OpHoje) {
 						<details class="group space-y-3" open?={ len(h.ParaHoje) == 0 }>
 							<summary class="alvo titulo-secao cursor-pointer gap-2 rounded-lg tabular-nums">
 								@IconeChevronRight("size-4 transition-transform group-open:rotate-90")
-								Fora de hoje ({ len(h.ForaDeHoje) })
+								{ tituloForaDeHoje(h.Dia, hoje) } ({ len(h.ForaDeHoje) })
 							</summary>
 							@listaCards(cardsDe(h, hoje, h.ForaDeHoje))
 							if op.Dica && len(h.ParaHoje) == 0 {
@@ -279,7 +280,8 @@ templ corpoCard(c cardHoje) {
 // seloSequencia é o selo de sequência do card (RF-10): flame + "12 dias";
 // neutro e com a dica "faça hoje para manter" em risco; coroa quando a
 // sequência é o recorde (> 1); "Comece hoje" sem destaque quando 0; nada em
-// Sem meta (lá o detalhe já diz "N dias neste mês").
+// Sem meta (lá o detalhe já diz "N dias neste mês"). Em dia passado, só o
+// selo: a sequência é a atual, e as dicas falam do que fazer hoje.
 templ seloSequencia(c cardHoje) {
 	if texto := c.selo(); texto != "" {
 		<span class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-texto-suave">
@@ -299,7 +301,7 @@ templ seloSequencia(c cardHoje) {
 				<span>{ r }</span>
 			}
 		</span>
-	} else if c.Sequencia.ComeceHoje() {
+	} else if c.EhHoje && c.Sequencia.ComeceHoje() {
 		<span class="mt-2 block text-xs text-texto-suave">Comece hoje</span>
 	}
 }
