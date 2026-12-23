@@ -209,7 +209,7 @@ navegador do PC.
 
 ### RF-07 Tela Hoje
 
-- É a rota `/`. Cabeçalho com a data ("Quarta, 16 de dezembro") e o resumo "2 de 5 feitas" (RN-22).
+- É a rota `/`. Cabeçalho com o dia ("Hoje", "Ontem", "Há 3 dias") e a data ("Quarta, 16 de dezembro"). O resumo "2 de 5 feitas" (RN-22) fica na linha do título "Para hoje", a seção que ele conta.
 - **"Para hoje"** (alfabética, Q5): Diária; Sem meta; X por semana ainda não cumprida na semana (ou cumprida hoje); Dias fixos programada hoje.
 - **"Fora de hoje"** (recolhida, `<details>`): Dias fixos não programada hoje ("Próxima: sex"); X por semana já cumprida antes de hoje ("Meta da semana batida"). Continua aceitando check-in.
 - **Dado** qualquer check-in (inclusive um que bate a meta da semana, ex.: 3/3), **então** o card é atualizado **no lugar**, sem mudar de posição nem de seção; a seção só é recalculada ao carregar a página (RN-16).

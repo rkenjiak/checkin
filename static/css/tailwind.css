@@ -338,6 +338,9 @@
   .botao-secundario { @apply border border-borda-forte bg-superficie text-texto hover:bg-superficie-sutil; }
   .botao-perigo     { @apply bg-perigo text-sobre-marca; }
   .botao-fantasma   { @apply text-marca-texto hover:bg-marca-suave; }
+  /* ‹ › da Hoje: 44 px em px, não em rem. O alvo não cresce com a fonte e
+     deixa a largura para o título (fonte de 200 % sem partir palavra). */
+  .botao-nav-dia    { @apply mt-2 size-[44px] min-h-0 min-w-0 shrink-0 px-0; }
 
   /* Sim/não: <button aria-pressed> com rótulo ESTÁVEL ("Academia feita hoje") */
   .botao-checkin {

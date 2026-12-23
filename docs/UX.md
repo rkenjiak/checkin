@@ -85,10 +85,17 @@ Convenções dos wireframes: `○` check vazio · `●` feito · `▰▱` barra 
 
 **Objetivo:** fechar o dia em segundos e ver o que falta.
 
-- Cabeçalho: "Hoje", data por extenso, `‹ ›` (últimos 7 dias; `›` desabilitado
-  em hoje) e o resumo "2 de 5 feitas" (`aria-live`, atualizado por OOB).
+- Cabeçalho: título "Hoje", "Ontem" ou "Há 3 dias" (também no `<title>`), data por
+  extenso no subtítulo e `‹ ›` (últimos 7 dias; `›` desabilitado em hoje).
+- `‹ ›` ficam **sempre no mesmo lugar** ao trocar de dia, para tocar várias vezes
+  seguidas: no celular, nas pontas da linha; no PC, num grupo de largura fixa. Têm
+  44 × 44 px fixos, que não crescem com a fonte. O título fica centralizado entre
+  elas e, com fonte padrão, ocupa uma linha, assim como a data.
 - **Para hoje** em ordem alfabética; **Fora de hoje** num `<details>` recolhido.
   Em dia passado (`?data=`), os títulos são **Para este dia** e **Fora deste dia**.
+- Resumo "2 de 5 feitas" na linha do título "Para hoje", à direita e fora do `<h2>`:
+  conta só essa seção (RN-22). `aria-live`, atualizado por OOB sem mover os cards. Se
+  não couber (fonte grande), desce inteiro. No dia livre, o alvo fica vazio (`sr-only`).
 - Selo da sequência: sempre a sequência atual. As dicas ("Comece hoje", "faça hoje
   para manter", "faltam 2 até domingo") só aparecem em hoje; em dia passado fica só o
   selo, inclusive no card devolvido pelo check-in e pelo Desfazer.
@@ -111,9 +118,10 @@ Convenções dos wireframes: `○` check vazio · `●` feito · `▰▱` barra 
 
 ```
 ┌──────────────────────────────────────┐
-│ ‹  Hoje · qua, 16 dez   ›   2 de 5   │
+│ ‹              Hoje                › │
+│        Quarta, 16 de dezembro        │
 ├──────────────────────────────────────┤
-│ PARA HOJE                            │
+│ PARA HOJE              2 de 5 feitas │
 │ ┌──────────────────────────────────┐ │
 │ │ Academia                   ╭───╮ │ │
 │ │ 2 de 3 nesta semana        │ ○ │ │ │
@@ -149,8 +157,9 @@ Convenções dos wireframes: `○` check vazio · `●` feito · `▰▱` barra 
 ┌────────────────────────────────────────────────────────────────────────┐
 │ [✓] CheckIn     Hoje   Atividades   Conta            [+ Nova atividade]│
 ├────────────────────────────────────────────────────────────────────────┤
-│        ‹  Quarta, 16 de dezembro  ›                     2 de 5 feitas  │
-│        PARA HOJE                                                       │
+│        ‹           Hoje           ›                                    │
+│           Quarta, 16 de dezembro                                       │
+│        PARA HOJE                                        2 de 5 feitas  │
 │        ┌──────────────────────────────────────────────────────────┐    │
 │        │ Academia      2 de 3 nesta semana  ▰▰▱  ♨ 3 semanas   ○  │    │
 │        └──────────────────────────────────────────────────────────┘    │
@@ -175,7 +184,7 @@ Convenções dos wireframes: `○` check vazio · `●` feito · `▰▱` barra 
 | Só arquivadas | "Nenhuma atividade ativa." + [Ver arquivadas] |
 | Nada programado hoje | "Dia livre por aqui." + "Fora de hoje" **aberto** |
 | Tudo feito | Resumo vira "Tudo feito hoje ✓" (nada é inserido acima dos cards) |
-| `?data=` ≠ hoje | Faixa fixa âmbar "Editando seg, 15 dez · [Voltar para hoje]"; título vira a data; seções "Para este dia" e "Fora deste dia (N)"; selo da sequência sem dicas |
+| `?data=` ≠ hoje | Faixa fixa âmbar "Editando seg, 15 dez · [Voltar para hoje]"; título vira "Ontem" ou "Há 3 dias", com a data no subtítulo; seções "Para este dia" e "Fora deste dia (N)"; selo da sequência sem dicas |
 | Sem conexão | Faixa "Sem conexão. Check-ins voltam quando a internet voltar." |
 
 ### 3.2 Primeiro uso (Hoje vazia)
@@ -641,7 +650,7 @@ Tudo sob CSP `'self'`: nada de `style=""`, `<script>` inline, `hx-on`, filtros e
 | [−] e Desfazer | `hx-disabled-elt="this"` + `hx-sync="this:drop"` | Subtrair não é idempotente: bloqueia duplo toque |
 
 - Resposta: o card (`outerHTML`, ids estáveis para o foco voltar ao mesmo botão)
-  + resumo do cabeçalho e aviso por OOB.
+  + resumo da seção e aviso por OOB.
 - `:active { scale: .96 }` imediato; indicador só se passar de 400 ms
   (`.htmx-request` com `transition-delay`), para não piscar.
 - Sem JS: POST → 303 para `/` com `?aviso=` (mensagem fixa no topo, sem Desfazer).
@@ -667,7 +676,7 @@ O servidor sabe se **este** registro fechou o período e marca o fragmento com
 | Meta do dia | ✓ "carimbo" (scale .84 → 1.09 → 1, 380 ms) | "Meta de hoje fechada · ♨ 13 dias" |
 | Meta da semana | igual | "Semana cumprida · ♨ 4 semanas" |
 | Novo recorde | igual | "Novo recorde: 15 dias" |
-| Tudo feito hoje | resumo do cabeçalho vira "Tudo feito hoje ✓" (OOB) | — |
+| Tudo feito hoje | resumo da seção vira "Tudo feito hoje ✓" (OOB) | — |
 
 Sem partículas, sem som, sem modal, nada inserido acima dos cards.
 `prefers-reduced-motion`: só a troca de cor e o aviso. Sem JS: sem celebração.

@@ -669,7 +669,7 @@ RETURNING valor;
   diários montam a Hoje em ~40 ms (`BenchmarkMontarHoje_…`).
 - **Versões da meta numa coluna JSON** (decisão da CI-20): a meta da época
   (RN-14, RN-15) vale para todo o card, não só para a sequência: progresso
-  da semana, seção (RN-16), celebração (`Fechou`) e o resumo do cabeçalho
+  da semana, seção (RN-16), celebração (`Fechou`) e o resumo da seção
   (que soma as **outras** atividades também, inclusive na resposta OOB do
   check-in). Por isso a Hoje, a folha e o check-in com htmx precisam das
   versões de **todas** as ativas. Em vez de uma consulta a mais (que
