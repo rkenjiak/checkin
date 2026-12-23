@@ -106,6 +106,7 @@ func TestBancoRemoto(t *testing.T) {
 
 	// Check-in: upsert INSERT … SELECT … ON CONFLICT e a guarda do tipo (RN-11).
 	testarCheckins(t, sqlDB, st)
+	testarPlanoCheckinsDesde(t, sqlDB)
 	testarSomarSubtrair(t, st)
 	testarArquivadasComRegistro(t, st)
 

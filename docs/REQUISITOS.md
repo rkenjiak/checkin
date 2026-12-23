@@ -1,6 +1,6 @@
 # Requisitos do CheckIn
 
-> **Status: aprovado para o MVP (16/12/2026; atualizado em 17/12/2026 com MCP).** Este documento manda no que
+> **Status: aprovado para o MVP (16/12/2026; atualizado em 17/12/2026 com MCP; todas as decisões confirmadas pelo dono em 22/12/2026).** Este documento manda no que
 > será construído; [ARQUITETURA.md](ARQUITETURA.md) diz *como*,
 > [MCP.md](MCP.md) define o contrato do servidor MCP,
 > [UX.md](UX.md) diz *como se usa*, [IDENTIDADE_VISUAL.md](IDENTIDADE_VISUAL.md)
@@ -10,9 +10,13 @@
 Legenda:
 
 - ✅ **Decidido pelo dono do produto.**
-- 🔶 **Recomendação aceita sem confirmação explícita.** Vale até o dono dizer o contrário; mudar depois custa pouco (ver a coluna "se mudar" na [seção 4](#4-decisões)).
+Em 22/12/2026 o dono confirmou todas as recomendações que ainda estavam sem
+confirmação explícita. Não há decisões pendentes nem questões em aberto. O custo
+de mudar uma delas depois está na coluna "se mudar" da [seção 4](#4-decisões).
 
-Não há mais questões em aberto (❓).
+Nos requisitos não funcionais, ✅ quer dizer que o requisito foi aceito, não que
+foi medido. A medição do RNF-04 está em
+[ARQUITETURA › Desempenho](ARQUITETURA.md#desempenho-rnf-04-ci-28).
 
 ## 1. Visão
 
@@ -45,24 +49,24 @@ navegador do PC.
 
 | # | Questão | Decisão | Status | Se mudar |
 |---|---|---|---|---|
-| Q1 | Categorias | **Sem categorias no MVP.** No lugar, **modelos prontos** que só pré-preenchem o formulário de nova atividade. | 🔶 (modelos como atalho: ✅ pelo P3) | Coluna `categoria` depois, sem migrar dados. |
-| Q2 | Sequência e semana | Semana de **segunda a domingo**. Regras da [seção 8.5](#85-sequência-e-recorde): período em aberto não quebra; **trocar o modo da meta recomeça sequência e recorde**; **"Sem meta" não tem sequência** (mostra dias no mês). | 🔶 | Regras isoladas em funções puras do domínio. |
-| Q3 | Meta mensal | **Fora do MVP.** "X por semana" e "Quantidade" cobrem os casos citados. | 🔶 | Novo modo de meta depois da 1.0. |
-| Q4 | Excluir vs. arquivar | **Arquivar** (reversível) e **Excluir** (definitivo) sempre disponíveis, mas só na *zona de perigo* da edição e em Arquivadas, nunca na lista. Excluir confirma dizendo o que se perde ("apaga 37 dias de registro"). | 🔶 | Só UI. |
+| Q1 | Categorias | **Sem categorias no MVP.** No lugar, **modelos prontos** que só pré-preenchem o formulário de nova atividade. | ✅ | Coluna `categoria` depois, sem migrar dados. |
+| Q2 | Sequência e semana | Semana de **segunda a domingo**. Regras da [seção 8.5](#85-sequência-e-recorde): período em aberto não quebra; **trocar o modo da meta recomeça sequência e recorde**; **"Sem meta" não tem sequência** (mostra dias no mês). | ✅ | Regras isoladas em funções puras do domínio. |
+| Q3 | Meta mensal | **Fora do MVP.** "X por semana" e "Quantidade" cobrem os casos citados. | ✅ | Novo modo de meta depois da 1.0. |
+| Q4 | Excluir vs. arquivar | **Arquivar** (reversível) e **Excluir** (definitivo) sempre disponíveis, mas só na *zona de perigo* da edição e em Arquivadas, nunca na lista. Excluir confirma dizendo o que se perde ("apaga 37 dias de registro"). | ✅ | Só UI. |
 | Q5 | Ordem na Hoje | **Alfabética e estável**, em duas seções ("Para hoje" e "Fora de hoje"). Cumprir não muda a posição até recarregar. | ✅ | Ordem manual com ↑/↓ na v1.1 (coluna `ordem`). |
-| Q6 | Mudar o tipo | **Livre** enquanto não há registro; **proibido** quando há algum dia com valor > 0 ("crie outra atividade"). A unidade continua editável (é só rótulo). | 🔶 | — |
+| Q6 | Mudar o tipo | **Livre** enquanto não há registro; **proibido** quando há algum dia com valor > 0 ("crie outra atividade"). A unidade continua editável (é só rótulo). | ✅ | — |
 | Q7 | Mudar a meta | **Meta versionada:** a nova meta vale **a partir de hoje**; dias e semanas passados são avaliados com a **meta da época**. | ✅ | — |
-| Q8 | Offline | **Não registra offline.** Página "Sem conexão" e aviso no check-in; corrige-se depois (Q9). | 🔶 | Fila offline seria um projeto à parte. |
-| Q9 | Correção retroativa | **Qualquer data passada** (piso técnico 01/01/2000), nunca no futuro. Atalho na Hoje para os **últimos 7 dias**; o resto pelo calendário da atividade. | 🔶 | Limite seria uma constante. |
+| Q8 | Offline | **Não registra offline.** Página "Sem conexão" e aviso no check-in; corrige-se depois (Q9). | ✅ | Fila offline seria um projeto à parte. |
+| Q9 | Correção retroativa | **Qualquer data passada** (piso técnico 01/01/2000), nunca no futuro. Atalho na Hoje para os **últimos 7 dias**; o resto pelo calendário da atividade. | ✅ | Limite seria uma constante. |
 | Q10 | Fuso | **Fixo `America/Sao_Paulo`** no MVP, **sem** coluna de fuso por usuário. O domínio recebe `hoje` como parâmetro e nunca lê o relógio. | ✅ | Fuso por usuário depois = coluna nova + calcular `hoje` por usuário; o domínio não muda. |
 | Q11 | Acesso | **Só Google** + e-mails autorizados (ver Administração), com **sessão deslizante** (o PWA quase nunca pede login). | ✅ | Link mágico por e-mail, se alguém não usar Google. |
 | Q12 | Autenticação do MCP | **Chave de conexão pessoal (PAT) por `Authorization: Bearer`** no MVP, gerenciada em `/conta/assistentes`. Confirmado em 17/12/2026: o Muse aceita MCP remoto só com URL e Bearer fixo. **Sem OAuth 2.1 no MVP** (`CI-38` descartada). | ✅ | Somar OAuth 2.1 sobre o mesmo verificador (`auth.TokenVerifier`) apenas se um cliente futuro exigir. |
 | — | Dados da 0.1.0 | Produção só tem dados de teste: a migração da 0.2.0 **recria `atividades` do zero**, sem conversão. | ✅ | — |
 | — | Valores rápidos | **Configuráveis por atividade**: até 3, opcionais, em **Quantidade e Contagem**, com qualquer unidade. A unidade só sugere valores iniciais no formulário. O 1º vai no card (1 toque); os demais e um campo livre ficam em [⋯]. Rejeitado o "mapa fixo de presets por unidade". | ✅ | — |
 | — | Beber água | Tipo **Quantidade em ml**, meta 2.000 ml/dia, valores rápidos +250/+500/+1.000 ml (modelo pronto). | ✅ | — |
-| — | Administração | **Modo admin no MVP**: os e-mails em `ADMIN_EMAILS` (variável de ambiente) são administradores e gerenciam, numa tela própria, a **lista de e-mails autorizados** guardada no banco. Regras em [8.6](#86-acesso-e-administração). | ✅ (detalhes 🔶) | — |
-| — | Tema escuro | **Só automático** (`prefers-color-scheme`), sem seletor nem cookie. | 🔶 | Seletor na Conta depois. |
-| — | Navegação | Abas **Hoje · Atividades · Conta**; no PC, **coluna única** com navegação no topo (sem mestre-detalhe). | 🔶 | — |
+| — | Administração | **Modo admin no MVP**: os e-mails em `ADMIN_EMAILS` (variável de ambiente) são administradores e gerenciam, numa tela própria, a **lista de e-mails autorizados** guardada no banco. Regras em [8.6](#86-acesso-e-administração). | ✅ | — |
+| — | Tema escuro | **Só automático** (`prefers-color-scheme`), sem seletor nem cookie. | ✅ | Seletor na Conta depois. |
+| — | Navegação | Abas **Hoje · Atividades · Conta**; no PC, **coluna única** com navegação no topo (sem mestre-detalhe). | ✅ | — |
 
 ## 5. Glossário
 
@@ -271,7 +275,7 @@ navegador do PC.
 
 ### RF-14 Conta e Sobre
 
-- `/conta`: nome, e-mail, "Semana de segunda a domingo", "Horário de Brasília", "Versão 0.x.y (abc1234)" (a mesma fonte do `/health`), link "Novidades" (changelog), link "Assistentes de IA" (`/conta/assistentes`), "Para apagar sua conta e seus dados, fale com o administrador.", "Como instalar" (só fora do modo standalone) e **Sair**.
+- `/conta`: nome, e-mail, "Semana de segunda a domingo", "Horário de Brasília", "Versão x.y.z (abc1234)" (a mesma fonte do `/health`), link "Novidades" (changelog), link "Assistentes de IA" (`/conta/assistentes`), "Para apagar sua conta e seus dados, fale com o administrador.", "Como instalar" (só fora do modo standalone) e **Sair**.
 
 ### RF-15 Administração (e-mails autorizados)
 
@@ -453,13 +457,13 @@ Todos viram casos de tabela em `internal/domain`.
 | RNF-01 | Simplicidade: roda local com um comando, binário único | ✅ |
 | RNF-02 | Deploy barato: Vercel (Container) + Turso/libSQL; SQLite em arquivo em dev e Docker/VPS | ✅ |
 | RNF-03 | Interface, mensagens e código em português | ✅ |
-| RNF-04 | Check-in completo < 1 s em 4G; servidor < 200 ms por página; Hoje e `ver_dia` com **≤ 3 consultas** SQL e zero N+1 (atividades, registros, metas anteriores); tool MCP < 1 s em instância quente | 🔶 |
+| RNF-04 | Check-in completo < 1 s em 4G; servidor < 200 ms por página; Hoje e `ver_dia` com **≤ 3 consultas** SQL e zero N+1 (atividades, registros, metas anteriores); tool MCP < 1 s em instância quente | ✅ |
 | RNF-05 | Segurança: login obrigatório em produção, CSRF, cookies seguros, CSP `'self'` sem inline, `allowEval: false` no htmx; chaves MCP guardadas apenas como hash SHA-256 e nunca em URL ou log | ✅ |
-| RNF-06 | Privacidade: guardar só e-mail, nome, os dados de atividades e o hash das chaves de conexão; avisar quando um assistente externo é conectado | 🔶 |
-| RNF-07 | Backup simples (Turso ou `.dump`), restauração testada antes da 1.0 | 🔶 |
-| RNF-08 | Acessível: WCAG AA (texto ≥ 4,5:1, não-texto ≥ 3:1), rótulos, teclado e leitor de tela; estado nunca só por cor | 🔶 |
-| RNF-09 | Tudo funciona sem JavaScript; o JS só melhora | 🔶 |
-| RNF-10 | Tema claro e escuro automático, ambos AA | 🔶 |
+| RNF-06 | Privacidade: guardar só e-mail, nome, os dados de atividades e o hash das chaves de conexão; avisar quando um assistente externo é conectado | ✅ |
+| RNF-07 | Backup simples (Turso ou `.dump`), restauração testada antes da 1.0 | ✅ |
+| RNF-08 | Acessível: WCAG AA (texto ≥ 4,5:1, não-texto ≥ 3:1), rótulos, teclado e leitor de tela; estado nunca só por cor | ✅ |
+| RNF-09 | Tudo funciona sem JavaScript; o JS só melhora | ✅ |
+| RNF-10 | Tema claro e escuro automático, ambos AA | ✅ |
 
 ## 11. Impacto no que já foi construído
 
@@ -488,5 +492,5 @@ a migração inicial não se reescreve. Como os dados da 0.1.0 são só de teste
 | 0.5.0 | Histórico, calendário e correção retroativa | [CI-22–CI-24](BACKLOG.md#050--histórico-e-correção) |
 | 0.6.0 | **Assistentes de IA (MCP)**: camada de aplicação compartilhada, chaves em `/conta/assistentes` e servidor `/mcp` | [CI-33–CI-37](BACKLOG.md#060--assistentes-mcp) |
 | 0.7.0 | Polimento: offline mínimo, fonte, acessibilidade e desempenho (web + MCP) | [CI-25–CI-28](BACKLOG.md#070--polimento) |
-| 1.0.0 | MVP (web + MCP) em uso real por 2+ semanas sem bug grave | [CI-29](BACKLOG.md#100--lançamento) |
+| 1.0.0 | MVP (web + MCP) completo e com o uso real aceito pelo dono (próxima versão) | [CI-29](BACKLOG.md#100--lançamento) |
 | 1.1.0 | Cor por atividade; depois exportar CSV/JSON, CRUD/melhorias MCP, ordem manual (se Q5 pedir) | [CI-30](BACKLOG.md#110--depois-do-mvp) |

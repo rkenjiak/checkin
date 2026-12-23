@@ -3,8 +3,9 @@
 Todas as mudanças relevantes deste projeto ficam registradas aqui.
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o
-projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a
-versão for `0.x.y`, qualquer versão menor pode quebrar compatibilidade.
+projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/). A partir da
+`1.0.0`, só uma versão maior quebra compatibilidade; nas `0.x.y`, qualquer versão
+menor podia quebrar.
 
 Cada PR para `develop` acrescenta uma linha em **[Não lançado]**, na seção certa
 (Adicionado, Modificado, Descontinuado, Removido, Corrigido, Segurança). Na
@@ -12,6 +13,16 @@ release, `make release versao=x.y.z` transforma essa seção na versão nova.
 Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ## [Não lançado]
+
+## [1.0.0] - 2026-12-22
+
+### Adicionado
+
+- **CheckIn 1.0**: a primeira versão completa. Registre seus hábitos com um toque, com a meta que fizer sentido para cada um (por dia, por semana, em dias fixos ou sem meta), acompanhe sequência, recorde e calendário, e corrija qualquer dia que ficou para trás. Funciona no celular, instalado como app, e no computador, e um assistente de IA pode consultar e registrar por você. Quem já usa não precisa fazer nada: seus dados e conexões continuam como estão.
+
+### Modificado
+
+- **Trocar de aba responde na hora**: ao tocar em Hoje, Atividades ou Conta, a aba já aparece marcada, sem esperar a página carregar. Se demorar, um traço discreto na aba mostra que o app está trabalhando, e as páginas agora trocam com uma transição suave, com o cabeçalho e a barra de baixo parados. Quem prefere menos movimento no aparelho continua sem a transição.
 
 ## [0.7.1] - 2026-12-22
 
@@ -126,7 +137,8 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 - Banco Turso/libSQL remoto (`TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`); o SQLite em arquivo continua para dev e Docker/VPS. Como o Turso por HTTP não guarda sessão, não há transações interativas: as do goose vão num lote atômico e a criação de atividade com limite é um comando SQL só.
 - Deploy na Vercel como Container: só `main` (produção) e `develop` (preview) fazem deploy. Na produção o app recusa subir sem Turso; no preview sem Turso usa um SQLite descartável e roda sem login. A `BASE_URL` e o commit vêm do ambiente da Vercel.
 
-[Não lançado]: https://github.com/rkenjiak/checkin/compare/v0.7.1...develop
+[Não lançado]: https://github.com/rkenjiak/checkin/compare/v1.0.0...develop
+[1.0.0]: https://github.com/rkenjiak/checkin/compare/v0.7.1...v1.0.0
 [0.7.1]: https://github.com/rkenjiak/checkin/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/rkenjiak/checkin/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/rkenjiak/checkin/compare/v0.5.0...v0.6.0

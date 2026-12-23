@@ -31,7 +31,7 @@ ARQ  := $(shell uname -m | sed -e 's/x86_64/x64/' -e 's/aarch64/arm64/')
 
 .PHONY: help
 help: ## Lista as tarefas
-	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
+	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
 
 ## ---------- desenvolvimento ----------
 
@@ -153,6 +153,13 @@ vuln: ## Procura vulnerabilidades conhecidas que o código realmente usa (govuln
 verificar-gerado: generate ## Falha se o código gerado commitado estiver desatualizado
 	@git diff --exit-code -- '*_templ.go' internal/store/db $(CSS_SAIDA) \
 		|| (echo "código gerado desatualizado: rode 'make generate' e commite" && exit 1)
+
+# Restaura um dump (turso db shell <banco> .dump) num SQLite novo, ao lado dele,
+# e confere integridade, schema e contagens (docs/ARQUITETURA.md#backup-e-restauração).
+.PHONY: conferir-backup
+conferir-backup: ## Restaura e confere um backup: make conferir-backup dump=backup.sql
+	@test -n "$$dump" || (echo "uso: make conferir-backup dump=arquivo.sql" && exit 1)
+	@go run ./tools/backup "$$dump" "$$dump.db"
 
 ## ---------- build ----------
 

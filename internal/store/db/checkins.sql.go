@@ -100,7 +100,6 @@ WHERE a.usuario_id = ?1
   AND a.arquivada_em IS NULL
   AND c.data >= ?2
   AND c.valor > 0
-ORDER BY c.atividade_id, c.data
 `
 
 type ListarCheckinsDesdeParams struct {
@@ -115,7 +114,9 @@ type ListarCheckinsDesdeRow struct {
 }
 
 // Registros (valor > 0) das atividades ativas do usuario a partir de uma
-// data: UMA consulta para a Hoje inteira (RNF-04, sem N+1).
+// data: UMA consulta para a Hoje inteira (RNF-04, sem N+1). Sem ORDER BY de
+// proposito: o store poe tudo num mapa, e ordenar dobraria as linhas lidas
+// que o Turso cobra (a TEMP B-TREE conta cada linha de novo).
 func (q *Queries) ListarCheckinsDesde(ctx context.Context, arg ListarCheckinsDesdeParams) ([]ListarCheckinsDesdeRow, error) {
 	rows, err := q.db.QueryContext(ctx, listarCheckinsDesde, arg.UsuarioID, arg.Desde)
 	if err != nil {

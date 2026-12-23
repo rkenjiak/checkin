@@ -170,6 +170,9 @@
 /* 3. Base */
 @layer base {
   html { -webkit-tap-highlight-color: transparent; }
+  /* Página com e sem barra de rolagem (PC): o cabeçalho não anda para o lado
+     na troca. */
+  html { scrollbar-gutter: stable; }
   /* Folha aberta: o fundo não rola (UX §5.4). */
   html:has(#folha[open]) { overflow: hidden; }
   /* App instalado: sem "puxar para atualizar" nem rebote do fundo (UX §8). */
@@ -286,9 +289,8 @@
   }
   /* Aba do topo (PC). */
   .aba-topo {
-    @apply inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-texto-secundario
-      transition-colors duration-150 hover:bg-superficie-sutil hover:text-texto
-      aria-[current=page]:bg-marca-suave aria-[current=page]:text-marca-texto;
+    @apply relative inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-texto-secundario
+      transition-colors duration-150 hover:bg-superficie-sutil hover:text-texto;
   }
   /* Barra inferior (celular < 768 px): 56 px + safe area; some no PC. */
   .barra-inferior {
@@ -298,11 +300,39 @@
     padding-right: env(safe-area-inset-right);
   }
   .aba-inferior {
-    @apply flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-semibold
-      text-texto-secundario aria-[current=page]:text-marca-texto;
+    @apply relative flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-semibold
+      text-texto-secundario;
   }
-  /* Aba ativa não só por cor (RNF-08): pill marca-suave atrás do ícone. */
-  .aba-inferior[aria-current="page"] svg { @apply rounded-full bg-marca-suave px-3 py-0.5 box-content; }
+  /* O espaço da pill existe em todas as abas: marcar uma não move o rótulo. */
+  .aba-inferior svg { @apply box-content rounded-full px-3 py-0.5; }
+  /* Aba marcada (UX §5.7): a da página (aria-current), a que está sendo
+     carregada (data-pendente, do app.js) ou a que está sob o dedo (:active).
+     Não só por cor (RNF-08): pill marca-suave (na barra inferior, atrás do
+     ícone). */
+  :is(.aba-topo, .aba-inferior):is([aria-current="page"], [data-pendente], :active) { @apply text-marca-texto; }
+  .aba-topo:is([aria-current="page"], [data-pendente], :active),
+  .aba-inferior:is([aria-current="page"], [data-pendente], :active) svg { @apply bg-marca-suave; }
+  /* Nunca duas marcadas: com uma pendente, só ela; com uma sob o dedo, só
+     ela. Regras separadas: sem suporte a :has(), vale ao menos a primeira. */
+  nav[data-navegando] :is(.aba-topo, .aba-inferior):not([data-pendente], :active) { @apply text-texto-secundario; }
+  nav[data-navegando] .aba-topo:not([data-pendente], :active),
+  nav[data-navegando] .aba-inferior:not([data-pendente], :active) svg { @apply bg-transparent; }
+  nav:has(a:active) :is(.aba-topo, .aba-inferior):not(:active) { @apply text-texto-secundario; }
+  nav:has(a:active) .aba-topo:not(:active),
+  nav:has(a:active) .aba-inferior:not(:active) svg { @apply bg-transparent; }
+  /* A marca troca na hora: os 150 ms de cor ficam só para o hover. */
+  nav:is([data-navegando], :has(a:active)) .aba-topo { transition: none; }
+  /* Espera longa (UX §5.7): traço que cresce e encolhe na borda da aba, só
+     depois de 400 ms. Só visual. Com reduced-motion (§6), fica parado e
+     inteiro, depois dos mesmos 400 ms. É borda, e não fundo, para aparecer
+     também em alto contraste (forced-colors). */
+  :is(.aba-topo, .aba-inferior)[data-pendente]::after {
+    @apply absolute inset-x-3 rounded-full border-t-2 border-marca;
+    content: "";
+    animation: aba-espera 700ms ease-in-out 400ms infinite alternate both;
+  }
+  .aba-topo::after { bottom: 0; }
+  .aba-inferior::after { top: 0; }
   /* A barra encosta na borda da tela: o anel de foco vai para dentro. */
   .aba-inferior:focus-visible { outline-offset: -2px; }
   /* O conteúdo e os avisos ficam acima da barra inferior. */
@@ -543,6 +573,7 @@
 
 @keyframes folha-subir { from { translate: 0 100%; } }
 @keyframes folha-aparecer { from { opacity: 0; scale: 0.98; } }
+@keyframes aba-espera { from { scale: 0 1; } to { scale: 1 1; } }
 
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after {
@@ -552,4 +583,26 @@
     scroll-behavior: auto !important;
   }
   .botao:active, .botao-checkin:active, .chip-rapido:active { scale: none; }
+}
+
+/* 7. Troca de página (UX §5.7): fade de 150 ms entre documentos, em toda
+   navegação interna, só com CSS. O cabeçalho e a barra inferior são grupos à
+   parte: se existem nas duas páginas, a nova entra direto no lugar da velha,
+   parada; se só numa (ex.: formulário sem barra), some ou aparece junto com o
+   conteúdo. Fica em no-preference porque o * do bloco acima não alcança os
+   ::view-transition-*. Sem suporte, a página troca como sempre. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  /* Com a folha aberta, tudo fica atrás do fundo dela: um retrato só. */
+  html:not(:has(#folha[open])) {
+    .cabecalho { view-transition-name: cabecalho; }
+    .barra-inferior { view-transition-name: barra-inferior; }
+  }
+  /* old e new herdam a duração do grupo. */
+  ::view-transition-group(*) { animation-name: none; animation-duration: 150ms; }
+  ::view-transition-old(cabecalho), ::view-transition-old(barra-inferior) { display: none; }
+  ::view-transition-new(cabecalho), ::view-transition-new(barra-inferior) { animation-name: none; }
+  /* :only-child = existe só numa das páginas: volta o fade do navegador. */
+  ::view-transition-old(cabecalho):only-child, ::view-transition-old(barra-inferior):only-child { display: revert; }
+  ::view-transition-new(cabecalho):only-child, ::view-transition-new(barra-inferior):only-child { animation-name: revert; }
 }

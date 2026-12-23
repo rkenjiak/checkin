@@ -24,10 +24,10 @@ CI verde (lint, testes, código gerado em dia).
 
 `<tipo>(escopo opcional): descrição no imperativo, em português`
 
-| Tipo | Quando | Efeito na versão (a partir da 1.0) |
+| Tipo | Quando | Efeito na versão |
 |---|---|---|
-| `feat` | funcionalidade nova | menor (`0.X.0`) |
-| `fix` | correção de bug | patch (`0.0.X`) |
+| `feat` | funcionalidade nova | menor (`X.Y.0`) |
+| `fix` | correção de bug | patch (`X.Y.Z`) |
 | `docs`, `refactor`, `test`, `chore`, `ci`, `build`, `perf`, `style` | o resto | nenhum por si só |
 | `!` após o tipo, ou `BREAKING CHANGE:` no corpo | quebra compatibilidade | maior (`X.0.0`) |
 
@@ -47,10 +47,14 @@ e é escrito **para quem usa o app**, não é uma lista de commits.
 
 ## Versionamento semântico
 
-`MAIOR.MENOR.PATCH`. Enquanto estivermos em `0.x.y`, o app não promete
-compatibilidade: `0.MENOR.0` para funcionalidades (ou quebras) e `0.x.PATCH`
-para correções. A `1.0.0` sai quando o MVP de [REQUISITOS.md](REQUISITOS.md)
-estiver completo e em uso.
+`MAIOR.MENOR.PATCH`, a partir da `1.0.0`: `PATCH` para correções, `MENOR` para
+funcionalidades compatíveis e `MAIOR` para quebras. Conta como quebra o que
+obriga quem usa a refazer algo: perder dados, reconectar um assistente ou mudar
+a configuração de quem hospeda.
+
+A `1.0.0` é a próxima versão: o MVP de [REQUISITOS.md](REQUISITOS.md) está
+completo e o dono aceitou o uso real em 22/12/2026. Nas versões `0.x.y`,
+qualquer versão menor podia quebrar compatibilidade.
 
 A versão aparece em `/health` e no log de subida (injetada via `-ldflags`
 a partir de `git describe --tags`).

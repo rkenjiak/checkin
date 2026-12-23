@@ -245,7 +245,7 @@ Só `GET` e `POST`, para que tudo funcione também sem JavaScript.
   Safari dentro do app; o redirect para o callback (dentro do `scope`) volta
   ao app. O armazenamento de cookies do PWA no iOS é separado do Safari: entrar
   no Safari não loga o app instalado, e vice-versa. O roteiro manual abaixo
-  precisa ser executado e registrado no PR da CI-13 a cada mudança no login;
+  precisa ser executado e registrado abaixo a cada mudança no login;
   o que precisar de ajuste fica anotado aqui.
 
   | # | Passo (iOS Safari standalone e Android Chrome instalado) | Esperado |
@@ -258,7 +258,16 @@ Só `GET` e `POST`, para que tudo funcione também sem JavaScript.
   | 6 | Logado numa página interna, trocar `AUTH_SECRET` no servidor (ou apagar o cookie) e tocar numa ação htmx | Navegação completa para `/entrar` com "Sua sessão expirou."; depois de entrar, volta à página interna |
   | 7 | Abrir um link do app vindo de fora (ex.: mensagem) com o app instalado | Registrar se abre no app ou no navegador (comportamento do sistema, sem ajuste no app) |
 
-  Resultado da execução: _pendente (registrar no PR da CI-13)_.
+  Resultado da execução:
+
+  | Data | Aparelho | Resultado |
+  |---|---|---|
+  | 22/12/2026 | Android, app instalado | O dono testou o login e funcionou. Modelo, versão e resultado passo a passo não foram registrados. |
+  | — | iPhone (iOS) | **Não testado**, por falta de aparelho. Limitação conhecida da 1.0; o roteiro acima fica para quando houver um. |
+
+  Ao executar, anote data, sistema e versão, versão do app (rodapé da Conta) e
+  ✅/❌ por passo. O passo 6 pede apagar o cookie: não troque o `AUTH_SECRET` de
+  produção só para testar, porque isso desconecta todo mundo.
 - **Administração e e-mails autorizados (0.3.0)**: `ADMIN_EMAILS` (vírgulas)
   define os admins; eles cadastram a allow list na tabela `emails_autorizados`
   pela tela `/admin`. Entra quem é admin, está na tabela ou em `ALLOWED_EMAILS`
@@ -401,9 +410,74 @@ Só `GET` e `POST`, para que tudo funcione também sem JavaScript.
 - Nos testes, `store.Memoria` abre `:memory:` com uma única conexão que nunca
   expira (cada conexão teria um banco diferente). `make test-turso` (e o CI)
   roda o store contra um `libsql-server` em Docker, o mesmo servidor do Turso.
-- Backup: no Turso, pelo painel ou `turso db shell <db> .dump`; em arquivo,
-  com o app parado copie o `.db`, ou com ele rodando
-  `sqlite3 checkin.db ".backup backup.db"`.
+- Backup: ver [Backup e restauração](#backup-e-restauração).
+
+### Backup e restauração
+
+O dump tem e-mails, hábitos e hashes de chaves: guarde-o fora do repositório, com
+permissão restrita, e apague as cópias de teste.
+
+```sh
+umask 077; mkdir -p "$HOME/backups-checkin"
+turso db shell <banco> .dump > "$HOME/backups-checkin/backup.sql"
+make conferir-backup dump="$HOME/backups-checkin/backup.sql"   # cria backup.sql.db ao lado
+```
+
+`make conferir-backup` (`tools/backup`) só lê o dump e escreve num arquivo novo.
+Falha, e apaga a cópia, se o dump estiver cortado, se `integrity_check` ou
+`foreign_key_check` acusarem algo, ou se as tabelas, índices, triggers e migrações
+não forem exatamente os desta versão do código. Ele não migra a cópia: rode-o no
+commit da versão que gerou o dump (o `commit` do `/health`). O dump não consegue
+escrever fora da cópia (`ATTACH` e `VACUUM INTO` são recusados). No fim mostra as linhas por tabela, sem conteúdo.
+Compare com a origem (se alguém registrar algo entre os dois comandos, a diferença
+é esperada):
+
+```sh
+turso db shell <banco> "SELECT 'usuarios', count(*) FROM usuarios
+  UNION ALL SELECT 'atividades', count(*) FROM atividades
+  UNION ALL SELECT 'metas_anteriores', count(*) FROM metas_anteriores
+  UNION ALL SELECT 'checkins_dia', count(*) FROM checkins_dia
+  UNION ALL SELECT 'emails_autorizados', count(*) FROM emails_autorizados
+  UNION ALL SELECT 'tokens_api', count(*) FROM tokens_api"
+```
+
+Para ver o app subir, sem login, use **outra cópia**: ele grava um usuário local no
+banco, e a cópia conferida é a que vai para a restauração. As variáveis vazias
+impedem que um `.env` carregado aponte para o Turso ou ligue o login:
+
+```sh
+cp "$HOME/backups-checkin/backup.sql.db" "$HOME/backups-checkin/teste.db"
+TURSO_DATABASE_URL= TURSO_AUTH_TOKEN= GOOGLE_CLIENT_ID= \
+  DATABASE_PATH="$HOME/backups-checkin/teste.db" go run ./cmd/app
+rm "$HOME"/backups-checkin/teste.db*
+```
+
+O app sem login usa um usuário local novo, então a Hoje aparece vazia: isso prova
+que ele sobe, não que os dados estão certos (as contagens e o schema é que provam).
+
+**Restaurar em produção**: crie outro banco na mesma região a partir da cópia
+conferida (`turso db create <novo> --from-file backup.sql.db`), aponte
+`TURSO_DATABASE_URL` e `TURSO_AUTH_TOKEN` para ele na Vercel e faça um novo deploy.
+Não apague o banco antigo até conferir. Sessões e chaves de conexão continuam
+valendo, porque o `AUTH_SECRET` não muda e os hashes vão no dump.
+
+**Banco em arquivo** (Docker/VPS): `sqlite3 checkin.db ".backup backup.db"` com o
+app rodando, ou copie o `.db` com ele parado.
+
+**Ensaio de 22/12/2026**, com **dados sintéticos** e tudo local. A origem foi um
+`libsql-server` (a imagem do `make test-turso`), não o Turso de produção, e o dump
+veio do endpoint `/dump` dele, não da CLI:
+
+- 15 atividades, 5.475 registros, 5 metas anteriores, 2 e-mails e 1 chave: contagens
+  e conteúdo iguais na origem e na cópia, nas 7 tabelas;
+- os 4 índices e os 2 triggers voltaram, e os triggers funcionaram (trocar
+  a meta guardou a anterior; remover o e-mail apagou a chave);
+- o app subiu sobre outra cópia sem migração pendente, mostrou as 15 atividades,
+  registrou um check-in e respondeu ao `/mcp` com a chave criada na origem.
+
+Falta repetir com um dump do banco de produção (precisa da CLI do Turso
+autenticada) e experimentar o `--from-file` no Turso de nuvem. Em 22/12/2026 o dono
+dispensou esse ensaio para lançar a 1.0.0.
 
 ## Modelo de dados (alvo do MVP)
 
@@ -713,7 +787,9 @@ iterações, p50/p95 em ms):
 
 A Hoje lê o histórico inteiro das ativas (a sequência e o recorde olham desde
 o primeiro registro, RN-19, RN-20): ~3.800 linhas por pedido nesta carga. É o
-que domina o tempo no libSQL local e o que o Turso cobra como linhas lidas.
+que domina o tempo no libSQL local e o que o Turso cobra como linhas lidas. A
+consulta (`ListarCheckinsDesde`) não tem `ORDER BY`: ordenar numa `TEMP B-TREE`
+contaria cada linha de novo, e o store põe tudo num mapa. Um teste trava o plano.
 
 Em produção, a linha `requisição` do log traz a `duracao` e o grupo `saida`,
 com o tempo de rede dos pedidos HTTP que ela fez (as consultas ao Turso e, no
@@ -735,6 +811,41 @@ tempos supõem consultas em série; no `/mcp`, o registro do último uso da chav
 pode rodar junto e misturá-los. Suspensão antes de o pedido chegar ao app não
 aparece na `duracao`.
 
+**Em produção** (conferido em 22/12/2026):
+
+- **Região**: a função da Vercel e o banco Turso de produção estão os dois em `iad1`
+  (Virgínia), segundo a configuração do deploy e a da integração Turso.
+- **p50/p95: amostra insuficiente.** A Vercel (plano Hobby) guarda 1 h de log, e as
+  consultas de observabilidade exigem um plano pago. Na janela lida (23h34 de 22/12 a
+  0h29 de 23/12, UTC) não houve nenhuma requisição de uso. O que existe são as
+  leituras registradas na [#35](https://github.com/rkenjiak/checkin/issues/35), com
+  menos de 20 pedidos por rota. Nesse tamanho o p95 é o próprio pior caso:
+
+  | Rota (v0.7.0) | Pedidos | p50 | Pior caso |
+  |---|---:|---:|---:|
+  | `GET /` | 17 | 10 ms | 154 ms |
+  | `POST /atividades/{id}/checkin` | 18 | 62 ms | 202 ms |
+  | `/mcp` (tools) | 4 | — | 148 ms |
+
+  Na v0.7.1, um check-in levou 554 ms no servidor, 550 deles esperando o Turso, sem
+  causa confirmada. O alvo de 200 ms **não está comprovado** para o check-in.
+- **Linhas no Turso**: o banco de produção somou 9.218 linhas lidas e 231 escritas da
+  criação (16/12) até 22/12, 23h10 UTC, contra 500 milhões de leituras por mês no
+  plano gratuito. O número junta web e assistente; o Turso não os separa.
+
+Para medir o p50/p95, junte num arquivo as linhas JSON de `requisição`, uma por
+linha, copiando os logs dentro da janela de 1 h depois do uso. Procure ao menos 100
+pedidos por rota:
+
+```sh
+jq -rs 'map(select(.msg == "requisição" and .status < 400)
+    | .rota = "\(.metodo) \(.caminho | gsub("/[0-9]{4}-[0-9]{2}-[0-9]{2}"; "/{data}") | gsub("/[0-9]+"; "/{id}"))")
+  | group_by(.rota)[] | (map(.duracao / 1e6) | sort) as $ms | ($ms | length) as $n
+  | [.[0].rota, $n, $ms[(($n * 0.50) | ceil) - 1], $ms[(($n * 0.95) | ceil) - 1]] | @tsv' requisicoes.jsonl
+```
+
+As colunas são rota, pedidos, p50 e p95 em milissegundos.
+
 ## Ferramentas
 
 Versões fixadas no `Makefile` e instaladas em `./bin` com a versão no nome
@@ -750,6 +861,7 @@ sempre a mesma versão.
 | `make fonte` | regera o subset `static/fonts/plus-jakarta-sans.woff2` a partir do TTF oficial fixado (precisa do fonttools; o woff2 é commitado e trocar a fonte exige subir o `?v=` de `static.URLFonte`) |
 | `make test` | testes com race detector |
 | `make bench` / `make bench-turso` | latência e consultas por rota com 15 atividades e 1 ano de registros, em memória / contra libSQL ou Turso ([Desempenho](#desempenho-rnf-04-ci-28)) |
+| `make conferir-backup dump=…` | restaura um dump numa cópia local e confere ([Backup e restauração](#backup-e-restauração)) |
 | `make lint` | gofmt + go vet + golangci-lint |
 | `make vuln` | govulncheck: vulnerabilidades conhecidas que o código realmente chama (também no CI e toda segunda) |
 | `make build` | gera e compila `./bin/checkin` com versão/commit via `-ldflags` |
@@ -796,11 +908,18 @@ O commit do `/health` vem de `VERCEL_GIT_COMMIT_SHA`; a versão, da última rele
 | Branch | Ambiente Vercel | Banco |
 |---|---|---|
 | `main` | Production | Turso de produção (obrigatório: sem ele o app recusa subir) |
-| `develop` | Preview | Turso de preview, se conectado; senão SQLite descartável em `/tmp` |
+| `develop` | Preview, só por deploy manual | Turso de preview, se conectado; senão SQLite descartável em `/tmp` |
 | demais | nenhum deploy | — |
 
-- O `vercel.json` (`git.deploymentEnabled`) desliga o deploy de toda branch
-  exceto `main` e `develop`.
+- **Produção é automática**: o merge na `main` cria o deploy na Vercel pela
+  integração com o GitHub (na v0.7.1, 3 s depois do merge, no ar em pouco mais de
+  1 min). Nenhum workflow daqui publica na Vercel; o `release.yml` só cria a tag e
+  o GitHub Release e faz o back-merge. Confira a versão em `/health`.
+- **Preview não é automático**: nem PR nem push na `develop` geram um. O dono o
+  desligou no projeto da Vercel para não estourar o limite de deploys, embora o
+  `vercel.json` (`git.deploymentEnabled`) ainda libere a `develop`; ele desliga
+  todas as outras branches, menos a `main`. Quando precisar de um, faça um deploy
+  manual.
 - A branch de produção é configuração do projeto, não do `vercel.json`: em
   *Settings → Environments → Production*, troque para `main`. A Vercel começa
   com a branch padrão do repositório, que aqui é a `develop`.
@@ -818,7 +937,10 @@ O commit do `/health` vem de `VERCEL_GIT_COMMIT_SHA`; a versão, da última rele
   preview, o login com Google liga e o callback não bate com o domínio. Quem
   barra o acesso ao preview é a Deployment Protection da Vercel (Vercel
   Authentication), que precisa ficar ligada; sem ela, qualquer um com o link usa
-  o app.
+  o app. Conferido em 22/12/2026: proteção ligada para tudo menos os domínios de
+  produção, `ALLOW_NO_AUTH` só no Preview, e pedidos anônimos a `/`, `/health` e
+  `/mcp` de um preview antigo da `develop` (URL do deploy e da branch) recebem 302 para o login da
+  Vercel, sem chegar ao app. Para repetir: `curl -sI <url-do-preview>/`.
 
 **Docker/VPS**: a imagem final é `distroless/static` (sem shell), roda como
 `nonroot`, escuta em `$PORT` (8080) e, sem `TURSO_DATABASE_URL`, guarda o banco
@@ -842,7 +964,7 @@ máquina (SQLite não é compartilhado entre instâncias).
 
 ## Próximos passos
 
-O trabalho até a 1.0 está em [BACKLOG.md](BACKLOG.md): issues em ordem de
+O trabalho até a 1.0 e o que vem depois estão em [BACKLOG.md](BACKLOG.md): issues em ordem de
 execução, uma PR vertical cada, com critérios de aceite. Contrato MCP em
 [MCP.md](MCP.md), telas em [UX.md](UX.md) e visual em
 [IDENTIDADE_VISUAL.md](IDENTIDADE_VISUAL.md).
