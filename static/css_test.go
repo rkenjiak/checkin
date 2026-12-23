@@ -208,7 +208,7 @@ func TestCSS_SetasDaHoje(t *testing.T) {
 		{base, ".botao-nav-anterior>svg", []string{"margin-left:calc(10px - .416667rem)"}},
 		{base, ".botao-nav-proximo", []string{"margin-right:-10px", "justify-content:flex-end"}},
 		{base, ".botao-nav-proximo>svg", []string{"margin-right:calc(10px - .416667rem)"}},
-		{pc, ".botao-nav-proximo", []string{"justify-content:center", "margin-right:"}},
+		{pc, ".botao-nav-proximo", []string{"justify-content:center", "margin-right:0"}},
 		{pc, ".botao-nav-proximo>svg", []string{"margin-right:0"}},
 	}
 	for _, c := range casos {
