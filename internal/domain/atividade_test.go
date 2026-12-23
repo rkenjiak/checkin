@@ -94,6 +94,7 @@ func TestValidarAtividade_Validas(t *testing.T) {
 			if erros != nil {
 				t.Fatalf("esperava sem erros, veio %v", erros)
 			}
+			c.want.Cor = domain.CorPadrao // nenhuma entrada escolhe a cor (ver cor_test.go)
 			if !reflect.DeepEqual(d, c.want) {
 				t.Errorf("dados = %+v\nquero    %+v", d, c.want)
 			}

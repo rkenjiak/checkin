@@ -195,6 +195,7 @@ templ CardHoje(c cardHoje) {
 	if c.simNao() {
 		<article
 			id={ idCard(c.Atividade.ID) }
+			data-cor={ string(c.Atividade.Cor) }
 			class="cartao card-hoje"
 			if c.Celebrar {
 				data-celebrar
@@ -214,7 +215,7 @@ templ CardHoje(c cardHoje) {
 			</form>
 		</article>
 	} else {
-		<article id={ idCard(c.Atividade.ID) } class="cartao card-hoje card-hoje-valor">
+		<article id={ idCard(c.Atividade.ID) } data-cor={ string(c.Atividade.Cor) } class="cartao card-hoje card-hoje-valor">
 			@corpoCard(c)
 			<div class="card-hoje-acoes">
 				if c.contagem() {
@@ -477,7 +478,7 @@ templ PaginaRegistrar(p Pagina, h domain.Hoje, hoje domain.Data, id int64, op Op
 // progresso vira a descrição do diálogo; na página, título e ✕ ficam aqui.
 templ corpoRegistrar(c cardHoje, op OpValor, emFolha bool) {
 	{{ idCampo := "folha-valor" }}
-	<div class="space-y-4">
+	<div class="space-y-4" data-cor={ string(c.Atividade.Cor) }>
 		if emFolha {
 			<p id={ IDFolhaDescricao } class="-mt-2 text-sm font-medium text-texto-secundario tabular-nums">{ c.progressoDia() }</p>
 		} else {

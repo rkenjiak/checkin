@@ -30,7 +30,7 @@ templ PaginaDia(p Pagina, o OpDia) {
 // do tipo: interruptor (Sim/não), [−] n [+] (Contagem) ou "Total do dia" com
 // valores rápidos e [Zerar dia] (Quantidade).
 templ corpoDia(o OpDia, emFolha bool) {
-	<div class="space-y-4">
+	<div class="space-y-4" data-cor={ string(o.Atividade.Cor) }>
 		if emFolha {
 			<p id={ IDFolhaDescricao } class="-mt-2 text-sm font-medium text-texto-secundario">{ o.descricao() }</p>
 		} else {

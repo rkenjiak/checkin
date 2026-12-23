@@ -97,6 +97,10 @@ func TestBancoRemoto(t *testing.T) {
 	// Mesmo roteiro do driver local: CHECKs, nome_chave (ÁGUA × água), NULLs.
 	testarAtividades(t, sqlDB, st)
 
+	// Cor (1.1.0): ADD COLUMN sobre dados da 1.0.0, e a 1.0.0 usando o schema novo.
+	testarMigracaoCor(t, sqlDB, st)
+	testarCor(t, sqlDB, st)
+
 	// Versionamento da meta: o trigger criado pelo goose em lote funciona aqui.
 	var gatilhos int
 	if err := sqlDB.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE type = 'trigger' AND name = 'guarda_meta_anterior'").Scan(&gatilhos); err != nil || gatilhos != 1 {

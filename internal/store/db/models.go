@@ -26,6 +26,7 @@ type Atividade struct {
 	ArquivadaEm    sql.NullInt64
 	CriadoEm       int64
 	AtualizadoEm   int64
+	Cor            string
 }
 
 type CheckinsDium struct {

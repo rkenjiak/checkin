@@ -14,6 +14,10 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ## [Não lançado]
 
+### Adicionado
+
+- **Cor por atividade**: escolha uma entre 9 cores ao criar ou editar uma atividade e ache cada uma mais rápido na Hoje. A cor aparece numa faixa no card, na barra de progresso, no botão de valor rápido e na sequência, no claro e no escuro. Quem não escolher continua vendo tudo como antes; o verde segue sendo só do que está feito.
+
 ## [1.0.0] - 2026-12-22
 
 ### Adicionado

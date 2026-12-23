@@ -109,7 +109,17 @@ templ Opcao(o OpOpcao) {
 			disabled?={ o.Desativado }
 			{ o.Atributos... }
 		/>
-		<span class="opcao-corpo">
+		<span
+			class="opcao-corpo"
+			if o.Cor != "" {
+				data-cor={ o.Cor }
+			}
+		>
+			if o.Cor != "" {
+				<span class="amostra-cor" aria-hidden="true">
+					@IconeCheck("size-4")
+				</span>
+			}
 			<span class="opcao-rotulo">{ o.Rotulo }</span>
 			if o.Descricao != "" {
 				<span class="opcao-descricao">{ o.Descricao }</span>

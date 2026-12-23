@@ -163,6 +163,8 @@ const (
 	OpcaoChip VarianteOpcao = "chip"
 	// OpcaoDia: chip redondo de uma letra (S T Q Q S S D).
 	OpcaoDia VarianteOpcao = "dia"
+	// OpcaoCor: amostra da cor em cima do nome ("Cor"); a marcada ganha um ✓.
+	OpcaoCor VarianteOpcao = "cor"
 )
 
 // OpOpcao configura o componente Opcao: um radio (ou checkbox) escondido
@@ -176,6 +178,7 @@ type OpOpcao struct {
 	Valor      string
 	Rotulo     string
 	Descricao  string // linha secundária (só no cartão)
+	Cor        string // slug da amostra (só em OpcaoCor)
 	Marcado    bool
 	Desativado bool
 	Atributos  templ.Attributes // aria-invalid, autofocus, data-*…
