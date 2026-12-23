@@ -188,6 +188,11 @@ func (h *Handlers) naoEncontrado(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handlers) paginaErro(w http.ResponseWriter, r *http.Request, status int, msg string) {
+	h.paginaErroCom(w, r, status, msg, views.URLHoje, "Voltar ao início")
+}
+
+// paginaErroCom é a paginaErro com outro caminho de volta.
+func (h *Handlers) paginaErroCom(w http.ResponseWriter, r *http.Request, status int, msg, destino, rotulo string) {
 	if ehHTMX(r) {
 		// O htmx não troca o conteúdo em erros; o app.js mostra um aviso.
 		http.Error(w, msg, status)
@@ -196,7 +201,7 @@ func (h *Handlers) paginaErro(w http.ResponseWriter, r *http.Request, status int
 	p := h.pagina(r, "Erro")
 	p.Aba = views.AbaNenhuma // erro não é nenhuma das abas
 	var buf bytes.Buffer
-	if err := views.PaginaErro(p, status, msg).Render(r.Context(), &buf); err != nil {
+	if err := views.PaginaErroCom(p, status, msg, destino, rotulo).Render(r.Context(), &buf); err != nil {
 		http.Error(w, msg, status)
 		return
 	}

@@ -201,6 +201,7 @@ reprova; por isso a troca de paleta entra já na 0.2.0.
 | `contrast` (◐) | dia parcial |
 | `pencil` · `archive` · `trash-2` | editar, arquivar, excluir |
 | `wifi-off` | sem conexão |
+| `download` | baixar meus dados |
 
 ## 6. Ícone do app
 
