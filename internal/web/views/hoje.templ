@@ -19,13 +19,14 @@ templ PaginaHoje(p Pagina, h domain.Hoje, hoje domain.Data, op OpHoje) {
 	@Base(comDataHoje(p, hoje)) {
 		<div class="space-y-6">
 			if !h.Vazia() {
-				// ‹ e › no mesmo lugar em todos os dias: a largura do grupo não
-				// depende do texto, e items-start + mt-2 (o centro das duas
-				// linhas do título) os segura mesmo se o texto quebrar.
+				// ‹ e › no mesmo lugar em todos os dias: no celular, nas pontas da
+				// linha; no PC, juntas antes do título (só visualmente: no HTML ele
+				// continua entre elas). items-start + mt-2 (o centro das duas
+				// linhas do título) as segura mesmo se o texto quebrar.
 				{{ anterior, proximo := navegacaoDia(h.Dia, hoje) }}
-				<div class="flex items-start gap-1 md:w-80">
+				<div class="flex items-start gap-1 md:gap-2">
 					@botaoNavDia(anterior, true)
-					<div class="min-w-0 flex-1 text-center">
+					<div class="min-w-0 flex-1 text-center md:order-last md:text-left">
 						@tituloHoje(h.Dia, hoje)
 					</div>
 					@botaoNavDia(proximo, false)
@@ -135,14 +136,22 @@ templ tituloHoje(dia, hoje domain.Data) {
 // desabilitado, sem href e com aria-disabled.
 templ botaoNavDia(n navDia, anterior bool) {
 	if n.Desligar {
-		<a role="link" aria-disabled="true" aria-label={ n.Rotulo } class="botao botao-fantasma botao-nav-dia">
+		<a role="link" aria-disabled="true" aria-label={ n.Rotulo } class={ "botao botao-fantasma botao-nav-dia", classeNavDia(anterior) }>
 			@iconeNavDia(anterior)
 		</a>
 	} else {
-		<a href={ templ.SafeURL(n.Href) } aria-label={ n.Rotulo } class="botao botao-fantasma botao-nav-dia">
+		<a href={ templ.SafeURL(n.Href) } aria-label={ n.Rotulo } class={ "botao botao-fantasma botao-nav-dia", classeNavDia(anterior) }>
 			@iconeNavDia(anterior)
 		</a>
 	}
+}
+
+// classeNavDia diz o lado da seta: o traço de cada uma alinha com uma borda dos cards.
+func classeNavDia(anterior bool) string {
+	if anterior {
+		return "botao-nav-anterior"
+	}
+	return "botao-nav-proximo"
 }
 
 templ iconeNavDia(anterior bool) {

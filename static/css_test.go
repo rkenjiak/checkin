@@ -180,6 +180,47 @@ func TestCSS_TextoGrandeEFocoVisivel(t *testing.T) {
 	}
 }
 
+// Setas ‹ › da Hoje (#118, #128): 44 px em px (não crescem com a fonte), com o
+// traço na borda dos cards; no PC, a › fica ao lado da ‹, com o ícone no centro.
+func TestCSS_SetasDaHoje(t *testing.T) {
+	css := lerAppCSS(t)
+	regra := func(css, seletor string) string {
+		for _, m := range reRegra.FindAllStringSubmatch(css, -1) {
+			if m[1] == seletor {
+				return m[2]
+			}
+		}
+		t.Errorf("app.css sem a regra %q", seletor)
+		return ""
+	}
+	const mediaPC = "@media (min-width:48rem){.botao-nav-proximo{"
+	i := strings.Index(css, mediaPC)
+	if i < 0 {
+		t.Fatalf("app.css sem %q", mediaPC)
+	}
+	base, pc := css[:i], css[i+len("@media (min-width:48rem){"):]
+	casos := []struct {
+		css, seletor string
+		quer         []string
+	}{
+		{base, ".botao-nav-dia", []string{"width:44px", "height:44px", "flex-shrink:0"}},
+		{base, ".botao-nav-anterior", []string{"margin-left:-10px", "justify-content:flex-start"}},
+		{base, ".botao-nav-anterior>svg", []string{"margin-left:calc(10px - .416667rem)"}},
+		{base, ".botao-nav-proximo", []string{"margin-right:-10px", "justify-content:flex-end"}},
+		{base, ".botao-nav-proximo>svg", []string{"margin-right:calc(10px - .416667rem)"}},
+		{pc, ".botao-nav-proximo", []string{"justify-content:center", "margin-right:0"}},
+		{pc, ".botao-nav-proximo>svg", []string{"margin-right:0"}},
+	}
+	for _, c := range casos {
+		d := regra(c.css, c.seletor)
+		for _, q := range c.quer {
+			if !strings.Contains(d, q) {
+				t.Errorf("regra %q sem %q; declarações: %s", c.seletor, q, d)
+			}
+		}
+	}
+}
+
 // Troca de página (docs/UX.md §5.7): o fade entre documentos só existe em
 // prefers-reduced-motion: no-preference (o * do bloco reduce não alcança os
 // ::view-transition-*), com o cabeçalho e a barra inferior em grupos próprios.
