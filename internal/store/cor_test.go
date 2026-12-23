@@ -101,18 +101,18 @@ func testarCor(t *testing.T, sqlDB *sql.DB, st *store.Store) {
 		t.Fatalf("criar com cor: %+v (%v)", a, err)
 	}
 	// Trocar só a cor não mexe na meta (RN-13).
-	a, err = st.AtualizarAtividade(ctx, u.ID, a.ID, comCor("ler", "menta"), dia5)
-	if err != nil || a.Cor != "menta" || a.MetaDesde != dia1 {
+	a, err = st.AtualizarAtividade(ctx, u.ID, a.ID, comCor("ler", "turquesa"), dia5)
+	if err != nil || a.Cor != "turquesa" || a.MetaDesde != dia1 {
 		t.Errorf("trocar a cor: %+v (%v)", a, err)
 	}
 	// A leitura da Hoje e as listas trazem a cor.
-	if l, _, err := st.ListarAtividadesComMetas(ctx, u.ID); err != nil || len(l) != 1 || l[0].Cor != "menta" {
+	if l, _, err := st.ListarAtividadesComMetas(ctx, u.ID); err != nil || len(l) != 1 || l[0].Cor != "turquesa" {
 		t.Errorf("ativas com metas: %+v (%v)", l, err)
 	}
-	if b, err := st.ArquivarAtividade(ctx, u.ID, a.ID); err != nil || b.Cor != "menta" {
+	if b, err := st.ArquivarAtividade(ctx, u.ID, a.ID); err != nil || b.Cor != "turquesa" {
 		t.Errorf("arquivar: %+v (%v)", b, err)
 	}
-	if b, err := st.DesarquivarAtividade(ctx, u.ID, a.ID); err != nil || b.Cor != "menta" {
+	if b, err := st.DesarquivarAtividade(ctx, u.ID, a.ID); err != nil || b.Cor != "turquesa" {
 		t.Errorf("desarquivar: %+v (%v)", b, err)
 	}
 
@@ -123,7 +123,7 @@ func testarCor(t *testing.T, sqlDB *sql.DB, st *store.Store) {
 	if _, err := sqlDB.ExecContext(ctx, atualizar100, "ler mais", "ler mais", a.ID, u.ID); err != nil {
 		t.Fatalf("UPDATE da 1.0.0: %v", err)
 	}
-	if b := obter(a.ID); b.Cor != "menta" || b.Nome != "ler mais" {
+	if b := obter(a.ID); b.Cor != "turquesa" || b.Nome != "ler mais" {
 		t.Errorf("editada pela 1.0.0: %+v", b)
 	}
 

@@ -320,7 +320,7 @@ o CSS estático troca os quatro `--destaque*` ali dentro.
 | `ameixa` | Ameixa | `oklch(48% 0.15 315)` `#7C3D96` | `oklch(72% 0.13 315)` `#C38ADC` |
 | `framboesa` | Framboesa | `oklch(52% 0.18 355)` `#B12B6E` | `oklch(72% 0.15 355)` `#EC79A9` |
 | `ocre` | Ocre | `oklch(52% 0.105 92)` `#7F6604` | `oklch(77% 0.13 92)` `#D2B145` |
-| `menta` | Menta | `oklch(53% 0.09 205)` `#037A84` | `oklch(78% 0.105 205)` `#57CBD7` |
+| `turquesa` | Turquesa | `oklch(53% 0.09 205)` `#037A84` | `oklch(78% 0.105 205)` `#57CBD7` |
 | `grafite` | Grafite | `oklch(45% 0.02 255)` `#4E5661` | `oklch(74% 0.02 255)` `#A3ACB8` |
 | `esmeralda` | Esmeralda | `oklch(50% 0.094 175)` `#017460` | `oklch(72% 0.12 175)` `#39BDA0` |
 
@@ -339,7 +339,7 @@ o CSS estático troca os quatro `--destaque*` ali dentro.
   e sobre o hover, `-texto` sobre `-suave` e superfícies (≥ 4,5:1); base sobre
   superfícies, fundo e `-suave` (≥ 3:1); e os matizes a pelo menos 15° entre si e
   do sucesso. Mínimos obtidos: `sobre-marca` sobre a base, 4,96:1 no claro
-  (`menta`; a marca dá 4,98:1) e 7,07:1 no escuro (`framboesa`).
+  (`turquesa`; a marca dá 4,98:1) e 7,07:1 no escuro (`framboesa`).
 - **Cor nova**: acrescentar o slug e o rótulo em `internal/domain/cor.go` e os dois
   blocos no `tailwind.css`. Não precisa de migração.
 

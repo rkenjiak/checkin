@@ -11,7 +11,7 @@ type Cor string
 const CorPadrao Cor = "terracota"
 
 // Cores lista a paleta na ordem em que aparece na tela.
-var Cores = []Cor{CorPadrao, "agua", "indigo", "ameixa", "framboesa", "ocre", "menta", "grafite", "esmeralda"}
+var Cores = []Cor{CorPadrao, "agua", "indigo", "ameixa", "framboesa", "ocre", "turquesa", "grafite", "esmeralda"}
 
 // Valida informa se c é uma das cores da paleta.
 func (c Cor) Valida() bool { return slices.Contains(Cores, c) }
@@ -39,8 +39,8 @@ func (c Cor) Rotulo() string {
 		return "Framboesa"
 	case "ocre":
 		return "Ocre"
-	case "menta":
-		return "Menta"
+	case "turquesa":
+		return "Turquesa"
 	case "grafite":
 		return "Grafite"
 	case "esmeralda":

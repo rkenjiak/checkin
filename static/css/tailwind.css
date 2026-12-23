@@ -150,7 +150,7 @@
   --destaque-suave: oklch(94.8% 0.028 92);        /* #F4EED9 */
   --destaque-texto: oklch(44% 0.089 92);          /* #645002 */
 }
-[data-cor="menta"] {
+[data-cor="turquesa"] {
   --destaque: oklch(53% 0.09 205);                /* #037A84 */
   --destaque-hover: oklch(47% 0.08 205);          /* #016770 */
   --destaque-suave: oklch(94.8% 0.028 205);       /* #D9F4F7 */
@@ -206,7 +206,7 @@
     --destaque-suave: oklch(29.5% 0.045 92);        /* #352C10 */
     --destaque-texto: oklch(81% 0.111 92);          /* #DBBF68 */
   }
-  [data-cor="menta"] {
+  [data-cor="turquesa"] {
     --destaque: oklch(78% 0.105 205);               /* #57CBD7 */
     --destaque-hover: oklch(83% 0.095 205);         /* #75D9E5 */
     --destaque-suave: oklch(29.5% 0.045 205);       /* #083337 */
