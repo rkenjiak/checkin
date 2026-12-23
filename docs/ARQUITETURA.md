@@ -352,7 +352,7 @@ Só `GET` e `POST`, para que tudo funcione também sem JavaScript.
   (403 no CSRF), para o service worker não tocar no pedido e para a sessão
   expirada voltar para `/conta` (pelo `Referer`). O conteúdo nunca vai para o
   log: os erros de leitura e conversão dizem só a etapa
-  (`store.ErroExportacao`), porque a mensagem original pode citar o dado.
+  (`erroExportacao`, no store), porque a mensagem original pode citar o dado.
 
 ## Baixar meus dados
 

@@ -19,17 +19,19 @@ import (
 // Baixar meus dados (/conta/dados): tudo o que o banco guarda de um usuário,
 // em 3 consultas e sem transação (o Turso não tem a interativa).
 
-// ErroExportacao diz em que etapa a leitura falhou, sem o texto da causa: um
+// erroExportacao diz em que etapa a leitura falhou, sem o texto da causa: um
 // erro de leitura ou de conversão pode citar o próprio dado, e o que é
 // exportado nunca vai para o log. A causa continua acessível por errors.Is/As.
-type ErroExportacao struct {
+type erroExportacao struct {
 	Etapa string
 	causa error
 }
 
-func (e *ErroExportacao) Error() string {
+func (e *erroExportacao) Error() string {
 	s := "exportar dados: " + e.Etapa
 	switch {
+	case e.causa == nil:
+		return s
 	case errors.Is(e.causa, context.DeadlineExceeded):
 		return s + ": prazo esgotado"
 	case errors.Is(e.causa, context.Canceled):
@@ -42,10 +44,10 @@ func (e *ErroExportacao) Error() string {
 	return fmt.Sprintf("%s (%T)", s, e.causa)
 }
 
-func (e *ErroExportacao) Unwrap() error { return e.causa }
+func (e *erroExportacao) Unwrap() error { return e.causa }
 
 func erroExportar(etapa string, causa error) error {
-	return &ErroExportacao{Etapa: etapa, causa: causa}
+	return &erroExportacao{Etapa: etapa, causa: causa}
 }
 
 // ContaExportada é a linha de usuarios, sem o id.
@@ -80,7 +82,8 @@ type DadosExportados struct {
 
 // LerDadosUsuario lê tudo de um usuário: a conta, as atividades (com metas
 // anteriores e check-ins) e as chaves de conexão. Conta inexistente é erro
-// (domain.ErrNaoEncontrado). Os erros são *ErroExportacao.
+// (domain.ErrNaoEncontrado). Os erros são
+// *erroExportacao: não citam o conteúdo lido.
 func (s *Store) LerDadosUsuario(ctx context.Context, usuarioID int64) (*DadosExportados, error) {
 	c, err := s.q.ExportarConta(ctx, usuarioID)
 	if errors.Is(err, sql.ErrNoRows) {

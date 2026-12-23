@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"testing"
 	"time"
 )
@@ -21,5 +22,15 @@ func TestLerCheckinsExportados(t *testing.T) {
 		if got, err := lerCheckinsExportados(s); err == nil {
 			t.Errorf("%q deveria falhar: %+v", s, got)
 		}
+	}
+}
+
+// A mensagem diz a etapa, nunca o texto da causa; sem causa, não quebra.
+func TestErroExportacao(t *testing.T) {
+	if got := erroExportar("ler", nil).Error(); got != "exportar dados: ler" {
+		t.Errorf("sem causa: %q", got)
+	}
+	if got := erroExportar("ler", errors.New("SIGILO")).Error(); got != "exportar dados: ler (*errors.errorString)" {
+		t.Errorf("com causa: %q", got)
 	}
 }

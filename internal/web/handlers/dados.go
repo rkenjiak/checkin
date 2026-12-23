@@ -73,6 +73,9 @@ func (h *Handlers) BaixarDados(w http.ResponseWriter, r *http.Request) {
 				"blocos_enviados", i, "blocos", len(arquivo.lista), "prazo_esgotado", errors.Is(err, os.ErrDeadlineExceeded))
 			panic(http.ErrAbortHandler)
 		}
+		// Solta o bloco já enviado: num download lento, o arquivo inteiro não
+		// fica na memória até o fim.
+		arquivo.lista[i] = nil
 	}
 }
 

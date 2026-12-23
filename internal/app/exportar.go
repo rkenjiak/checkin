@@ -24,7 +24,7 @@ const (
 // ExportarDados escreve em w o arquivo do usuário e devolve o instante de
 // exportado_em, capturado depois de ler o banco. São 3 consultas, qualquer que
 // seja o histórico. Com erro, o que já foi para w está incompleto: quem chama
-// descarta. O erro não traz o conteúdo lido (store.ErroExportacao).
+// descarta. O erro não traz o conteúdo lido (store.LerDadosUsuario).
 func (s *Servico) ExportarDados(ctx context.Context, usuarioID int64, w io.Writer) (time.Time, error) {
 	d, err := s.store.LerDadosUsuario(ctx, usuarioID)
 	if err != nil {
