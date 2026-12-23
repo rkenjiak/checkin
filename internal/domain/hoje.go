@@ -151,7 +151,7 @@ type CardHoje struct {
 	Sequencia EstadoSequencia
 }
 
-// ResumoHoje é o "X de Y feitas" do cabeçalho (RN-22).
+// ResumoHoje é o "X de Y feitas" de "Para hoje" (RN-22).
 type ResumoHoje struct {
 	Feitas, Total int
 }

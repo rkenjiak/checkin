@@ -132,6 +132,7 @@ type FormAtividade struct {
 	AlvoDia        string
 	VezesSemana    string
 	DiasSemana     []string // índices marcados: "0" = segunda … "6" = domingo
+	Cor            string
 	// MetaAtual é a descrição da meta salva ("2.000 ml por dia"), só na edição.
 	MetaAtual string
 	// ModoSalvo é o modo da meta salva, só na edição: escolher outro mostra o
@@ -196,7 +197,10 @@ func FormDeEntrada(id int64, e domain.EntradaAtividade, unidadeOutra bool, erros
 	f := FormAtividade{
 		ID: id, Nome: e.Nome, Descricao: e.Descricao, Tipo: e.Tipo, Unidade: e.Unidade,
 		UnidadeOutra: unidadeOutra, ModoMeta: e.ModoMeta, AlvoDia: e.AlvoDia,
-		VezesSemana: e.VezesSemana, DiasSemana: e.DiasSemana, Erros: erros,
+		VezesSemana: e.VezesSemana, DiasSemana: e.DiasSemana, Cor: e.Cor, Erros: erros,
+	}
+	if f.Cor == "" {
+		f.Cor = string(domain.CorPadrao)
 	}
 	copy(f.ValoresRapidos[:], e.ValoresRapidos)
 	return f
@@ -215,6 +219,7 @@ func FormDeAtividade(a domain.Atividade) FormAtividade {
 		ModoMeta:  string(a.ModoMeta),
 		MetaAtual: a.DescricaoMeta(),
 		ModoSalvo: string(a.ModoMeta),
+		Cor:       string(a.Cor),
 	}
 	for i, v := range a.ValoresRapidos {
 		if i < len(f.ValoresRapidos) {
@@ -239,7 +244,10 @@ func FormDeAtividade(a domain.Atividade) FormAtividade {
 
 // FormVazio é o formulário de nova atividade com valores iniciais.
 func FormVazio() FormAtividade {
-	return FormAtividade{Tipo: string(domain.TipoSimNao), ModoMeta: string(domain.MetaDiaria), VezesSemana: "3"}
+	return FormAtividade{
+		Tipo: string(domain.TipoSimNao), ModoMeta: string(domain.MetaDiaria), VezesSemana: "3",
+		Cor: string(domain.CorPadrao),
+	}
 }
 
 func (f FormAtividade) diaMarcado(i int) bool {
@@ -274,7 +282,8 @@ func (f FormAtividade) idCampo(campo string) string { return f.prefixoID() + "-"
 
 // ordemCampos é a ordem dos campos na tela: o primeiro com erro recebe o foco.
 var ordemCampos = []string{
-	"nome", "tipo", "unidade", "valores_rapidos", "modo_meta", "alvo_dia", "vezes_semana", "dias_semana", "descricao",
+	"nome", "tipo", "unidade", "valores_rapidos", "modo_meta", "alvo_dia", "vezes_semana", "dias_semana",
+	"cor", "descricao",
 }
 
 // primeiroErro é o primeiro campo com erro, na ordem da tela ("" = nenhum).

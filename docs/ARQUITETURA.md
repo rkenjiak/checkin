@@ -426,7 +426,9 @@ make conferir-backup dump="$HOME/backups-checkin/backup.sql"   # cria backup.sql
 `make conferir-backup` (`tools/backup`) só lê o dump e escreve num arquivo novo.
 Falha, e apaga a cópia, se o dump estiver cortado, se `integrity_check` ou
 `foreign_key_check` acusarem algo, ou se as tabelas, índices, triggers e migrações
-não forem exatamente os desta versão do código. Ele não migra a cópia: rode-o no
+não forem exatamente os desta versão do código. Recusa também o dump que deixa
+transação aberta, e confere a cópia numa conexão nova, que só vê o que foi gravado
+no arquivo. Ele não migra a cópia: rode-o no
 commit da versão que gerou o dump (o `commit` do `/health`). O dump não consegue
 escrever fora da cópia (`ATTACH` e `VACUUM INTO` são recusados). No fim mostra as linhas por tabela, sem conteúdo.
 Compare com a origem (se alguém registrar algo entre os dois comandos, a diferença
@@ -522,6 +524,7 @@ CREATE TABLE atividades (
   arquivada_em    INTEGER,                       -- epoch ms; NULL = ativa
   criado_em       INTEGER NOT NULL,
   atualizado_em   INTEGER NOT NULL,
+  cor             TEXT    NOT NULL DEFAULT 'terracota', -- 1.1.0, por ADD COLUMN; slug de domain.Cores
   CHECK ((modo_meta = 'SEM_META')   = (alvo_dia IS NULL)),
   CHECK ((modo_meta = 'SEMANAL')    = (vezes_semana IS NOT NULL)),
   CHECK ((modo_meta = 'DIAS_FIXOS') = (dias_semana IS NOT NULL)),
@@ -530,6 +533,12 @@ CREATE TABLE atividades (
 );
 CREATE UNIQUE INDEX atividades_usuario_nome ON atividades (usuario_id, nome_chave);
 ```
+
+`cor` é a exceção à regra dos enums: slug em minúsculas (o mesmo do `data-cor`) e
+**sem `CHECK`**, porque mudar a paleta exigiria recriar a tabela. O domínio valida
+na escrita, e um slug desconhecido é lido como `terracota`. A migração só
+acrescenta a coluna, com padrão: a 1.0.0, que lista as colunas em todo comando,
+continua lendo e gravando no mesmo banco durante o deploy, sem apagar a cor.
 
 O formato de `valores_rapidos` (lista de inteiros separados por vírgula, sem
 espaços) é validado pelo domínio; o banco só garante que Sim/não não tem nenhum.
@@ -568,7 +577,7 @@ existente = 422 **sem alteração parcial**.
 -- name: AtualizarAtividade :one
 UPDATE atividades SET
   nome = @nome, nome_chave = @nome_chave, descricao = @descricao,
-  tipo = @tipo, unidade = @unidade, valores_rapidos = @valores_rapidos,
+  tipo = @tipo, unidade = @unidade, valores_rapidos = @valores_rapidos, cor = @cor,
   meta_desde = CASE WHEN modo_meta IS NOT @modo_meta OR alvo_dia IS NOT @alvo_dia
                       OR vezes_semana IS NOT @vezes_semana OR dias_semana IS NOT @dias_semana
                     THEN @hoje ELSE meta_desde END,
@@ -660,7 +669,7 @@ RETURNING valor;
   diários montam a Hoje em ~40 ms (`BenchmarkMontarHoje_…`).
 - **Versões da meta numa coluna JSON** (decisão da CI-20): a meta da época
   (RN-14, RN-15) vale para todo o card, não só para a sequência: progresso
-  da semana, seção (RN-16), celebração (`Fechou`) e o resumo do cabeçalho
+  da semana, seção (RN-16), celebração (`Fechou`) e o resumo da seção
   (que soma as **outras** atividades também, inclusive na resposta OOB do
   check-in). Por isso a Hoje, a folha e o check-in com htmx precisam das
   versões de **todas** as ativas. Em vez de uma consulta a mais (que

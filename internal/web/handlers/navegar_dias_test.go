@@ -17,7 +17,8 @@ var (
 )
 
 // RF-12: ‹ › por /?data= de hoje−7 a hoje; › desabilitado em hoje e ‹ em
-// hoje−7; fora de hoje, o título vira a data e a faixa "Editando …".
+// hoje−7; fora de hoje, o título vira "Ontem"/"Há N dias", a data fica no
+// subtítulo e aparece a faixa "Editando …".
 func TestHoje_NavegarLimites(t *testing.T) {
 	a, u := novoApp(t, true)
 	a.diaria(u, "Academia")
@@ -30,7 +31,7 @@ func TestHoje_NavegarLimites(t *testing.T) {
 		{
 			nome:      "hoje",
 			url:       "/",
-			contem:    []string{">Hoje</h1>", `href="/?data=2026-12-14" aria-label="Dia anterior, Segunda, 14 de dezembro"`, `role="link" aria-disabled="true" aria-label="Dia seguinte"`},
+			contem:    []string{"<title>Hoje · CheckIn</title>", ">Hoje</h1>", ">Terça, 15 de dezembro</p>", `href="/?data=2026-12-14" aria-label="Dia anterior, Segunda, 14 de dezembro"`, `role="link" aria-disabled="true" aria-label="Dia seguinte"`},
 			naoContem: []string{"Editando", "Voltar para hoje", `name="voltar"`},
 		},
 		{
@@ -42,7 +43,7 @@ func TestHoje_NavegarLimites(t *testing.T) {
 		{
 			nome: "ontem",
 			url:  "/?data=2026-12-14",
-			contem: []string{">Segunda, 14 de dezembro</h1>", ">Ontem</p>", "Editando seg, 14 dez", `href="/"`, "Voltar para hoje",
+			contem: []string{"<title>Ontem · CheckIn</title>", ">Ontem</h1>", ">Segunda, 14 de dezembro</p>", "Editando seg, 14 dez", `href="/"`, "Voltar para hoje",
 				`href="/?data=2026-12-13" aria-label="Dia anterior, Domingo, 13 de dezembro"`,
 				`href="/" aria-label="Dia seguinte, hoje"`,
 				`name="data" value="2026-12-14"`, `name="voltar" value="/?data=2026-12-14"`, `aria-label="Academia feita em 14/12"`},
@@ -51,7 +52,7 @@ func TestHoje_NavegarLimites(t *testing.T) {
 		{
 			nome: "hoje−7",
 			url:  "/?data=2026-12-08",
-			contem: []string{">Terça, 8 de dezembro</h1>", ">Há 7 dias</p>", "Editando ter, 8 dez",
+			contem: []string{"<title>Há 7 dias · CheckIn</title>", ">Há 7 dias</h1>", ">Terça, 8 de dezembro</p>", "Editando ter, 8 dez",
 				`role="link" aria-disabled="true" aria-label="Dia anterior"`,
 				`href="/?data=2026-12-09" aria-label="Dia seguinte, Quarta, 9 de dezembro"`,
 				`name="data" value="2026-12-08"`},
@@ -105,15 +106,15 @@ func TestHoje_DiaPassadoSecoesResumoEMetaDaEpoca(t *testing.T) {
 
 	ontem := esperarStatus(t, a.req("GET", "/?data=2026-12-14", nil, opcoes{}), http.StatusOK)
 	contem(t, ontem, "Tudo feito ✓", "6 de 6 copos", "Feito em 14/12")
-	naoContem(t, ontem, "Fora de hoje", "de 8 copos", "Tudo feito hoje")
+	naoContem(t, ontem, "Fora de hoje", "Fora deste dia", "de 8 copos", "Tudo feito hoje")
 	if !strings.Contains(ontem, `id="atividade-`+itoa(corrida.ID)+`"`) {
-		t.Error("em 14/12 (seg), Corrida deveria estar em Para hoje")
+		t.Error("em 14/12 (seg), Corrida deveria estar em Para este dia")
 	}
 	// A sequência é a de agora: hoje ainda não feito, 1 dia (em risco).
 	contem(t, ontem, "1 dia")
 
 	dia13 := esperarStatus(t, a.req("GET", "/?data=2026-12-13", nil, opcoes{}), http.StatusOK)
-	contem(t, dia13, "0 de 2 feitas", "0 de 6 copos", "Fora de hoje (1)")
+	contem(t, dia13, "0 de 2 feitas", "0 de 6 copos", "Fora deste dia (1)")
 }
 
 // Sem JS, o check-in de um dia passado grava naquela data e volta para a
@@ -186,4 +187,46 @@ func TestHoje_DiaPassadoMesmasConsultas(t *testing.T) {
 	if hoje, ontem := medir("/"), medir("/?data=2026-12-14"); ontem > 3 || ontem != hoje {
 		t.Errorf("consultas: %d em /, %d em /?data= (quero ≤ 3 e iguais)", hoje, ontem)
 	}
+}
+
+// O resumo conta só "Para hoje" (RN-22) e fica na linha do título dela, fora
+// do <h2>; há um só #resumo-hoje por página.
+func TestHoje_ResumoNaLinhaDaSecao(t *testing.T) {
+	a, u := novoApp(t, true)
+	a.diaria(u, "Academia")
+	for url, titulo := range map[string]string{"/": "Para hoje", "/?data=2026-12-14": "Para este dia"} {
+		corpo := esperarStatus(t, a.req("GET", url, nil, opcoes{}), http.StatusOK)
+		contem(t, corpo, titulo+`</h2><p class="text-sm font-medium tabular-nums text-texto-secundario" aria-live="polite" aria-atomic="true"><span id="resumo-hoje">0 de 1 feitas</span></p></div>`)
+		if n := strings.Count(corpo, `id="resumo-hoje"`); n != 1 {
+			t.Errorf("%s: %d #resumo-hoje, quero 1", url, n)
+		}
+	}
+}
+
+// Dia livre: sem a seção, o resumo do dia é 0 de 0, e registrar ou desfazer
+// em "Fora de hoje" (hoje ou num dia que a página já mostrava ontem) não o
+// muda. Mas se a meta mudou em outra aba, a atividade pode ter passado para
+// "Para hoje" e o check-in da página velha manda o OOB: o alvo existe, vazio.
+func TestHoje_DiaLivreResumo(t *testing.T) {
+	a, u := novoApp(t, true)
+	fixa := func(dia string) domain.EntradaAtividade {
+		return domain.EntradaAtividade{Nome: "Corrida", Tipo: "SIM_NAO", ModoMeta: "DIAS_FIXOS", DiasSemana: []string{dia}}
+	}
+	at := a.criarCom(u, fixa("4")) // sex: fora de seg 14 e ter 15
+
+	for url, data := range map[string]domain.Data{"/": dia15, "/?data=2026-12-14": dia14} {
+		corpo := esperarStatus(t, a.req("GET", url, nil, opcoes{}), http.StatusOK)
+		contem(t, corpo, "Dia livre por aqui.", `<p class="sr-only" aria-live="polite" aria-atomic="true"><span id="resumo-hoje"></span></p>`)
+		if n := strings.Count(corpo, `id="resumo-hoje"`); n != 1 {
+			t.Errorf("%s: %d #resumo-hoje, quero 1", url, n)
+		}
+		for _, feito := range []string{"1", "0"} {
+			corpo = esperarStatus(t, a.req("POST", urlCheckin(at), formCheckin(feito, data), opcoes{htmx: true}), http.StatusOK)
+			naoContem(t, corpo, `id="resumo-hoje"`)
+		}
+	}
+
+	a.mudarMeta(u, at, fixa("1"), dia15) // ter, em outra aba
+	corpo := esperarStatus(t, a.req("POST", urlCheckin(at), formCheckin("1", dia15), opcoes{htmx: true}), http.StatusOK)
+	contem(t, corpo, `<span id="resumo-hoje" hx-swap-oob="innerHTML">Tudo feito hoje ✓</span>`)
 }

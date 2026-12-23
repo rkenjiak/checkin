@@ -54,7 +54,9 @@ func dataDaMeta(d, hoje domain.Data) string {
 }
 
 func (o OpAtividade) card() cardHoje {
-	return cardHoje{CardHoje: o.Historico.Hoje, Dia: o.Hoje, EhHoje: true, Voltar: URLAtividade(o.Atividade.ID)}
+	c := novoCardHoje(o.Historico.Hoje, o.Hoje, o.Hoje)
+	c.Voltar = URLAtividade(o.Atividade.ID)
+	return c
 }
 
 func (o OpAtividade) semMeta() bool { return o.Atividade.ModoMeta == domain.MetaSemMeta }

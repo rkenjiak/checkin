@@ -49,6 +49,7 @@ func paraAtividade(a db.Atividade) (domain.Atividade, error) {
 		MetaDesde:      metaDesde,
 		SequenciaDesde: sequenciaDesde,
 		ArquivadaEm:    arquivadaEm,
+		Cor:            domain.Cor(a.Cor).OuPadrao(),
 		CriadoEm:       deMs(a.CriadoEm),
 		AtualizadoEm:   deMs(a.AtualizadoEm),
 	}, nil
@@ -301,6 +302,7 @@ func (s *Store) CriarAtividade(ctx context.Context, usuarioID int64, d domain.Da
 		DiasSemana:     nulo(d.DiasSemana),
 		MetaDesde:      hoje.String(),
 		Agora:          s.agoraMs(),
+		Cor:            string(d.Cor),
 		Limite:         domain.MaxAtividadesPorUsuario,
 	})
 	switch {
@@ -321,7 +323,7 @@ func (s *Store) CriarAtividade(ctx context.Context, usuarioID int64, d domain.Da
 //     guarda_meta_anterior grava a meta anterior em metas_anteriores (se
 //     meta_desde já era hoje, só sobrescreve: nenhuma versão nova);
 //   - se o modo mudou, sequencia_desde = hoje (a sequência recomeça);
-//   - nome, descrição, tipo, unidade e valores rápidos não mexem em nenhuma das
+//   - nome, descrição, tipo, unidade, valores rápidos e cor não mexem em nenhuma das
 //     duas;
 //   - o tipo só muda se nenhum dia tiver valor > 0 (RN-11): a guarda fica no
 //     WHERE, então com registros nada muda (domain.ErrTipoComRegistros).
@@ -342,6 +344,7 @@ func (s *Store) AtualizarAtividade(ctx context.Context, usuarioID, id int64, d d
 		AlvoDia:        nulo(d.AlvoDia),
 		VezesSemana:    nulo(d.VezesSemana),
 		DiasSemana:     nulo(d.DiasSemana),
+		Cor:            string(d.Cor),
 		Hoje:           hoje.String(),
 		Agora:          s.agoraMs(),
 	})

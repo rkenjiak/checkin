@@ -12,26 +12,29 @@ import "checkin/internal/domain"
 // o dia vira (§5.5), mesmo em /?data=….
 //
 // ‹ › navegam pelos últimos 7 dias (/?data=AAAA-MM-DD, RF-12). Fora de hoje,
-// o título vira a data e a faixa "Editando seg, 15 dez · Voltar para hoje"
-// fica no topo: seções, resumo e check-ins são daquele dia.
+// o título vira "Ontem" ou "Há 3 dias" (a data continua no subtítulo) e a
+// faixa "Editando seg, 15 dez · Voltar para hoje" fica no topo: seções ("Para
+// este dia", "Fora deste dia"), resumo e check-ins são daquele dia.
 templ PaginaHoje(p Pagina, h domain.Hoje, hoje domain.Data, op OpHoje) {
 	@Base(comDataHoje(p, hoje)) {
 		<div class="space-y-6">
-			<div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
-				<div class="flex min-w-0 items-center gap-1">
-					if !h.Vazia() {
-						{{ anterior, proximo := navegacaoDia(h.Dia, hoje) }}
-						@botaoNavDia(anterior, true)
+			if !h.Vazia() {
+				// ‹ e › no mesmo lugar em todos os dias: a largura do grupo não
+				// depende do texto, e items-start + mt-2 (o centro das duas
+				// linhas do título) os segura mesmo se o texto quebrar.
+				{{ anterior, proximo := navegacaoDia(h.Dia, hoje) }}
+				<div class="flex items-start gap-1 md:w-80">
+					@botaoNavDia(anterior, true)
+					<div class="min-w-0 flex-1 text-center">
 						@tituloHoje(h.Dia, hoje)
-						@botaoNavDia(proximo, false)
-					} else {
-						@tituloHoje(h.Dia, hoje)
-					}
+					</div>
+					@botaoNavDia(proximo, false)
 				</div>
-				<p class="text-sm font-medium tabular-nums text-texto-secundario" aria-live="polite" aria-atomic="true">
-					<span id={ idResumoHoje }>{ textoResumo(h, hoje) }</span>
-				</p>
-			</div>
+			} else {
+				<div>
+					@tituloHoje(h.Dia, hoje)
+				</div>
+			}
 			if h.Dia != hoje {
 				<div class="faixa-fixa">
 					@Faixa(textoEditando(h.Dia)) {
@@ -65,7 +68,12 @@ templ PaginaHoje(p Pagina, h domain.Hoje, hoje domain.Data, op OpHoje) {
 				default:
 					if len(h.ParaHoje) > 0 {
 						<section aria-labelledby="para-hoje" class="space-y-3">
-							<h2 id="para-hoje" class="titulo-secao">Para hoje</h2>
+							// O resumo conta só esta seção (RN-22). Se não couber ao
+							// lado do título, desce inteiro.
+							<div class="flex min-h-5 flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+								<h2 id="para-hoje" class="titulo-secao">{ tituloParaHoje(h.Dia, hoje) }</h2>
+								@resumoHoje(textoResumo(h, hoje), "text-sm font-medium tabular-nums text-texto-secundario")
+							</div>
 							@listaCards(cardsDe(h, hoje, h.ParaHoje))
 							if op.Dica {
 								@dicaHoje(h)
@@ -82,13 +90,17 @@ templ PaginaHoje(p Pagina, h domain.Hoje, hoje domain.Data, op OpHoje) {
 								}
 							</span>
 						</p>
+						// Sem a seção não há o que contar, mas o alvo do OOB fica:
+						// se a meta ou os registros mudaram em outra aba, um
+						// check-in daqui pode mudar o resumo do dia.
+						@resumoHoje("", "sr-only")
 					}
 					if len(h.ForaDeHoje) > 0 {
 						// Dia livre: "Fora de hoje" já vem aberto (RF-07).
 						<details class="group space-y-3" open?={ len(h.ParaHoje) == 0 }>
 							<summary class="alvo titulo-secao cursor-pointer gap-2 rounded-lg tabular-nums">
 								@IconeChevronRight("size-4 transition-transform group-open:rotate-90")
-								Fora de hoje ({ len(h.ForaDeHoje) })
+								{ tituloForaDeHoje(h.Dia, hoje) } ({ len(h.ForaDeHoje) })
 							</summary>
 							@listaCards(cardsDe(h, hoje, h.ForaDeHoje))
 							if op.Dica && len(h.ParaHoje) == 0 {
@@ -105,29 +117,29 @@ templ PaginaHoje(p Pagina, h domain.Hoje, hoje domain.Data, op OpHoje) {
 	}
 }
 
-// tituloHoje: "Hoje" + a data por extenso; fora de hoje, a data vira o
-// título e o subtítulo diz quantos dias atrás ("Ontem", "Há 3 dias").
-templ tituloHoje(dia, hoje domain.Data) {
-	<div class="min-w-0">
-		if dia == hoje {
-			<h1 class="text-2xl font-semibold">Hoje</h1>
-			<p class="mt-1 text-texto-secundario">{ dataPorExtenso(dia) }</p>
-		} else {
-			<h1 class="text-2xl font-semibold">{ dataPorExtenso(dia) }</h1>
-			<p class="mt-1 text-texto-secundario">{ diasAtras(dia, hoje) }</p>
-		}
-	</div>
+// resumoHoje é o "X de Y feitas" (RN-22), atualizado por OOB no check-in
+// (RespostaCheckin): um só por página.
+templ resumoHoje(texto, classe string) {
+	<p class={ classe } aria-live="polite" aria-atomic="true">
+		<span id={ idResumoHoje }>{ texto }</span>
+	</p>
 }
 
-// botaoNavDia é o ‹ ou o ›: um link para o dia (funciona sem JS) ou,
+// tituloHoje: "Hoje", "Ontem" ou "Há 3 dias" e, embaixo, a data por extenso.
+templ tituloHoje(dia, hoje domain.Data) {
+	<h1 class="text-2xl font-semibold">{ TituloDia(dia, hoje) }</h1>
+	<p class="mt-1 text-texto-secundario">{ dataPorExtenso(dia) }</p>
+}
+
+// botaoNavDia é o ‹ ou o › (44 px fixos, .botao-nav-dia): um link para o dia (funciona sem JS) ou,
 // desabilitado, sem href e com aria-disabled.
 templ botaoNavDia(n navDia, anterior bool) {
 	if n.Desligar {
-		<a role="link" aria-disabled="true" aria-label={ n.Rotulo } class="botao botao-fantasma shrink-0 px-0">
+		<a role="link" aria-disabled="true" aria-label={ n.Rotulo } class="botao botao-fantasma botao-nav-dia">
 			@iconeNavDia(anterior)
 		</a>
 	} else {
-		<a href={ templ.SafeURL(n.Href) } aria-label={ n.Rotulo } class="botao botao-fantasma shrink-0 px-0">
+		<a href={ templ.SafeURL(n.Href) } aria-label={ n.Rotulo } class="botao botao-fantasma botao-nav-dia">
 			@iconeNavDia(anterior)
 		</a>
 	}
@@ -195,6 +207,7 @@ templ CardHoje(c cardHoje) {
 	if c.simNao() {
 		<article
 			id={ idCard(c.Atividade.ID) }
+			data-cor={ string(c.Atividade.Cor) }
 			class="cartao card-hoje"
 			if c.Celebrar {
 				data-celebrar
@@ -214,7 +227,7 @@ templ CardHoje(c cardHoje) {
 			</form>
 		</article>
 	} else {
-		<article id={ idCard(c.Atividade.ID) } class="cartao card-hoje card-hoje-valor">
+		<article id={ idCard(c.Atividade.ID) } data-cor={ string(c.Atividade.Cor) } class="cartao card-hoje card-hoje-valor">
 			@corpoCard(c)
 			<div class="card-hoje-acoes">
 				if c.contagem() {
@@ -279,7 +292,8 @@ templ corpoCard(c cardHoje) {
 // seloSequencia é o selo de sequência do card (RF-10): flame + "12 dias";
 // neutro e com a dica "faça hoje para manter" em risco; coroa quando a
 // sequência é o recorde (> 1); "Comece hoje" sem destaque quando 0; nada em
-// Sem meta (lá o detalhe já diz "N dias neste mês").
+// Sem meta (lá o detalhe já diz "N dias neste mês"). Em dia passado, só o
+// selo: a sequência é a atual, e as dicas falam do que fazer hoje.
 templ seloSequencia(c cardHoje) {
 	if texto := c.selo(); texto != "" {
 		<span class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-texto-suave">
@@ -299,7 +313,7 @@ templ seloSequencia(c cardHoje) {
 				<span>{ r }</span>
 			}
 		</span>
-	} else if c.Sequencia.ComeceHoje() {
+	} else if c.EhHoje && c.Sequencia.ComeceHoje() {
 		<span class="mt-2 block text-xs text-texto-suave">Comece hoje</span>
 	}
 }
@@ -391,7 +405,7 @@ templ CampoValorCard(c cardHoje, op OpValor, oob bool) {
 }
 
 // RespostaCheckin é a resposta htmx do check-in: o card novo (Sim/não) ou o
-// corpo e o [−] (Contagem e Quantidade) e, por OOB, o resumo do cabeçalho e o
+// corpo e o [−] (Contagem e Quantidade) e, por OOB, o resumo da seção e o
 // aviso com Desfazer (docs/UX.md §5.1–5.3). O resumo só vai quando o texto
 // mudou (resumoMudou): o aria-live dele não repete o que já foi dito. Só o
 // fragmento do registro que fechou o dia ou a semana leva data-celebrar;
@@ -399,7 +413,8 @@ templ CampoValorCard(c cardHoje, op OpValor, oob bool) {
 // inline sai pelo HX-Trigger limpar-dica que o handler manda (RF-07).
 templ RespostaCheckin(h domain.Hoje, hoje domain.Data, id int64, reg OpRegistro, resumoMudou bool) {
 	if c, ok := h.Card(id); ok {
-		{{ card := cardHoje{CardHoje: c, Dia: h.Dia, EhHoje: h.Dia == hoje, Celebrar: reg.Fechou != domain.FechouNada} }}
+		{{ card := novoCardHoje(c, h.Dia, hoje) }}
+		{{ card.Celebrar = reg.Fechou != domain.FechouNada }}
 		if card.simNao() {
 			@CardHoje(card)
 		} else {
@@ -446,7 +461,7 @@ templ AvisoRegistroOOB(reg OpRegistro) {
 // RespostaCampoValor é o campo livre do card com o erro (422, htmx).
 templ RespostaCampoValor(h domain.Hoje, hoje domain.Data, id int64, op OpValor) {
 	if c, ok := h.Card(id); ok {
-		@CampoValorCard(cardHoje{CardHoje: c, Dia: h.Dia, EhHoje: h.Dia == hoje}, op, false)
+		@CampoValorCard(novoCardHoje(c, h.Dia, hoje), op, false)
 	}
 }
 
@@ -455,7 +470,7 @@ templ RespostaCampoValor(h domain.Hoje, hoje domain.Data, id int64, op OpValor) 
 // "faltam X" e o campo livre. Rótulos vêm da atividade.
 templ FolhaRegistrar(h domain.Hoje, hoje domain.Data, id int64, op OpValor) {
 	if c, ok := h.Card(id); ok {
-		{{ ch := cardHoje{CardHoje: c, Dia: h.Dia, EhHoje: h.Dia == hoje} }}
+		{{ ch := novoCardHoje(c, h.Dia, hoje) }}
 		@ConteudoFolha(ch.tituloFolha()) {
 			@corpoRegistrar(ch, op, true)
 		}
@@ -466,8 +481,10 @@ templ FolhaRegistrar(h domain.Hoje, hoje domain.Data, id int64, op OpValor) {
 templ PaginaRegistrar(p Pagina, h domain.Hoje, hoje domain.Data, id int64, op OpValor) {
 	@Base(semBarra(p)) {
 		if c, ok := h.Card(id); ok {
+			{{ card := novoCardHoje(c, h.Dia, hoje) }}
+			{{ card.Voltar = op.Voltar }}
 			@Cartao("mx-auto max-w-md") {
-				@corpoRegistrar(cardHoje{CardHoje: c, Dia: h.Dia, EhHoje: h.Dia == hoje, Voltar: op.Voltar}, op, false)
+				@corpoRegistrar(card, op, false)
 			}
 		}
 	}
@@ -477,7 +494,7 @@ templ PaginaRegistrar(p Pagina, h domain.Hoje, hoje domain.Data, id int64, op Op
 // progresso vira a descrição do diálogo; na página, título e ✕ ficam aqui.
 templ corpoRegistrar(c cardHoje, op OpValor, emFolha bool) {
 	{{ idCampo := "folha-valor" }}
-	<div class="space-y-4">
+	<div class="space-y-4" data-cor={ string(c.Atividade.Cor) }>
 		if emFolha {
 			<p id={ IDFolhaDescricao } class="-mt-2 text-sm font-medium text-texto-secundario tabular-nums">{ c.progressoDia() }</p>
 		} else {

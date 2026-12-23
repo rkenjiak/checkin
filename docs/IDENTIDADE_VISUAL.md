@@ -257,8 +257,8 @@ Os PNG são gerados uma vez e commitados. Manifest: `background_color` e
   cartão `p-4`. PC `max-w-3xl mx-auto`, cartão `lg:p-5`, controles na mesma linha.
 - **Alvos**: tudo ≥ 44 px (`min-h-11`) em qualquer tela; check 56 px no celular
   (`size-14`) e 48 px no PC (`lg:size-12`).
-- **Cor de destaque** da atividade no MVP = a marca (`--destaque`). Sem faixa
-  colorida por atividade até a v1.1.
+- **Cor de destaque** da atividade (`--destaque`): a marca, ou a cor escolhida, que
+  também põe uma faixa no card (§10).
 
 ## 8. Estados do calendário
 
@@ -307,21 +307,48 @@ Personalidade: **carimbo tátil**. Resposta imediata, leve elasticidade, nada de
 
 ## 10. Cores por atividade (v1.1)
 
-Fora do MVP. Na v1.1 (CI-30), uma coluna `cor` com slugs (`terracota`, `agua`,
-`indigo`, `ameixa`, `framboesa`, `ocre`, `menta`, `grafite`, `esmeralda`) e
-`data-cor` no card sobrescreve `--destaque*`. Já validadas: branco sobre a base
-≥ 4,66:1 no claro e texto escuro sobre a base ≥ 6,53:1 no escuro. Regras:
+Desde a 1.1.0 (CI-30), cada atividade tem uma cor: um slug da paleta fechada
+`domain.Cores`, gravado na coluna `cor`. Os templates põem `data-cor="<slug>"` no
+card, na página da atividade e no conteúdo das folhas (`[⋯]` e editor de dia), e
+o CSS estático troca os quatro `--destaque*` ali dentro.
 
-- Bloco **claro e escuro** para cada slug (sem o escuro, `[data-cor]` traria as cores do claro).
-- `esmeralda` muda de matiz (ex. `oklch(50% .11 170)`), porque hoje é igual a `--cor-sucesso`.
-- O teste de contraste passa a cobrir os 9 slugs nos dois modos.
+| Slug | Nome | Base no claro | Base no escuro |
+|---|---|---|---|
+| `terracota` (padrão) | Terracota | `--cor-marca` | `--cor-marca` |
+| `agua` | Água | `oklch(52% 0.11 240)` `#1870A1` | `oklch(74% 0.11 240)` `#65B4E9` |
+| `indigo` | Índigo | `oklch(50% 0.17 274)` `#4954C2` | `oklch(71% 0.13 274)` `#899AF2` |
+| `ameixa` | Ameixa | `oklch(48% 0.15 315)` `#7C3D96` | `oklch(72% 0.13 315)` `#C38ADC` |
+| `framboesa` | Framboesa | `oklch(52% 0.18 355)` `#B12B6E` | `oklch(72% 0.15 355)` `#EC79A9` |
+| `ocre` | Ocre | `oklch(52% 0.105 92)` `#7F6604` | `oklch(77% 0.13 92)` `#D2B145` |
+| `turquesa` | Turquesa | `oklch(53% 0.09 205)` `#037A84` | `oklch(78% 0.105 205)` `#57CBD7` |
+| `grafite` | Grafite | `oklch(45% 0.02 255)` `#4E5661` | `oklch(74% 0.02 255)` `#A3ACB8` |
+| `esmeralda` | Esmeralda | `oklch(50% 0.094 175)` `#017460` | `oklch(72% 0.12 175)` `#39BDA0` |
+
+- **Onde aparece**: barra de progresso, chip de valor rápido, selo de sequência,
+  chama e coroa da página da atividade e uma **faixa** de 4 px à esquerda do card
+  (o Sim/não não tem barra nem chip). Em `terracota` não há faixa: quem não
+  escolhe cor vê o app como antes.
+- **Onde não aparece**: foco, "hoje", links, botões primários e abas (marca);
+  feito, parcial e erro (estados, §3.2). A barra completa segue verde. A cor
+  ajuda a achar a atividade e nunca é a única informação: o nome está sempre ao lado.
+- Quatro tokens por slug: `--destaque` (base), `-hover`, `-suave` (fundo do selo)
+  e `-texto`, num bloco **claro e** num **escuro** (sem o escuro, `[data-cor]`
+  traria as cores do claro).
+- `esmeralda` tem matiz 175, a 21° de `--cor-sucesso` (154), para não parecer "feito".
+- `static/cores_test.go` confere, nos 9 slugs e nos dois modos: texto sobre a base
+  e sobre o hover, `-texto` sobre `-suave` e superfícies (≥ 4,5:1); base sobre
+  superfícies, fundo e `-suave` (≥ 3:1); e os matizes a pelo menos 15° entre si e
+  do sucesso. Mínimos obtidos: `sobre-marca` sobre a base, 4,96:1 no claro
+  (`turquesa`; a marca dá 4,98:1) e 7,07:1 no escuro (`framboesa`).
+- **Cor nova**: acrescentar o slug e o rótulo em `internal/domain/cor.go` e os dois
+  blocos no `tailwind.css`. Não precisa de migração.
 
 ## 11. Tailwind v4
 
 `static/css/tailwind.css` final (Tailwind v4.3.5 standalone). `--color-*: initial`
 remove a paleta padrão (`stone-*`, `amber-*`, `white` deixam de existir) e obriga
 o uso dos tokens; `@theme inline` faz a classe usar `var(--cor-…)` no ponto de
-uso, então o escuro (e o `[data-cor]` da v1.1) funcionam sem `dark:` em cada
+uso, então o escuro (e o `[data-cor]` do §10) funcionam sem `dark:` em cada
 elemento.
 
 ```css
@@ -381,8 +408,9 @@ elemento.
   --cor-aviso-texto: oklch(46.5% 0.112 58);       /* #864600 */
   --cor-aviso-borda: oklch(84.5% 0.075 64);       /* #EFC299 decorativa */
 
-  /* Destaque de atividade: no MVP = marca. Cor por atividade na v1.1. */
+  /* Destaque: a marca, ou a cor da atividade dentro de [data-cor] (§1.1). */
   --destaque: var(--cor-marca);
+  --destaque-hover: var(--cor-marca-hover);
   --destaque-suave: var(--cor-marca-suave);
   --destaque-texto: var(--cor-marca-texto);
 
@@ -430,6 +458,19 @@ elemento.
   }
 }
 
+/* 1.1 Cor por atividade (CI-30): data-cor no card, na página da atividade e nas
+   folhas. Cada slug de domain.Cores tem o bloco claro E o escuro (sem o escuro,
+   a cor clara vazaria). terracota = a marca. */
+[data-cor="agua"] {
+  --destaque: …; --destaque-hover: …; --destaque-suave: …; --destaque-texto: …;
+}
+/* … um bloco por slug; valores na tabela do §10 */
+
+@media (prefers-color-scheme: dark) {
+  [data-cor="agua"] { /* os mesmos quatro tokens */ }
+  /* … */
+}
+
 /* 2. Ponte para utilitários. Raios: padrões do Tailwind (lg 8 · xl 12 · 2xl 16 · 3xl 24). */
 @theme inline {
   --color-*: initial;
@@ -469,6 +510,7 @@ elemento.
   --color-aviso-borda: var(--cor-aviso-borda);
 
   --color-destaque: var(--destaque);
+  --color-destaque-hover: var(--destaque-hover);
   --color-destaque-suave: var(--destaque-suave);
   --color-destaque-texto: var(--destaque-texto);
 
@@ -522,7 +564,7 @@ elemento.
       border border-borda bg-superficie-sutil px-3 text-sm font-semibold tabular-nums text-texto
       transition-colors duration-150 hover:border-destaque hover:bg-destaque-suave hover:text-destaque-texto active:scale-95;
   }
-  .chip-rapido-primario { @apply border-destaque bg-destaque text-sobre-marca hover:bg-marca-hover hover:text-sobre-marca; }
+  .chip-rapido-primario { @apply border-destaque bg-destaque text-sobre-marca hover:bg-destaque-hover hover:text-sobre-marca; }
 
   .campo {
     @apply block w-full rounded-xl border border-borda-forte bg-superficie px-3.5 py-2.5 text-base text-texto
@@ -533,7 +575,7 @@ elemento.
   .selo-sucesso  { @apply bg-sucesso-suave text-sucesso-texto; }
   .selo-parcial  { @apply bg-parcial-suave text-parcial-texto; }
   .selo-pendente { @apply bg-pendente-suave text-pendente-texto; }
-  .selo-marca    { @apply bg-marca-suave text-marca-texto; }
+  .selo-marca    { @apply bg-destaque-suave text-destaque-texto; }
 
   /* <progress aria-hidden="true">. Regras -webkit- e -moz- SEPARADAS: um seletor
      inválido derruba a regra inteira, então não podem ser agrupadas. */
@@ -608,7 +650,7 @@ A CSP atual é `default-src 'self'; script-src 'self'; style-src 'self'; …`
    permitidos); nada de `<defs>`/`id` compartilhado entre SVGs.
 6. **Fonte e imagens** servidas pelo próprio app (`font-src`/`img-src` caem em
    `'self'`); `manifest-src` e `worker-src` também já cobertos por `default-src 'self'`.
-7. **Cor por atividade (v1.1)** via `data-cor` e CSS estático, nunca `style="--destaque: …"`.
+7. **Cor por atividade** (§10) via `data-cor` e CSS estático, nunca `style="--destaque: …"`.
 
 ## 13. Protótipo
 

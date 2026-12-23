@@ -1,6 +1,8 @@
 package views
 
 import (
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -62,7 +64,7 @@ func TestTextoDica(t *testing.T) {
 // RF-10: o selo de sequência do card por modo e estado.
 func TestSeloSequencia(t *testing.T) {
 	seq := func(modo domain.ModoMeta, atual, recorde int, risco bool, faltam int) cardHoje {
-		return cardHoje{CardHoje: domain.CardHoje{
+		return cardHoje{EhHoje: true, CardHoje: domain.CardHoje{
 			Atividade: domain.Atividade{Nome: "X", Tipo: domain.TipoSimNao, ModoMeta: modo},
 			Sequencia: domain.EstadoSequencia{
 				TemSequencia: modo != domain.MetaSemMeta, Modo: modo, Atual: atual, Recorde: recorde,
@@ -97,6 +99,19 @@ func TestSeloSequencia(t *testing.T) {
 				t.Errorf("%s: não deveria ter %q em %s", c.nome, e, html)
 			}
 		}
+
+		// Em dia passado (#119): o mesmo selo, sem as dicas de hoje.
+		passado := c.c
+		passado.EhHoje = false
+		html = renderizar(t, seloSequencia(passado))
+		for _, e := range []string{"Comece hoje", "faça hoje", "até domingo"} {
+			if strings.Contains(html, e) {
+				t.Errorf("%s, dia passado: não deveria ter %q em %s", c.nome, e, html)
+			}
+		}
+		if s := passado.selo(); s != c.c.selo() || !strings.Contains(html, s) {
+			t.Errorf("%s, dia passado: quero o selo %q em %s", c.nome, c.c.selo(), html)
+		}
 	}
 }
 
@@ -113,11 +128,19 @@ func TestSeloSequencia_NomeAcessivel(t *testing.T) {
 		r[d] = 100 // recorde de 30, antes: sem coroa no meio
 	}
 	c, _ := domain.MontarHoje([]domain.Atividade{a}, map[int64]domain.Registros{1: r}, nil, hoje, hoje).Card(1)
-	html := renderizar(t, corpoCard(cardHoje{CardHoje: c, Dia: hoje, EhHoje: true}))
-	texto := strings.Join(strings.Fields(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(html, "")), " ")
-	texto = strings.ReplaceAll(texto, " ,", ",") // o leitor de tela não lê o espaço antes da vírgula
+	nome := func(c cardHoje) string {
+		html := renderizar(t, corpoCard(c))
+		texto := strings.Join(strings.Fields(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(html, "")), " ")
+		return strings.ReplaceAll(texto, " ,", ",") // o leitor de tela não lê o espaço antes da vírgula
+	}
+	texto := nome(novoCardHoje(c, hoje, hoje))
 	if !strings.Contains(texto, "20 dias, faça hoje para manter") {
 		t.Errorf("nome acessível: %q", texto)
+	}
+	// Em dia passado a dica some junto com o separador (#119).
+	texto = nome(novoCardHoje(c, hoje.SomarDias(-1), hoje))
+	if !strings.HasSuffix(texto, "Sequência: 20 dias") {
+		t.Errorf("nome acessível em dia passado: %q", texto)
 	}
 }
 
@@ -128,13 +151,41 @@ func TestSeloSequencia_SemanalFeitoHojeSemComeceHoje(t *testing.T) {
 	a := domain.Atividade{ID: 1, Nome: "Correr", Tipo: domain.TipoSimNao, ModoMeta: domain.MetaSemanal, AlvoDia: 100, VezesSemana: 3}
 	h := domain.MontarHoje([]domain.Atividade{a}, map[int64]domain.Registros{1: {hoje: 100}}, nil, hoje, hoje)
 	c, _ := h.Card(1)
-	html := renderizar(t, CardHoje(cardHoje{CardHoje: c, Dia: hoje, EhHoje: true}))
+	html := renderizar(t, CardHoje(novoCardHoje(c, hoje, hoje)))
 	if strings.Contains(html, "Comece hoje") || !c.Feito {
 		t.Errorf("semanal feito hoje (1 de 3): %s", html)
 	}
 	vazio := domain.MontarHoje([]domain.Atividade{a}, nil, nil, hoje, hoje)
 	c, _ = vazio.Card(1)
-	if html := renderizar(t, CardHoje(cardHoje{CardHoje: c, Dia: hoje, EhHoje: true})); !strings.Contains(html, "Comece hoje") {
+	if html := renderizar(t, CardHoje(novoCardHoje(c, hoje, hoje))); !strings.Contains(html, "Comece hoje") {
 		t.Errorf("semanal sem nada: quero Comece hoje em %s", html)
+	}
+}
+
+// Todo card nasce em novoCardHoje, que exige a data real: um literal em outro
+// lugar deixaria "na semana" e "no mês" no card de hoje sem ninguém notar.
+func TestCardHoje_SoNasceNoConstrutor(t *testing.T) {
+	literal := regexp.MustCompile(`\bcardHoje\{`)
+	var achados []string
+	for _, padrao := range []string{"*.go", "*.templ"} {
+		arquivos, err := filepath.Glob(padrao)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, nome := range arquivos {
+			if strings.HasSuffix(nome, "_test.go") || strings.HasSuffix(nome, "_templ.go") {
+				continue
+			}
+			fonte, err := os.ReadFile(nome)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for range literal.FindAllIndex(fonte, -1) {
+				achados = append(achados, nome)
+			}
+		}
+	}
+	if len(achados) != 1 || achados[0] != "hoje.go" {
+		t.Errorf("cardHoje{…} em %v: quero só o de novoCardHoje, em hoje.go", achados)
 	}
 }

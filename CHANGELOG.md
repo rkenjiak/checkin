@@ -14,6 +14,19 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ## [Não lançado]
 
+## [1.1.0] - 2026-12-22
+
+### Adicionado
+
+- **Cor por atividade**: escolha uma entre 9 cores ao criar ou editar uma atividade e ache cada uma mais rápido na Hoje. A cor aparece numa faixa no card, na barra de progresso, no botão de valor rápido e na sequência, no claro e no escuro. Quem não escolher continua vendo tudo como antes; o verde segue sendo só do que está feito.
+
+### Corrigido
+
+- **As setas `‹ ›` da Hoje não saem mais do lugar** ao trocar de dia: dá para tocar várias vezes seguidas sem mirar de novo. Nos dias passados, o título agora é curto ("Ontem", "Há 3 dias"), com a data completa logo abaixo, e com letra grande as palavras não se partem mais ao meio.
+- **"2 de 5 feitas" agora fica ao lado de "Para hoje"**, a lista que ele conta, em vez de no topo da tela.
+- **Ao editar um dia passado, a tela Hoje não fala mais de hoje**: as seções viram "Para este dia" e "Fora deste dia", e os cards não mostram mais "Comece hoje", "faça hoje para manter" nem "faltam 2 até domingo" ao lado do botão que registra em outra data. A sequência continua aparecendo.
+- **Ao editar um dia da semana ou do mês anterior, o card não diz mais "nesta semana" nem "neste mês"**: agora aparece "2 de 3 na semana" e "9 dias no mês", porque a contagem é do período daquele dia.
+
 ## [1.0.0] - 2026-12-22
 
 ### Adicionado
@@ -137,7 +150,8 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 - Banco Turso/libSQL remoto (`TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`); o SQLite em arquivo continua para dev e Docker/VPS. Como o Turso por HTTP não guarda sessão, não há transações interativas: as do goose vão num lote atômico e a criação de atividade com limite é um comando SQL só.
 - Deploy na Vercel como Container: só `main` (produção) e `develop` (preview) fazem deploy. Na produção o app recusa subir sem Turso; no preview sem Turso usa um SQLite descartável e roda sem login. A `BASE_URL` e o commit vêm do ambiente da Vercel.
 
-[Não lançado]: https://github.com/rkenjiak/checkin/compare/v1.0.0...develop
+[Não lançado]: https://github.com/rkenjiak/checkin/compare/v1.1.0...develop
+[1.1.0]: https://github.com/rkenjiak/checkin/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/rkenjiak/checkin/compare/v0.7.1...v1.0.0
 [0.7.1]: https://github.com/rkenjiak/checkin/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/rkenjiak/checkin/compare/v0.6.0...v0.7.0

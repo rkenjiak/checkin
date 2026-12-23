@@ -358,3 +358,23 @@ func TestNumerosAtividade(t *testing.T) {
 		Historico: domain.MontarHistorico(diaria, nil, r, dia16, dia16)}, true))
 	contemTodos(t, html, `hx-swap-oob="true"`, "Sequência em", "dias</dt>", "recorde", "cumpridos neste mês", ", recorde")
 }
+
+// Cor (CI-30): um radio por cor, com o nome visível, e só um marcado.
+func TestFormulario_Cor(t *testing.T) {
+	for _, marcada := range domain.Cores {
+		f := FormVazio()
+		f.Cor = string(marcada)
+		html := renderizar(t, FormularioAtividade(f))
+		contemTodos(t, html, `<legend class="rotulo">Cor `)
+		for _, c := range domain.Cores {
+			entrada := `<label class="opcao opcao-cor"><input type="radio" class="opcao-entrada" name="cor" value="` + string(c) + `"`
+			if c == marcada {
+				entrada += " checked"
+			}
+			contemTodos(t, html, entrada+`> <span class="opcao-corpo" data-cor="`+string(c)+`">`, `<span class="opcao-rotulo">`+c.Rotulo()+`</span>`)
+		}
+	}
+	if f := FormVazio(); f.Cor != string(domain.CorPadrao) {
+		t.Errorf("formulário novo com cor %q", f.Cor)
+	}
+}

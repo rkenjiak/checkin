@@ -120,7 +120,7 @@ navegador do PC.
 | Ordem manual na Hoje | Q5; v1.1 se incomodar |
 | Registro offline | Q8 |
 | Fuso por usuário | Q10; domínio já preparado (`hoje` como parâmetro) |
-| Cor por atividade | v1.1 ([IDENTIDADE_VISUAL.md](IDENTIDADE_VISUAL.md#10-cores-por-atividade-v11)) |
+| Cor por atividade | Feita na 1.1.0, CI-30 ([IDENTIDADE_VISUAL.md](IDENTIDADE_VISUAL.md#10-cores-por-atividade-v11)) |
 | Exportar CSV/JSON; excluir conta pela interface | v1.1 (primeiro item pós-1.0). Até lá, o administrador apaga pelo banco; a Conta explica como pedir |
 | Seletor manual de tema | Escuro só automático |
 | Notas no check-in; horário de cada registro | O modelo guarda o total do dia (decisão consciente) |
@@ -144,7 +144,8 @@ navegador do PC.
 
 ### RF-02 Atividades
 
-- Campos: nome (1–60, obrigatório), descrição (≤ 280), tipo, unidade, valores rápidos, modo de meta, alvo do dia, vezes por semana, dias da semana.
+- Campos: nome (1–60, obrigatório), descrição (≤ 280), tipo, unidade, valores rápidos, modo de meta, alvo do dia, vezes por semana, dias da semana e, desde a 1.1.0, cor.
+- **Cor** (1.1.0): uma das 9 da paleta ([IDENTIDADE_VISUAL.md](IDENTIDADE_VISUAL.md#10-cores-por-atividade-v11)); padrão terracota. Trocar a cor não mexe em meta, sequência nem registros. **Dado** um POST sem cor, **então** a criação usa terracota e a edição mantém a atual; **dado** um valor fora da paleta, **então** 422 no campo e nada muda.
 - Formulário em página própria (`/atividades/nova`, `/atividades/{id}/editar`); campos que não se aplicam somem por CSS `:has()`. Sem suporte (ou sem JS), todos aparecem e o servidor ignora os irrelevantes.
 - **Dado** o formulário, **quando** salva "  Beber   água ", **então** grava "Beber água" e volta para a Hoje (sem JS: 303).
 - **Dado** uma atividade "água" (ativa **ou arquivada**), **quando** cria "ÁGUA", **então** 422 "Você já tem uma atividade com esse nome." (sem diferenciar maiúsculas **nem acentos**, RN-09). Se a existente está arquivada, a mensagem diz isso e leva a Arquivadas.
@@ -208,7 +209,7 @@ navegador do PC.
 
 ### RF-07 Tela Hoje
 
-- É a rota `/`. Cabeçalho com a data ("Quarta, 16 de dezembro") e o resumo "2 de 5 feitas" (RN-22).
+- É a rota `/`. Cabeçalho com o dia ("Hoje", "Ontem", "Há 3 dias") e a data ("Quarta, 16 de dezembro"). O resumo "2 de 5 feitas" (RN-22) fica na linha do título "Para hoje", a seção que ele conta.
 - **"Para hoje"** (alfabética, Q5): Diária; Sem meta; X por semana ainda não cumprida na semana (ou cumprida hoje); Dias fixos programada hoje.
 - **"Fora de hoje"** (recolhida, `<details>`): Dias fixos não programada hoje ("Próxima: sex"); X por semana já cumprida antes de hoje ("Meta da semana batida"). Continua aceitando check-in.
 - **Dado** qualquer check-in (inclusive um que bate a meta da semana, ex.: 3/3), **então** o card é atualizado **no lugar**, sem mudar de posição nem de seção; a seção só é recalculada ao carregar a página (RN-16).
@@ -239,6 +240,7 @@ navegador do PC.
 | Dias fixos | "Hoje: pendente" / "Próxima: sex" |
 | Sem meta | "Hoje: 3 copos" / "Nada hoje" + "9 dias neste mês" |
 
+- **Em dia passado na Hoje** (`/?data=…`, RF-12), o texto acompanha o período do dia exibido: em semana anterior à atual, "2 de 3 na semana"; em mês anterior, "9 dias no mês" / "1 dia no mês". Na semana ou no mês atual, nada muda. Semana (segunda a domingo, Q2) e mês são independentes: um dia pode ser desta semana e do mês anterior. Vale também na resposta htmx do check-in e do Desfazer.
 - Números em pt-BR: milhar com ".", decimal com ",", sem ",00" (5 km, 5,2 km, 1.250 ml). A unidade é exatamente a cadastrada (sem converter ml ↔ L).
 - Barra de progresso decorativa (`aria-hidden`); o texto é a informação.
 
@@ -246,6 +248,7 @@ navegador do PC.
 
 - O card mostra a sequência com o período: "12 dias", "3 semanas", "5 seguidos" (Dias fixos). Oculta quando 0 ("Comece hoje", sem destaque de erro).
 - **Em risco**: sequência > 0 e período atual ainda não cumprido → selo neutro + "faça hoje para manter" / "faltam 2 até domingo".
+- **Em dia passado na Hoje** (`/?data=…`, RF-12), o selo continua e mostra a sequência atual, mas sem as dicas de hoje: nada de "Comece hoje", "faça hoje para manter" ou "faltam 2 até domingo".
 - **Recorde**: na página da atividade; no card, indicador quando sequência = recorde > 1.
 - **Sem meta**: sem sequência nem recorde; mostra "N dias neste mês".
 - Critério de aceite: os exemplos [E1–E13](#9-exemplos-para-testes-de-domínio) passam como testes de domínio.
@@ -263,7 +266,7 @@ navegador do PC.
 - **Editor de dia** `/atividades/{id}/dias/{AAAA-MM-DD}` (folha com htmx; página sem JS): **define o total do dia**. Sim/não: interruptor; Contagem: `[−] n [+]`; Quantidade: campo "Total do dia" + valores rápidos (somam no campo) + "Zerar dia".
 - **Dado** que esqueceu 11/12, **quando** define 2.000 ml em 11/12, **então** calendário e números são recalculados na mesma resposta (E7); se a correção religou a sequência, aviso "Sequência recuperada: 6 dias".
 - **Dado** uma data futura ou inválida na URL, **então** 404. **Dado** um dia anterior à criação, **então** é aceito e passa a contar (RN-19).
-- **Últimos 7 dias na Hoje**: `‹ ›` no cabeçalho navegam por `/?data=AAAA-MM-DD` (de hoje−7 a hoje). Fora de hoje, faixa fixa "Editando seg, 15 dez · Voltar para hoje" e todo check-in grava naquela data. Data futura ou além de 7 dias → redireciona para `/`.
+- **Últimos 7 dias na Hoje**: `‹ ›` no cabeçalho navegam por `/?data=AAAA-MM-DD` (de hoje−7 a hoje). Fora de hoje, faixa fixa "Editando seg, 15 dez · Voltar para hoje" e todo check-in grava naquela data; as seções se chamam "Para este dia" e "Fora deste dia (N)" (as regras da RN-16 não mudam). Data futura ou além de 7 dias → redireciona para `/`.
 
 ### RF-13 PWA e mobile
 

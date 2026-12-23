@@ -39,6 +39,7 @@ type Atividade struct {
 	MetaDesde      Data       // desde quando vale a meta atual
 	SequenciaDesde Data       // última troca de modo; zero = nunca trocou
 	ArquivadaEm    time.Time  // zero = ativa
+	Cor            Cor
 	CriadoEm       time.Time
 	AtualizadoEm   time.Time
 }
@@ -130,6 +131,7 @@ type EntradaAtividade struct {
 	AlvoDia        string
 	VezesSemana    string
 	DiasSemana     []string // "0" = segunda … "6" = domingo
+	Cor            string   // vazia = CorPadrao
 }
 
 // DadosAtividade são os dados já validados e normalizados, prontos para gravar.
@@ -145,6 +147,7 @@ type DadosAtividade struct {
 	AlvoDia        Centesimos
 	VezesSemana    int
 	DiasSemana     DiasSemana
+	Cor            Cor
 }
 
 // ValidarAtividade normaliza a entrada e aplica as regras de RF-02/RF-03/RF-04.
@@ -185,6 +188,13 @@ func ValidarAtividade(e EntradaAtividade) (DadosAtividade, ErrosValidacao) {
 		var msg string
 		if d.ValoresRapidos, msg = ValidarValoresRapidos(d.Tipo, e.ValoresRapidos); msg != "" {
 			erros["valores_rapidos"] = msg
+		}
+	}
+
+	d.Cor = CorPadrao
+	if e.Cor != "" {
+		if d.Cor = Cor(e.Cor); !d.Cor.Valida() {
+			erros["cor"] = "Escolha uma das cores da lista."
 		}
 	}
 
