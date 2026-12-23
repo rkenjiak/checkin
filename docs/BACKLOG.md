@@ -17,7 +17,7 @@
 | E0 | Requisitos e contratos | — (concluído: estes documentos) | 0.2.0 |
 | E1 | Design system e navegação | CI-01, CI-02, CI-03, CI-10, CI-25, #85, #111 | 0.2.0, 0.3.0, 0.7.0, 1.1.0 |
 | E2 | Atividades configuráveis | CI-04, CI-05, CI-06, CI-07, CI-08, CI-09, CI-18, CI-30 | 0.2.0, 0.3.0, 1.1.0 |
-| E3 | Hoje e check-in rápido | CI-14, CI-15, CI-16, CI-17, #118, #119, #122 | 0.3.0, 1.1.0 |
+| E3 | Hoje e check-in rápido | CI-14, CI-15, CI-16, CI-17, #118, #119, #122, #127, #128 | 0.3.0, 1.1.0, 1.1.1 |
 | E4 | Sequência e recorde | CI-19, CI-20, CI-21 | 0.4.0 |
 | E5 | Histórico e correção retroativa | CI-22, CI-23, CI-24, CI-40 | 0.5.0, 1.0.0 |
 | E6 | PWA, conta, acesso e administração | CI-11, CI-12, CI-13, CI-31, CI-32, CI-26, CI-39 | 0.3.0, 0.7.0, 1.0.0 |
@@ -40,9 +40,10 @@ IDENTIDADE_VISUAL, ARQUITETURA e este BACKLOG) e não vira issue.
 | 0.7.0 | Polimento | CI-25, CI-26, CI-27, CI-28, #85 | 3 | 2 |
 | 1.0.0 | Lançamento | CI-39, CI-40, CI-41, CI-29 | 4 | 0 |
 | 1.1.0 | Depois do MVP | #111, #119, #120, #122, #118, CI-30 | 6 | 0 |
-| **Total** | | **46** | **26** | **20** |
+| 1.1.1 | Ajustes da Hoje | #127, #128 | 2 | 0 |
+| **Total** | | **48** | **28** | **20** |
 
-Depois da 1.1 (sem marco fixo ainda): issues de avaliação/evolução já abertas no GitHub ([#86](https://github.com/rkenjiak/checkin/issues/86) exportar dados, [#87](https://github.com/rkenjiak/checkin/issues/87) melhorias MCP + `idempotency_key`, [#88](https://github.com/rkenjiak/checkin/issues/88) PIN no `/admin`, [#100](https://github.com/rkenjiak/checkin/issues/100) leituras em paralelo, [#101](https://github.com/rkenjiak/checkin/issues/101) resumo materializado, [#102](https://github.com/rkenjiak/checkin/issues/102) `checkin migrate`, [#103](https://github.com/rkenjiak/checkin/issues/103) revogação seletiva de sessões e [#104](https://github.com/rkenjiak/checkin/issues/104) cache negativo de tokens MCP); além de itens sem issue ainda: excluir a conta pela interface, ordem manual na Hoje se a Q5 pedir, meta de soma semanal, pausa planejada e demais melhorias do MCP (CRUD de atividades, lote de check-ins, `stdio`, Resources e Prompts).
+Depois da 1.1.1 (sem marco fixo ainda): issues de avaliação/evolução já abertas no GitHub ([#86](https://github.com/rkenjiak/checkin/issues/86) exportar dados, [#87](https://github.com/rkenjiak/checkin/issues/87) melhorias MCP + `idempotency_key`, [#88](https://github.com/rkenjiak/checkin/issues/88) PIN no `/admin`, [#100](https://github.com/rkenjiak/checkin/issues/100) leituras em paralelo, [#101](https://github.com/rkenjiak/checkin/issues/101) resumo materializado, [#102](https://github.com/rkenjiak/checkin/issues/102) `checkin migrate`, [#103](https://github.com/rkenjiak/checkin/issues/103) revogação seletiva de sessões e [#104](https://github.com/rkenjiak/checkin/issues/104) cache negativo de tokens MCP); além de itens sem issue ainda: excluir a conta pela interface, ordem manual na Hoje se a Q5 pedir, meta de soma semanal, pausa planejada e demais melhorias do MCP (CRUD de atividades, lote de check-ins, `stdio`, Resources e Prompts).
 
 ## Grafo de dependências
 
@@ -65,6 +66,7 @@ Resumo (as setas apontam para quem depende):
 0.7.0  CI-03 → CI-25    CI-12 + CI-16 + CI-35 → CI-26    CI-24 + CI-26 + CI-35 → CI-27    CI-22 + CI-37 → CI-28
 1.0.0  CI-39 → CI-41    CI-27 + CI-28 + CI-37 + CI-39 + CI-40 + CI-41 → CI-29
 1.1.0  CI-29 → CI-30    #119 → #122    #111 (entregue na 1.0.0), #118 e #120, independentes
+1.1.1  #127 e #128, independentes (em sequência: as duas mexem em hoje.templ)
 ```
 
 Completo (o GitHub desenha o Mermaid):
@@ -132,6 +134,10 @@ flowchart LR
     CI30["CI-30"]
     I120["#120"]
     I122["#122"]
+  end
+  subgraph v1_1_1["1.1.1"]
+    I127["#127"]
+    I128["#128"]
   end
   CI01 --> CI03
   CI02 --> CI03
@@ -776,7 +782,7 @@ Referências: [REQUISITOS › 4. Decisões](REQUISITOS.md#4-decisões) · [REQUI
 Ordem: #119 → #120 → #122, #118 e CI-30 (#37), em paralelo. Os critérios das issues sem `CI-NN` ficam no GitHub.
 
 - [#111](https://github.com/rkenjiak/checkin/issues/111) · `feat(ui): resposta imediata e transição ao trocar de aba` (E1, P): entregue no #115 e publicada já na 1.0.0; iPhone sem teste.
-- [#118](https://github.com/rkenjiak/checkin/issues/118) · `fix(hoje): título da data quebra em duas linhas e desloca as setas no celular` (E3, P).
+- [#118](https://github.com/rkenjiak/checkin/issues/118) · `fix(hoje): título da data quebra em duas linhas e desloca as setas no celular` (E3, P): entregue no #124.
 - [#119](https://github.com/rkenjiak/checkin/issues/119) · `fix(hoje): textos dizem "hoje" ao editar um dia passado` (E3, P): entregue no #121.
 - [#120](https://github.com/rkenjiak/checkin/issues/120) · `fix(backup): conferir a cópia numa conexão nova, depois do COMMIT` (E7, P): entregue no #123; pendência da CI-29.
 - [#122](https://github.com/rkenjiak/checkin/issues/122) · `fix(hoje): "nesta semana" e "neste mês" em dia de semana ou mês anterior` (E3, P): entregue no #126, depois da #119.
@@ -792,3 +798,10 @@ Fora da 1.0. Ajuda a escanear a Hoje; as 9 cores já foram validadas nos dois mo
 - [x] O teste de contraste da CI-01 passa a cobrir os 9 slugs nos dois modos.
 
 Referências: [IDENTIDADE_VISUAL › 10. Cores por atividade](IDENTIDADE_VISUAL.md#10-cores-por-atividade-v11)
+
+### 1.1.1 — Ajustes da Hoje
+
+Ordem: #127 → #128. São independentes, mas as duas mexem em `hoje.templ`. Os critérios ficam no GitHub.
+
+- [#127](https://github.com/rkenjiak/checkin/issues/127) · `fix(hoje): card cresce e empurra os de baixo quando a sequência começa` (E3, P).
+- [#128](https://github.com/rkenjiak/checkin/issues/128) · `style(hoje): alinhar as setas aos cards e rever o título no PC` (E3, P).
