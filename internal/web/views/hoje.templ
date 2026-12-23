@@ -401,7 +401,8 @@ templ CampoValorCard(c cardHoje, op OpValor, oob bool) {
 // inline sai pelo HX-Trigger limpar-dica que o handler manda (RF-07).
 templ RespostaCheckin(h domain.Hoje, hoje domain.Data, id int64, reg OpRegistro, resumoMudou bool) {
 	if c, ok := h.Card(id); ok {
-		{{ card := cardHoje{CardHoje: c, Dia: h.Dia, EhHoje: h.Dia == hoje, Celebrar: reg.Fechou != domain.FechouNada} }}
+		{{ card := novoCardHoje(c, h.Dia, hoje) }}
+		{{ card.Celebrar = reg.Fechou != domain.FechouNada }}
 		if card.simNao() {
 			@CardHoje(card)
 		} else {
@@ -448,7 +449,7 @@ templ AvisoRegistroOOB(reg OpRegistro) {
 // RespostaCampoValor é o campo livre do card com o erro (422, htmx).
 templ RespostaCampoValor(h domain.Hoje, hoje domain.Data, id int64, op OpValor) {
 	if c, ok := h.Card(id); ok {
-		@CampoValorCard(cardHoje{CardHoje: c, Dia: h.Dia, EhHoje: h.Dia == hoje}, op, false)
+		@CampoValorCard(novoCardHoje(c, h.Dia, hoje), op, false)
 	}
 }
 
@@ -457,7 +458,7 @@ templ RespostaCampoValor(h domain.Hoje, hoje domain.Data, id int64, op OpValor) 
 // "faltam X" e o campo livre. Rótulos vêm da atividade.
 templ FolhaRegistrar(h domain.Hoje, hoje domain.Data, id int64, op OpValor) {
 	if c, ok := h.Card(id); ok {
-		{{ ch := cardHoje{CardHoje: c, Dia: h.Dia, EhHoje: h.Dia == hoje} }}
+		{{ ch := novoCardHoje(c, h.Dia, hoje) }}
 		@ConteudoFolha(ch.tituloFolha()) {
 			@corpoRegistrar(ch, op, true)
 		}
@@ -468,8 +469,10 @@ templ FolhaRegistrar(h domain.Hoje, hoje domain.Data, id int64, op OpValor) {
 templ PaginaRegistrar(p Pagina, h domain.Hoje, hoje domain.Data, id int64, op OpValor) {
 	@Base(semBarra(p)) {
 		if c, ok := h.Card(id); ok {
+			{{ card := novoCardHoje(c, h.Dia, hoje) }}
+			{{ card.Voltar = op.Voltar }}
 			@Cartao("mx-auto max-w-md") {
-				@corpoRegistrar(cardHoje{CardHoje: c, Dia: h.Dia, EhHoje: h.Dia == hoje, Voltar: op.Voltar}, op, false)
+				@corpoRegistrar(card, op, false)
 			}
 		}
 	}
