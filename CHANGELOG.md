@@ -16,7 +16,9 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ### Corrigido
 
-- **As setas `‹ ›` da Hoje não saem mais do lugar** ao trocar de dia: dá para tocar várias vezes seguidas sem mirar de novo. Nos dias passados, o título agora é curto ("Ontem", "Há 3 dias"), com a data completa logo abaixo, e a página não pula mais de um dia para o outro.
+- **As setas `‹ ›` da Hoje não saem mais do lugar** ao trocar de dia: dá para tocar várias vezes seguidas sem mirar de novo. Nos dias passados, o título agora é curto ("Ontem", "Há 3 dias"), com a data completa logo abaixo, e com letra grande as palavras não se partem mais ao meio.
+- **"2 de 5 feitas" agora fica ao lado de "Para hoje"**, a lista que ele conta, em vez de no topo da tela.
+- **Ao editar um dia passado, a tela Hoje não fala mais de hoje**: as seções viram "Para este dia" e "Fora deste dia", e os cards não mostram mais "Comece hoje", "faça hoje para manter" nem "faltam 2 até domingo" ao lado do botão que registra em outra data. A sequência continua aparecendo.
 
 ## [1.0.0] - 2026-12-22
 

@@ -62,7 +62,7 @@ func TestTextoDica(t *testing.T) {
 // RF-10: o selo de sequência do card por modo e estado.
 func TestSeloSequencia(t *testing.T) {
 	seq := func(modo domain.ModoMeta, atual, recorde int, risco bool, faltam int) cardHoje {
-		return cardHoje{CardHoje: domain.CardHoje{
+		return cardHoje{EhHoje: true, CardHoje: domain.CardHoje{
 			Atividade: domain.Atividade{Nome: "X", Tipo: domain.TipoSimNao, ModoMeta: modo},
 			Sequencia: domain.EstadoSequencia{
 				TemSequencia: modo != domain.MetaSemMeta, Modo: modo, Atual: atual, Recorde: recorde,
@@ -97,6 +97,19 @@ func TestSeloSequencia(t *testing.T) {
 				t.Errorf("%s: não deveria ter %q em %s", c.nome, e, html)
 			}
 		}
+
+		// Em dia passado (#119): o mesmo selo, sem as dicas de hoje.
+		passado := c.c
+		passado.EhHoje = false
+		html = renderizar(t, seloSequencia(passado))
+		for _, e := range []string{"Comece hoje", "faça hoje", "até domingo"} {
+			if strings.Contains(html, e) {
+				t.Errorf("%s, dia passado: não deveria ter %q em %s", c.nome, e, html)
+			}
+		}
+		if s := passado.selo(); s != c.c.selo() || !strings.Contains(html, s) {
+			t.Errorf("%s, dia passado: quero o selo %q em %s", c.nome, c.c.selo(), html)
+		}
 	}
 }
 
@@ -113,11 +126,19 @@ func TestSeloSequencia_NomeAcessivel(t *testing.T) {
 		r[d] = 100 // recorde de 30, antes: sem coroa no meio
 	}
 	c, _ := domain.MontarHoje([]domain.Atividade{a}, map[int64]domain.Registros{1: r}, nil, hoje, hoje).Card(1)
-	html := renderizar(t, corpoCard(cardHoje{CardHoje: c, Dia: hoje, EhHoje: true}))
-	texto := strings.Join(strings.Fields(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(html, "")), " ")
-	texto = strings.ReplaceAll(texto, " ,", ",") // o leitor de tela não lê o espaço antes da vírgula
+	nome := func(c cardHoje) string {
+		html := renderizar(t, corpoCard(c))
+		texto := strings.Join(strings.Fields(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(html, "")), " ")
+		return strings.ReplaceAll(texto, " ,", ",") // o leitor de tela não lê o espaço antes da vírgula
+	}
+	texto := nome(cardHoje{CardHoje: c, Dia: hoje, EhHoje: true})
 	if !strings.Contains(texto, "20 dias, faça hoje para manter") {
 		t.Errorf("nome acessível: %q", texto)
+	}
+	// Em dia passado a dica some junto com o separador (#119).
+	texto = nome(cardHoje{CardHoje: c, Dia: hoje.SomarDias(-1)})
+	if !strings.HasSuffix(texto, "Sequência: 20 dias") {
+		t.Errorf("nome acessível em dia passado: %q", texto)
 	}
 }
 

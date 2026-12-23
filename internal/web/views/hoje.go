@@ -280,6 +280,22 @@ func textoResumo(h domain.Hoje, hoje domain.Data) string {
 	return fmt.Sprintf("%d de %d feitas", r.Feitas, r.Total)
 }
 
+// tituloParaHoje e tituloForaDeHoje são os títulos das seções (RN-16); fora
+// de hoje, falam do dia exibido.
+func tituloParaHoje(dia, hoje domain.Data) string {
+	if dia == hoje {
+		return "Para hoje"
+	}
+	return "Para este dia"
+}
+
+func tituloForaDeHoje(dia, hoje domain.Data) string {
+	if dia == hoje {
+		return "Fora de hoje"
+	}
+	return "Fora deste dia"
+}
+
 // cardHoje é um card da Hoje com o dia exibido (hoje ou, vindo de uma página
 // aberta ontem, a data que ela mostra).
 type cardHoje struct {
@@ -454,11 +470,12 @@ func (c cardHoje) varianteSelo() VarianteSelo {
 }
 
 // risco é a dica neutra ao lado do selo em risco: "faça hoje para manter" /
-// "faltam 2 até domingo" (X por semana).
+// "faltam 2 até domingo" (X por semana). Só no card de hoje: em dia passado,
+// o botão registra naquele dia, não hoje.
 func (c cardHoje) risco() string {
 	e := c.Sequencia
 	switch {
-	case !e.EmRisco:
+	case !c.EhHoje || !e.EmRisco:
 		return ""
 	case e.Modo == domain.MetaSemanal && e.Faltam == 1:
 		return "falta 1 até domingo"

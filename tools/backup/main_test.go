@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"checkin/internal/store"
 )
@@ -85,6 +86,13 @@ func TestConferir(t *testing.T) {
 		t.Errorf("permissão da cópia: %v (%v)", info.Mode(), err)
 	}
 
+	// Um arquivo só: nada depende de um -wal ao lado.
+	for _, sufixo := range auxiliares {
+		if _, err := os.Stat(copia + sufixo); !os.IsNotExist(err) {
+			t.Errorf("sobrou %s (%v)", copia+sufixo, err)
+		}
+	}
+
 	// Nunca sobrescreve uma cópia existente.
 	if err := conferir(context.Background(), filepath.Join(filepath.Dir(copia), "backup.sql"), copia, &bytes.Buffer{}); !os.IsExist(err) {
 		t.Errorf("cópia existente: err = %v", err)
@@ -143,18 +151,20 @@ func TestConferir_Recusa(t *testing.T) {
 		return strings.Replace(bom, de, para, 1)
 	}
 	casos := map[string]struct{ dump, erro string }{
-		"arquivo vazio":              {"", "incompleto"},
-		"dump sem nada":              {"BEGIN TRANSACTION;\nCOMMIT;\n", "falta table usuarios"},
-		"cortado":                    {strings.TrimSuffix(bom, "COMMIT;\n"), "incompleto"},
-		"COMMIT só no comentário":    {"ROLLBACK;\n-- COMMIT;", "incompleto"},
-		"desfeito no fim":            {strings.TrimSuffix(bom, "COMMIT;\n") + "ROLLBACK;\n/*\nCOMMIT;", "falta table usuarios"},
-		"sem uma migração":           {semTokens(t, bom), "falta table tokens_api"},
-		"migração sem registro":      {trocar("COMMIT;", "DELETE FROM goose_db_version WHERE version_id = 20261218120000;\nCOMMIT;"), "migrações diferentes"},
-		"trigger trocado":            {trocar("CREATE TRIGGER apaga_tokens_ao_remover_email", "CREATE TRIGGER outro"), "a mais: trigger outro; falta trigger apaga_tokens_ao_remover_email"},
-		"índice ausente":             {trocar("CREATE INDEX tokens_api_usuario ON tokens_api (usuario_id);", ""), "falta index tokens_api_usuario"},
-		"tabela a mais":              {trocar("COMMIT;", "CREATE TABLE extra (x);\nCOMMIT;"), "a mais: table extra"},
-		"linha órfã":                 {trocar("INSERT INTO checkins_dia VALUES(1,", "INSERT INTO checkins_dia VALUES(99,"), "órfãs"},
-		"SQL inválido depois do fim": {bom + "XPTO;\nCOMMIT;\n", "restaurar"},
+		"arquivo vazio":                      {"", "incompleto"},
+		"dump sem nada":                      {"BEGIN TRANSACTION;\nCOMMIT;\n", "falta table usuarios"},
+		"cortado":                            {strings.TrimSuffix(bom, "COMMIT;\n"), "incompleto"},
+		"COMMIT só no comentário":            {"ROLLBACK;\n-- COMMIT;", "incompleto"},
+		"desfeito no fim":                    {strings.TrimSuffix(bom, "COMMIT;\n") + "ROLLBACK;\n/*\nCOMMIT;", "falta table usuarios"},
+		"sem uma migração":                   {semTokens(t, bom), "falta table tokens_api"},
+		"migração sem registro":              {trocar("COMMIT;", "DELETE FROM goose_db_version WHERE version_id = 20261218120000;\nCOMMIT;"), "migrações diferentes"},
+		"trigger trocado":                    {trocar("CREATE TRIGGER apaga_tokens_ao_remover_email", "CREATE TRIGGER outro"), "a mais: trigger outro; falta trigger apaga_tokens_ao_remover_email"},
+		"índice ausente":                     {trocar("CREATE INDEX tokens_api_usuario ON tokens_api (usuario_id);", ""), "falta index tokens_api_usuario"},
+		"tabela a mais":                      {trocar("COMMIT;", "CREATE TABLE extra (x);\nCOMMIT;"), "a mais: table extra"},
+		"linha órfã":                         {trocar("INSERT INTO checkins_dia VALUES(1,", "INSERT INTO checkins_dia VALUES(99,"), "órfãs"},
+		"COMMIT dentro de comentário aberto": {strings.TrimSuffix(bom, "COMMIT;\n") + "/*\nCOMMIT;\n", "transação aberta"},
+		"CHECK desligado":                    {trocar("BEGIN TRANSACTION;", "PRAGMA ignore_check_constraints=ON;\nBEGIN TRANSACTION;") + "UPDATE atividades SET tipo = 'XPTO';\nBEGIN;\nCOMMIT;\n", "CHECK constraint failed"},
+		"SQL inválido depois do fim":         {bom + "XPTO;\nCOMMIT;\n", "restaurar"},
 	}
 	for nome, c := range casos {
 		t.Run(nome, func(t *testing.T) {
@@ -165,6 +175,22 @@ func TestConferir_Recusa(t *testing.T) {
 			soODump(t, filepath.Dir(copia))
 		})
 	}
+}
+
+// Ctrl+C no meio do dump também não deixa nada no disco.
+func TestConferir_Interrompido(t *testing.T) {
+	dir := t.TempDir()
+	arq := filepath.Join(dir, "backup.sql")
+	semFim := "CREATE TABLE t (x);\nINSERT INTO t WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n) SELECT x FROM n;\nCOMMIT;\n"
+	if err := os.WriteFile(arq, []byte(semFim), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, parar := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer parar()
+	if err := conferir(ctx, arq, filepath.Join(dir, "copia.db"), &bytes.Buffer{}); err == nil || ctx.Err() == nil {
+		t.Errorf("err = %v, ctx = %v", err, ctx.Err())
+	}
+	soODump(t, dir)
 }
 
 func soODump(t *testing.T, dir string) {
