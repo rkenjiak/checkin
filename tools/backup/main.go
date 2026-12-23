@@ -73,11 +73,52 @@ func conferir(ctx context.Context, dump, copia string, out io.Writer) (err error
 		return err
 	}
 
+	if err := restaurar(ctx, string(script), copia); err != nil {
+		return err
+	}
+
+	// Outro banco, não outra conexão do mesmo pool: a conferência não herda os
+	// PRAGMAs do dump e só vê o que ficou gravado no arquivo.
 	banco, err := sql.Open("sqlite", copia)
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, banco.Close()) }()
+
+	var integridade string
+	if err := banco.QueryRowContext(ctx, "PRAGMA integrity_check").Scan(&integridade); err != nil {
+		return err
+	}
+	if integridade != "ok" {
+		return fmt.Errorf("integrity_check: %s", integridade)
+	}
+	var orfas int
+	if err := banco.QueryRowContext(ctx, "SELECT count(*) FROM pragma_foreign_key_check").Scan(&orfas); err != nil {
+		return err
+	}
+	if orfas > 0 {
+		return fmt.Errorf("foreign_key_check: %d linhas órfãs", orfas)
+	}
+	fmt.Fprintln(out, "integridade e chaves estrangeiras: ok")
+
+	if err := conferirSchema(ctx, banco, out); err != nil {
+		return err
+	}
+	return contar(ctx, banco, out)
+}
+
+// restaurar executa o dump em copia e fecha o banco. Sem erro, tudo está gravado
+// só no arquivo da cópia, sem transação aberta nem auxiliares ao lado.
+func restaurar(ctx context.Context, script, copia string) (err error) {
+	banco, err := sql.Open("sqlite", copia)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err = errors.Join(err, banco.Close()); err == nil {
+			err = semAuxiliares(copia)
+		}
+	}()
 	// Uma conexão só: o limite abaixo e os PRAGMAs do dump valem por conexão.
 	con, err := banco.Conn(ctx)
 	if err != nil {
@@ -91,30 +132,15 @@ func conferir(ctx context.Context, dump, copia string, out io.Writer) (err error
 	if _, err := sqlite.Limit(con, sqlite3.SQLITE_LIMIT_ATTACHED, 0); err != nil {
 		return err
 	}
-	if _, err := con.ExecContext(ctx, string(script)); err != nil { //nolint:gosec // executar o dump é o propósito do comando
+	if _, err := con.ExecContext(ctx, script); err != nil {
 		return fmt.Errorf("restaurar: %w", err)
 	}
-
-	var integridade string
-	if err := con.QueryRowContext(ctx, "PRAGMA integrity_check").Scan(&integridade); err != nil {
-		return err
+	// O COMMIT do fim pode não ter rodado (dentro de um /* sem fechamento, por
+	// exemplo). O SQLite recusa BEGIN se já houver transação aberta.
+	if _, err := con.ExecContext(ctx, "BEGIN; COMMIT"); err != nil {
+		return fmt.Errorf("conferir se o dump deixou transação aberta: %w", err)
 	}
-	if integridade != "ok" {
-		return fmt.Errorf("integrity_check: %s", integridade)
-	}
-	var orfas int
-	if err := con.QueryRowContext(ctx, "SELECT count(*) FROM pragma_foreign_key_check").Scan(&orfas); err != nil {
-		return err
-	}
-	if orfas > 0 {
-		return fmt.Errorf("foreign_key_check: %d linhas órfãs", orfas)
-	}
-	fmt.Fprintln(out, "integridade e chaves estrangeiras: ok")
-
-	if err := conferirSchema(ctx, con, out); err != nil {
-		return err
-	}
-	return contar(ctx, con, out)
+	return nil
 }
 
 // terminaEmCommit: um dump cortado no meio não chega ao COMMIT, e o do sqlite3
@@ -145,23 +171,25 @@ func destinoLocal(copia string) (string, error) {
 	if strings.ContainsAny(abs, "?#") {
 		return "", fmt.Errorf("destino %q: use uma pasta sem ? nem # no caminho", abs)
 	}
-	for _, sufixo := range auxiliares {
-		if _, err := os.Lstat(abs + sufixo); !errors.Is(err, os.ErrNotExist) { //nolint:gosec // caminho dado por quem roda o comando
-			return "", fmt.Errorf("já existe %s", abs+sufixo)
-		}
+	if err := semAuxiliares(abs); err != nil {
+		return "", err
 	}
 	return abs, nil
 }
 
-// consultor é o que *sql.DB e *sql.Conn têm em comum aqui.
-type consultor interface {
-	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
-	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+// semAuxiliares falha se houver um -wal, -shm ou -journal ao lado de copia.
+func semAuxiliares(copia string) error {
+	for _, sufixo := range auxiliares {
+		if _, err := os.Lstat(copia + sufixo); !errors.Is(err, os.ErrNotExist) { //nolint:gosec // caminho dado por quem roda o comando
+			return fmt.Errorf("existe %s ao lado da cópia", copia+sufixo)
+		}
+	}
+	return nil
 }
 
 // conferirSchema exige na cópia os mesmos objetos e migrações de um banco novo,
 // criado por esta versão. A cópia não é migrada: isso esconderia o que falta.
-func conferirSchema(ctx context.Context, copia consultor, out io.Writer) error {
+func conferirSchema(ctx context.Context, copia *sql.DB, out io.Writer) error {
 	novo, err := store.Abrir(ctx, store.Memoria, "")
 	if err != nil {
 		return err
@@ -220,7 +248,7 @@ func conferirSchema(ctx context.Context, copia consultor, out io.Writer) error {
 // objetos devolve "tipo nome" → DDL sem diferenças de espaço. Ficam de fora os
 // internos do SQLite (sqlite_*), inclusive os índices automáticos de UNIQUE e
 // PRIMARY KEY.
-func objetos(ctx context.Context, banco consultor) (map[string]string, error) {
+func objetos(ctx context.Context, banco *sql.DB) (map[string]string, error) {
 	linhas, err := banco.QueryContext(ctx,
 		`SELECT type || ' ' || name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite\_%' ESCAPE '\'`)
 	if err != nil {
@@ -238,7 +266,7 @@ func objetos(ctx context.Context, banco consultor) (map[string]string, error) {
 	return res, linhas.Err()
 }
 
-func contar(ctx context.Context, banco consultor, out io.Writer) error {
+func contar(ctx context.Context, banco *sql.DB, out io.Writer) error {
 	todos, err := objetos(ctx, banco)
 	if err != nil {
 		return err
