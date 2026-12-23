@@ -32,6 +32,7 @@ func entradaDoForm(r *http.Request) (e domain.EntradaAtividade, outra bool) {
 		AlvoDia:        f.Get("alvo_dia"),
 		VezesSemana:    f.Get("vezes_semana"),
 		DiasSemana:     f["dias"],
+		Cor:            f.Get("cor"),
 	}, outra
 }
 
@@ -255,6 +256,10 @@ func (h *Handlers) AtualizarAtividade(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	entrada, outra := entradaDoForm(r)
+	if entrada.Cor == "" {
+		// Formulário aberto antes de a cor existir: não apaga a escolhida.
+		entrada.Cor = string(a.Cor)
+	}
 
 	dados, erros := domain.ValidarAtividade(entrada)
 	if erros == nil {

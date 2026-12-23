@@ -787,8 +787,8 @@ Ordem: #119 → #120 → #122, #118 e CI-30 (#37), em paralelo. Os critérios da
 
 Fora da 1.0. Ajuda a escanear a Hoje; as 9 cores já foram validadas nos dois modos. Coluna `cor`, escolha no formulário e `data-cor` sobrescrevendo `--destaque*`.
 
-- [ ] Coluna `cor` (slugs, padrão `terracota`), escolha por radio no formulário e `data-cor` no card e na página da atividade.
-- [ ] Bloco CSS claro **e** escuro para cada slug; `esmeralda` com matiz trocado para não colidir com `--cor-sucesso`.
-- [ ] O teste de contraste da CI-01 passa a cobrir os 9 slugs nos dois modos.
+- [x] Coluna `cor` (slugs, padrão `terracota`), escolha por radio no formulário e `data-cor` no card e na página da atividade.
+- [x] Bloco CSS claro **e** escuro para cada slug; `esmeralda` com matiz trocado para não colidir com `--cor-sucesso`.
+- [x] O teste de contraste da CI-01 passa a cobrir os 9 slugs nos dois modos.
 
 Referências: [IDENTIDADE_VISUAL › 10. Cores por atividade](IDENTIDADE_VISUAL.md#10-cores-por-atividade-v11)

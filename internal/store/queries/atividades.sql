@@ -24,11 +24,11 @@ WHERE id = @id AND usuario_id = @usuario_id;
 -- name: CriarAtividade :one
 INSERT INTO atividades (
     usuario_id, nome, nome_chave, descricao, tipo, unidade, valores_rapidos,
-    modo_meta, alvo_dia, vezes_semana, dias_semana, meta_desde, criado_em, atualizado_em
+    modo_meta, alvo_dia, vezes_semana, dias_semana, meta_desde, criado_em, atualizado_em, cor
 )
 SELECT @usuario_id, @nome, @nome_chave, @descricao, @tipo, @unidade, @valores_rapidos,
        @modo_meta, sqlc.narg(alvo_dia), sqlc.narg(vezes_semana), sqlc.narg(dias_semana),
-       @meta_desde, @agora, @agora
+       @meta_desde, @agora, @agora, @cor
 WHERE (SELECT count(*) FROM atividades AS a WHERE a.usuario_id = @usuario_id) < @limite
 RETURNING *;
 
@@ -40,6 +40,7 @@ SET nome = @nome,
     tipo = @tipo,
     unidade = @unidade,
     valores_rapidos = @valores_rapidos,
+    cor = @cor,
     meta_desde = CASE
         WHEN modo_meta IS NOT @modo_meta
           OR alvo_dia IS NOT sqlc.narg(alvo_dia)

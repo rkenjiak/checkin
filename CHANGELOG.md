@@ -14,6 +14,10 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ## [Não lançado]
 
+### Adicionado
+
+- **Cor por atividade**: escolha uma entre 9 cores ao criar ou editar uma atividade e ache cada uma mais rápido na Hoje. A cor aparece numa faixa no card, na barra de progresso, no botão de valor rápido e na sequência, no claro e no escuro. Quem não escolher continua vendo tudo como antes; o verde segue sendo só do que está feito.
+
 ### Corrigido
 
 - **As setas `‹ ›` da Hoje não saem mais do lugar** ao trocar de dia: dá para tocar várias vezes seguidas sem mirar de novo. Nos dias passados, o título agora é curto ("Ontem", "Há 3 dias"), com a data completa logo abaixo, e com letra grande as palavras não se partem mais ao meio.

@@ -103,6 +103,9 @@ Convenções dos wireframes: `○` check vazio · `●` feito · `▰▱` barra 
   atuais; em dia de semana anterior, "2 de 3 na semana"; de mês anterior, "9 dias no
   mês". Semana (segunda a domingo) e mês são independentes.
 - Corpo do card = link para o detalhe; ação à direita (zona do polegar).
+- A cor da atividade (1.1.0) pinta a barra, o chip e o selo de sequência e põe uma
+  faixa à esquerda do card; em Terracota (o padrão), sem faixa
+  ([IDENTIDADE_VISUAL.md](IDENTIDADE_VISUAL.md#10-cores-por-atividade-v11)).
 
 | Tipo | Ação no card | Progresso |
 |---|---|---|
@@ -245,6 +248,8 @@ botão que submeteu). Rótulos vêm da atividade, nunca de um mapa por unidade.
 - Topo: ← (volta), nome, [Editar].
 - Bloco "Hoje": o mesmo controle do card + texto do período ("2 de 3 nesta
   semana · falta 1 até domingo").
+- A cor da atividade vale no bloco Hoje e na chama e coroa dos números; o calendário
+  mantém as cores dos estados.
 - 3 números: **Sequência**, **Recorde** (Sem meta: **Dias no mês**), **Cumpridos no mês**.
 - Calendário com `‹ mês ›` (htmx troca só o calendário e faz `hx-push-url`).
 - Legenda com os mesmos ícones das células; "Meta: 3x por semana desde 02/11";
@@ -350,9 +355,11 @@ Campos, nesta ordem:
    - *(X por semana)* stepper `[−] 3 [+] dias por semana`.
    - *(Dias fixos)* chips S T Q Q S S D (`<fieldset>`, rótulos por extenso).
    - Resumo: "Meta: 2.000 ml por dia" (renderizado pelo servidor).
-6. **Mais opções** (`<details>`): descrição.
-7. **Criar atividade** / **Salvar** (largura total no celular).
-8. Só na edição, **Zona de perigo**: [Arquivar] (secundário) e "Excluir…" (link vermelho).
+6. **Cor**: 9 opções (radio) com a amostra e o nome; Terracota já vem marcada. A
+   marcada tem ✓, borda e fundo. Setas trocam, como em qualquer grupo de radios.
+7. **Mais opções** (`<details>`): descrição.
+8. **Criar atividade** / **Salvar** (largura total no celular).
+9. Só na edição, **Zona de perigo**: [Arquivar] (secundário) e "Excluir…" (link vermelho).
 
 Campos condicionais **sem JS**, com `:has()`:
 
@@ -389,6 +396,8 @@ Sem suporte a `:has()`, tudo aparece com "(só para Quantidade)" e o servidor ig
 │ └────────┴────────┴────────┴───────┘ │
 │ Por dia  [ 2000 ] ml                 │
 │ Meta: 2.000 ml por dia               │
+│ Cor                                  │
+│ [✓ Terracota] [● Água] [● Índigo] …  │
 │ ▸ Mais opções                        │
 │ [        Criar atividade         ]   │
 └──────────────────────────────────────┘
@@ -743,6 +752,7 @@ Estados comuns: **padrão · hover** (só `@media (hover:hover)`) **· foco vis�
 | Cartão-opção | tipo de registro | selecionado · desabilitado com nota |
 | Controle segmentado | modo de meta | radio group (setas nativas) |
 | Chips de dias | S T Q Q S S D | marcado · erro (nenhum) |
+| Opção de cor | 9 cores, amostra + nome | marcada (✓, borda e fundo) · erro |
 | Chips de unidade | km, min, h, ml, L, páginas, copos, outra | "outra" revela campo (`:has`) |
 | Campo | texto, número com sufixo, textarea | erro (`aria-invalid` + `aria-describedby`); **16 px sempre** |
 | Botão | primário, secundário, fantasma, perigo, ícone | carregando (após 400 ms) |
@@ -774,7 +784,8 @@ Estados comuns: **padrão · hover** (só `@media (hover:hover)`) **· foco vis�
   progresso é a informação (barra e anel decorativos). Dia do calendário:
   "10 de dezembro, quarta-feira: feito, 2.000 de 2.000 ml"; hoje com
   `aria-current="date"`. Avisos em `role=status`, erros em `role=alert`.
-- **Cor**: nunca é o único indicador (feito ✓, parcial ◐, não cumprido −).
+- **Cor**: nunca é o único indicador (feito ✓, parcial ◐, não cumprido −). A cor da
+  atividade não indica estado, e cada opção dela tem o nome visível.
   Contraste AA nos dois temas ([IDENTIDADE_VISUAL.md](IDENTIDADE_VISUAL.md#3-paleta)).
 - **Movimento**: `prefers-reduced-motion` anula escalas e animações.
 - `lang="pt-BR"`; números pt-BR ("1.500 ml", "1,5 L"); ícones decorativos com

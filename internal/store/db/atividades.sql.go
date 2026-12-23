@@ -15,7 +15,7 @@ UPDATE atividades
 SET arquivada_em = coalesce(arquivada_em, ?1),
     atualizado_em = ?1
 WHERE id = ?2 AND usuario_id = ?3
-RETURNING id, usuario_id, nome, nome_chave, descricao, tipo, unidade, valores_rapidos, modo_meta, alvo_dia, vezes_semana, dias_semana, meta_desde, sequencia_desde, arquivada_em, criado_em, atualizado_em
+RETURNING id, usuario_id, nome, nome_chave, descricao, tipo, unidade, valores_rapidos, modo_meta, alvo_dia, vezes_semana, dias_semana, meta_desde, sequencia_desde, arquivada_em, criado_em, atualizado_em, cor
 `
 
 type ArquivarAtividadeParams struct {
@@ -46,6 +46,7 @@ func (q *Queries) ArquivarAtividade(ctx context.Context, arg ArquivarAtividadePa
 		&i.ArquivadaEm,
 		&i.CriadoEm,
 		&i.AtualizadoEm,
+		&i.Cor,
 	)
 	return i, err
 }
@@ -58,25 +59,26 @@ SET nome = ?1,
     tipo = ?4,
     unidade = ?5,
     valores_rapidos = ?6,
+    cor = ?7,
     meta_desde = CASE
-        WHEN modo_meta IS NOT ?7
-          OR alvo_dia IS NOT ?8
-          OR vezes_semana IS NOT ?9
-          OR dias_semana IS NOT ?10
-        THEN CAST(?11 AS TEXT) ELSE meta_desde END,
+        WHEN modo_meta IS NOT ?8
+          OR alvo_dia IS NOT ?9
+          OR vezes_semana IS NOT ?10
+          OR dias_semana IS NOT ?11
+        THEN CAST(?12 AS TEXT) ELSE meta_desde END,
     sequencia_desde = CASE
-        WHEN modo_meta IS NOT ?7 THEN CAST(?11 AS TEXT) ELSE sequencia_desde END,
-    modo_meta = ?7,
-    alvo_dia = ?8,
-    vezes_semana = ?9,
-    dias_semana = ?10,
-    atualizado_em = ?12
-WHERE id = ?13 AND usuario_id = ?14 AND arquivada_em IS NULL
+        WHEN modo_meta IS NOT ?8 THEN CAST(?12 AS TEXT) ELSE sequencia_desde END,
+    modo_meta = ?8,
+    alvo_dia = ?9,
+    vezes_semana = ?10,
+    dias_semana = ?11,
+    atualizado_em = ?13
+WHERE id = ?14 AND usuario_id = ?15 AND arquivada_em IS NULL
   -- RN-11: o tipo so muda sem nenhum dia com valor > 0. Verificar e gravar
   -- no mesmo comando: sem linha devolvida, nada muda.
   AND (tipo = ?4 OR NOT EXISTS (
       SELECT 1 FROM checkins_dia AS c WHERE c.atividade_id = atividades.id AND c.valor > 0))
-RETURNING id, usuario_id, nome, nome_chave, descricao, tipo, unidade, valores_rapidos, modo_meta, alvo_dia, vezes_semana, dias_semana, meta_desde, sequencia_desde, arquivada_em, criado_em, atualizado_em
+RETURNING id, usuario_id, nome, nome_chave, descricao, tipo, unidade, valores_rapidos, modo_meta, alvo_dia, vezes_semana, dias_semana, meta_desde, sequencia_desde, arquivada_em, criado_em, atualizado_em, cor
 `
 
 type AtualizarAtividadeParams struct {
@@ -86,6 +88,7 @@ type AtualizarAtividadeParams struct {
 	Tipo           string
 	Unidade        string
 	ValoresRapidos string
+	Cor            string
 	ModoMeta       string
 	AlvoDia        sql.NullInt64
 	VezesSemana    sql.NullInt64
@@ -104,6 +107,7 @@ func (q *Queries) AtualizarAtividade(ctx context.Context, arg AtualizarAtividade
 		arg.Tipo,
 		arg.Unidade,
 		arg.ValoresRapidos,
+		arg.Cor,
 		arg.ModoMeta,
 		arg.AlvoDia,
 		arg.VezesSemana,
@@ -132,6 +136,7 @@ func (q *Queries) AtualizarAtividade(ctx context.Context, arg AtualizarAtividade
 		&i.ArquivadaEm,
 		&i.CriadoEm,
 		&i.AtualizadoEm,
+		&i.Cor,
 	)
 	return i, err
 }
@@ -172,13 +177,13 @@ func (q *Queries) ContarDiasComRegistro(ctx context.Context, arg ContarDiasComRe
 const criarAtividade = `-- name: CriarAtividade :one
 INSERT INTO atividades (
     usuario_id, nome, nome_chave, descricao, tipo, unidade, valores_rapidos,
-    modo_meta, alvo_dia, vezes_semana, dias_semana, meta_desde, criado_em, atualizado_em
+    modo_meta, alvo_dia, vezes_semana, dias_semana, meta_desde, criado_em, atualizado_em, cor
 )
 SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7,
        ?8, ?9, ?10, ?11,
-       ?12, ?13, ?13
-WHERE (SELECT count(*) FROM atividades AS a WHERE a.usuario_id = ?1) < ?14
-RETURNING id, usuario_id, nome, nome_chave, descricao, tipo, unidade, valores_rapidos, modo_meta, alvo_dia, vezes_semana, dias_semana, meta_desde, sequencia_desde, arquivada_em, criado_em, atualizado_em
+       ?12, ?13, ?13, ?14
+WHERE (SELECT count(*) FROM atividades AS a WHERE a.usuario_id = ?1) < ?15
+RETURNING id, usuario_id, nome, nome_chave, descricao, tipo, unidade, valores_rapidos, modo_meta, alvo_dia, vezes_semana, dias_semana, meta_desde, sequencia_desde, arquivada_em, criado_em, atualizado_em, cor
 `
 
 type CriarAtividadeParams struct {
@@ -195,6 +200,7 @@ type CriarAtividadeParams struct {
 	DiasSemana     sql.NullInt64
 	MetaDesde      string
 	Agora          int64
+	Cor            string
 	Limite         int64
 }
 
@@ -213,6 +219,7 @@ func (q *Queries) CriarAtividade(ctx context.Context, arg CriarAtividadeParams) 
 		arg.DiasSemana,
 		arg.MetaDesde,
 		arg.Agora,
+		arg.Cor,
 		arg.Limite,
 	)
 	var i Atividade
@@ -234,6 +241,7 @@ func (q *Queries) CriarAtividade(ctx context.Context, arg CriarAtividadeParams) 
 		&i.ArquivadaEm,
 		&i.CriadoEm,
 		&i.AtualizadoEm,
+		&i.Cor,
 	)
 	return i, err
 }
@@ -243,7 +251,7 @@ UPDATE atividades
 SET arquivada_em = NULL,
     atualizado_em = ?1
 WHERE id = ?2 AND usuario_id = ?3
-RETURNING id, usuario_id, nome, nome_chave, descricao, tipo, unidade, valores_rapidos, modo_meta, alvo_dia, vezes_semana, dias_semana, meta_desde, sequencia_desde, arquivada_em, criado_em, atualizado_em
+RETURNING id, usuario_id, nome, nome_chave, descricao, tipo, unidade, valores_rapidos, modo_meta, alvo_dia, vezes_semana, dias_semana, meta_desde, sequencia_desde, arquivada_em, criado_em, atualizado_em, cor
 `
 
 type DesarquivarAtividadeParams struct {
@@ -273,6 +281,7 @@ func (q *Queries) DesarquivarAtividade(ctx context.Context, arg DesarquivarAtivi
 		&i.ArquivadaEm,
 		&i.CriadoEm,
 		&i.AtualizadoEm,
+		&i.Cor,
 	)
 	return i, err
 }
@@ -296,7 +305,7 @@ func (q *Queries) ExcluirAtividade(ctx context.Context, arg ExcluirAtividadePara
 }
 
 const listarArquivadas = `-- name: ListarArquivadas :many
-SELECT id, usuario_id, nome, nome_chave, descricao, tipo, unidade, valores_rapidos, modo_meta, alvo_dia, vezes_semana, dias_semana, meta_desde, sequencia_desde, arquivada_em, criado_em, atualizado_em FROM atividades
+SELECT id, usuario_id, nome, nome_chave, descricao, tipo, unidade, valores_rapidos, modo_meta, alvo_dia, vezes_semana, dias_semana, meta_desde, sequencia_desde, arquivada_em, criado_em, atualizado_em, cor FROM atividades
 WHERE usuario_id = ?1 AND arquivada_em IS NOT NULL
 ORDER BY nome_chave, id
 `
@@ -328,6 +337,7 @@ func (q *Queries) ListarArquivadas(ctx context.Context, usuarioID int64) ([]Ativ
 			&i.ArquivadaEm,
 			&i.CriadoEm,
 			&i.AtualizadoEm,
+			&i.Cor,
 		); err != nil {
 			return nil, err
 		}
@@ -343,7 +353,7 @@ func (q *Queries) ListarArquivadas(ctx context.Context, usuarioID int64) ([]Ativ
 }
 
 const listarArquivadasComRegistro = `-- name: ListarArquivadasComRegistro :many
-SELECT a.id, a.usuario_id, a.nome, a.nome_chave, a.descricao, a.tipo, a.unidade, a.valores_rapidos, a.modo_meta, a.alvo_dia, a.vezes_semana, a.dias_semana, a.meta_desde, a.sequencia_desde, a.arquivada_em, a.criado_em, a.atualizado_em,
+SELECT a.id, a.usuario_id, a.nome, a.nome_chave, a.descricao, a.tipo, a.unidade, a.valores_rapidos, a.modo_meta, a.alvo_dia, a.vezes_semana, a.dias_semana, a.meta_desde, a.sequencia_desde, a.arquivada_em, a.criado_em, a.atualizado_em, a.cor,
        CAST(coalesce((
            SELECT json_group_array(json_array(m.id, m.desde, m.ate, m.modo_meta, m.alvo_dia, m.vezes_semana, m.dias_semana))
            FROM metas_anteriores AS m
@@ -408,6 +418,7 @@ func (q *Queries) ListarArquivadasComRegistro(ctx context.Context, arg ListarArq
 			&i.Atividade.ArquivadaEm,
 			&i.Atividade.CriadoEm,
 			&i.Atividade.AtualizadoEm,
+			&i.Atividade.Cor,
 			&i.MetasAnteriores,
 			&i.Checkins,
 		); err != nil {
@@ -425,7 +436,7 @@ func (q *Queries) ListarArquivadasComRegistro(ctx context.Context, arg ListarArq
 }
 
 const listarAtividades = `-- name: ListarAtividades :many
-SELECT id, usuario_id, nome, nome_chave, descricao, tipo, unidade, valores_rapidos, modo_meta, alvo_dia, vezes_semana, dias_semana, meta_desde, sequencia_desde, arquivada_em, criado_em, atualizado_em FROM atividades
+SELECT id, usuario_id, nome, nome_chave, descricao, tipo, unidade, valores_rapidos, modo_meta, alvo_dia, vezes_semana, dias_semana, meta_desde, sequencia_desde, arquivada_em, criado_em, atualizado_em, cor FROM atividades
 WHERE usuario_id = ?1 AND arquivada_em IS NULL
 ORDER BY nome_chave, id
 `
@@ -457,6 +468,7 @@ func (q *Queries) ListarAtividades(ctx context.Context, usuarioID int64) ([]Ativ
 			&i.ArquivadaEm,
 			&i.CriadoEm,
 			&i.AtualizadoEm,
+			&i.Cor,
 		); err != nil {
 			return nil, err
 		}
@@ -472,7 +484,7 @@ func (q *Queries) ListarAtividades(ctx context.Context, usuarioID int64) ([]Ativ
 }
 
 const listarAtividadesComMetas = `-- name: ListarAtividadesComMetas :many
-SELECT a.id, a.usuario_id, a.nome, a.nome_chave, a.descricao, a.tipo, a.unidade, a.valores_rapidos, a.modo_meta, a.alvo_dia, a.vezes_semana, a.dias_semana, a.meta_desde, a.sequencia_desde, a.arquivada_em, a.criado_em, a.atualizado_em,
+SELECT a.id, a.usuario_id, a.nome, a.nome_chave, a.descricao, a.tipo, a.unidade, a.valores_rapidos, a.modo_meta, a.alvo_dia, a.vezes_semana, a.dias_semana, a.meta_desde, a.sequencia_desde, a.arquivada_em, a.criado_em, a.atualizado_em, a.cor,
        CAST(coalesce((
            SELECT json_group_array(json_array(m.id, m.desde, m.ate, m.modo_meta, m.alvo_dia, m.vezes_semana, m.dias_semana))
            FROM metas_anteriores AS m
@@ -520,6 +532,7 @@ func (q *Queries) ListarAtividadesComMetas(ctx context.Context, usuarioID int64)
 			&i.Atividade.ArquivadaEm,
 			&i.Atividade.CriadoEm,
 			&i.Atividade.AtualizadoEm,
+			&i.Atividade.Cor,
 			&i.MetasAnteriores,
 		); err != nil {
 			return nil, err
@@ -598,7 +611,7 @@ func (q *Queries) NomeArquivado(ctx context.Context, arg NomeArquivadoParams) (i
 }
 
 const obterAtividade = `-- name: ObterAtividade :one
-SELECT id, usuario_id, nome, nome_chave, descricao, tipo, unidade, valores_rapidos, modo_meta, alvo_dia, vezes_semana, dias_semana, meta_desde, sequencia_desde, arquivada_em, criado_em, atualizado_em FROM atividades
+SELECT id, usuario_id, nome, nome_chave, descricao, tipo, unidade, valores_rapidos, modo_meta, alvo_dia, vezes_semana, dias_semana, meta_desde, sequencia_desde, arquivada_em, criado_em, atualizado_em, cor FROM atividades
 WHERE id = ?1 AND usuario_id = ?2
 `
 
@@ -628,6 +641,7 @@ func (q *Queries) ObterAtividade(ctx context.Context, arg ObterAtividadeParams) 
 		&i.ArquivadaEm,
 		&i.CriadoEm,
 		&i.AtualizadoEm,
+		&i.Cor,
 	)
 	return i, err
 }
