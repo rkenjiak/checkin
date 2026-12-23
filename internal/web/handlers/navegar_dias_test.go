@@ -105,15 +105,15 @@ func TestHoje_DiaPassadoSecoesResumoEMetaDaEpoca(t *testing.T) {
 
 	ontem := esperarStatus(t, a.req("GET", "/?data=2026-12-14", nil, opcoes{}), http.StatusOK)
 	contem(t, ontem, "Tudo feito ✓", "6 de 6 copos", "Feito em 14/12")
-	naoContem(t, ontem, "Fora de hoje", "de 8 copos", "Tudo feito hoje")
+	naoContem(t, ontem, "Fora de hoje", "Fora deste dia", "de 8 copos", "Tudo feito hoje")
 	if !strings.Contains(ontem, `id="atividade-`+itoa(corrida.ID)+`"`) {
-		t.Error("em 14/12 (seg), Corrida deveria estar em Para hoje")
+		t.Error("em 14/12 (seg), Corrida deveria estar em Para este dia")
 	}
 	// A sequência é a de agora: hoje ainda não feito, 1 dia (em risco).
 	contem(t, ontem, "1 dia")
 
 	dia13 := esperarStatus(t, a.req("GET", "/?data=2026-12-13", nil, opcoes{}), http.StatusOK)
-	contem(t, dia13, "0 de 2 feitas", "0 de 6 copos", "Fora de hoje (1)")
+	contem(t, dia13, "0 de 2 feitas", "0 de 6 copos", "Fora deste dia (1)")
 }
 
 // Sem JS, o check-in de um dia passado grava naquela data e volta para a

@@ -88,6 +88,10 @@ Convenções dos wireframes: `○` check vazio · `●` feito · `▰▱` barra 
 - Cabeçalho: "Hoje", data por extenso, `‹ ›` (últimos 7 dias; `›` desabilitado
   em hoje) e o resumo "2 de 5 feitas" (`aria-live`, atualizado por OOB).
 - **Para hoje** em ordem alfabética; **Fora de hoje** num `<details>` recolhido.
+  Em dia passado (`?data=`), os títulos são **Para este dia** e **Fora deste dia**.
+- Selo da sequência: sempre a sequência atual. As dicas ("Comece hoje", "faça hoje
+  para manter", "faltam 2 até domingo") só aparecem em hoje; em dia passado fica só o
+  selo, inclusive no card devolvido pelo check-in e pelo Desfazer.
 - Corpo do card = link para o detalhe; ação à direita (zona do polegar).
 - A cor da atividade (1.1.0) pinta a barra, o chip e o selo de sequência e põe uma
   faixa à esquerda do card; em Terracota (o padrão), sem faixa
@@ -168,7 +172,7 @@ Convenções dos wireframes: `○` check vazio · `●` feito · `▰▱` barra 
 | Só arquivadas | "Nenhuma atividade ativa." + [Ver arquivadas] |
 | Nada programado hoje | "Dia livre por aqui." + "Fora de hoje" **aberto** |
 | Tudo feito | Resumo vira "Tudo feito hoje ✓" (nada é inserido acima dos cards) |
-| `?data=` ≠ hoje | Faixa fixa âmbar "Editando seg, 15 dez · [Voltar para hoje]"; título vira a data |
+| `?data=` ≠ hoje | Faixa fixa âmbar "Editando seg, 15 dez · [Voltar para hoje]"; título vira a data; seções "Para este dia" e "Fora deste dia (N)"; selo da sequência sem dicas |
 | Sem conexão | Faixa "Sem conexão. Check-ins voltam quando a internet voltar." |
 
 ### 3.2 Primeiro uso (Hoje vazia)
