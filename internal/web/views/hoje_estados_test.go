@@ -88,7 +88,7 @@ func TestSeloSequencia(t *testing.T) {
 		{"sem meta", seq(domain.MetaSemMeta, 0, 0, false, 0), nil, []string{"selo", "Comece hoje"}},
 	}
 	for _, c := range casos {
-		html := renderizar(t, seloSequencia(c.c))
+		html := renderizar(t, seloSequencia(c.c)) + renderizar(t, dicaSequencia(c.c))
 		for _, q := range c.quero {
 			if !strings.Contains(html, q) {
 				t.Errorf("%s: falta %q em %s", c.nome, q, html)
@@ -103,7 +103,7 @@ func TestSeloSequencia(t *testing.T) {
 		// Em dia passado (#119): o mesmo selo, sem as dicas de hoje.
 		passado := c.c
 		passado.EhHoje = false
-		html = renderizar(t, seloSequencia(passado))
+		html = renderizar(t, seloSequencia(passado)) + renderizar(t, dicaSequencia(passado))
 		for _, e := range []string{"Comece hoje", "faça hoje", "até domingo"} {
 			if strings.Contains(html, e) {
 				t.Errorf("%s, dia passado: não deveria ter %q em %s", c.nome, e, html)
@@ -141,6 +141,158 @@ func TestSeloSequencia_NomeAcessivel(t *testing.T) {
 	texto = nome(novoCardHoje(c, hoje.SomarDias(-1), hoje))
 	if !strings.HasSuffix(texto, "Sequência: 20 dias") {
 		t.Errorf("nome acessível em dia passado: %q", texto)
+	}
+}
+
+// #127: o card reserva a altura de tudo o que um registro pode mostrar. As
+// linhas do corpo (as classes, na ordem) são as mesmas antes e depois de
+// marcar, em hoje e em dia passado, em todos os tipos e modos.
+func TestCorpoCard_MesmasLinhasAntesEDepois(t *testing.T) {
+	hoje := domain.NovaData(2026, 12, 16) // quarta
+	classes := regexp.MustCompile(`(card-hoje-corpo|block font-semibold|progresso-card|block text-sm text-texto-suave|data-maior="[^"]*"|linha-sequencia[^"]*|vaga-selo[^"]*|mt-1 block min-h-4[^"]*)`)
+	forma := func(c cardHoje) string {
+		return strings.Join(classes.FindAllString(renderizar(t, corpoCard(c)), -1), "\n")
+	}
+	tipos := []domain.Atividade{
+		{Nome: "Hábito", Tipo: domain.TipoSimNao, AlvoDia: 100},
+		{Nome: "Hábito", Tipo: domain.TipoContagem, Unidade: "copos", AlvoDia: 300},
+		{Nome: "Hábito", Tipo: domain.TipoQuantidade, Unidade: "ml", AlvoDia: 2000_00, ValoresRapidos: domain.ValoresRapidos{250_00}},
+	}
+	for _, dia := range []domain.Data{hoje, hoje.SomarDias(-1)} {
+		for _, a := range tipos {
+			for _, modo := range []domain.ModoMeta{domain.MetaDiaria, domain.MetaSemanal, domain.MetaDiasFixos, domain.MetaSemMeta} {
+				for _, noDia := range []bool{true, false} { // Dias fixos no dia e fora dele
+					if !noDia && modo != domain.MetaDiasFixos {
+						continue
+					}
+					a := a
+					a.ID, a.ModoMeta = 1, modo
+					switch modo {
+					case domain.MetaSemanal:
+						a.VezesSemana = 1
+					case domain.MetaDiasFixos:
+						programado := dia
+						if !noDia {
+							programado = dia.SomarDias(2)
+						}
+						a.DiasSemana = domain.DiasSemana(1 << ((int(programado.DiaSemana()) + 6) % 7))
+					case domain.MetaSemMeta:
+						a.AlvoDia = 0
+					}
+					card := func(v domain.Centesimos) cardHoje {
+						r := domain.Registros{}
+						if v > 0 {
+							r[dia] = v
+						}
+						c, _ := domain.MontarHoje([]domain.Atividade{a}, map[int64]domain.Registros{1: r}, nil, dia, hoje).Card(1)
+						return novoCardHoje(c, dia, hoje)
+					}
+					antes, depois := forma(card(0)), forma(card(max(a.AlvoDia, 100)))
+					if antes != depois || antes == "" {
+						t.Errorf("%s, modo %v, dia %v, no dia %v: as linhas mudam.\nantes:\n%s\ndepois:\n%s", a.Tipo, modo, dia, noDia, antes, depois)
+					}
+				}
+			}
+		}
+	}
+}
+
+// #127: "Sem registro hoje" ocupa a linha do "Feito hoje", mas é só visual:
+// o leitor de tela já tem o estado no botão. O mesmo vale para o progresso
+// curto dos cards estreitos, que repete o texto inteiro.
+func TestCorpoCard_TextosSoVisuais(t *testing.T) {
+	hoje := domain.NovaData(2026, 12, 16)
+	semanal := domain.Atividade{ID: 1, Nome: "Correr", Tipo: domain.TipoSimNao, ModoMeta: domain.MetaSemanal, AlvoDia: 100, VezesSemana: 2}
+	fixos := domain.Atividade{ID: 1, Nome: "Correr", Tipo: domain.TipoSimNao, ModoMeta: domain.MetaDiasFixos, AlvoDia: 100, DiasSemana: 127}
+	ontem := hoje.SomarDias(-1)
+	casos := []struct {
+		nome      string
+		a         domain.Atividade
+		dia       domain.Data
+		feito     bool
+		quero     []string
+		naoQuero  []string
+		semAlarde string // texto que não pode aparecer fora do aria-hidden
+	}{
+		{"semanal hoje", semanal, hoje, false, []string{`<span aria-hidden="true">Sem registro hoje</span>`}, []string{"Feito"}, "Sem registro"},
+		{"semanal ontem", semanal, ontem, false, []string{`<span aria-hidden="true">Sem registro em 15/12</span>`}, []string{"Feito"}, "Sem registro"},
+		{"semanal feito", semanal, hoje, true, []string{"Feito hoje"}, []string{`aria-hidden="true">Sem registro`}, "Sem registro"},
+		{"fixos hoje", fixos, hoje, false, []string{`<span class="texto-inteiro">Hoje: pendente</span>`, `<span class="texto-curto" aria-hidden="true">Pendente</span>`}, nil, "Pendente"},
+		{"fixos ontem feito", fixos, ontem, true, []string{`<span class="texto-inteiro">Feito em 15/12</span>`, `<span class="texto-curto" aria-hidden="true">Feito</span>`}, nil, ">Feito<"},
+	}
+	oculto := regexp.MustCompile(`<span[^>]*aria-hidden="true">[^<]*</span>`)
+	atributo := regexp.MustCompile(` data-maior="[^"]*"`)
+	for _, c := range casos {
+		r := domain.Registros{}
+		if c.feito {
+			r[c.dia] = 100
+		}
+		card, _ := domain.MontarHoje([]domain.Atividade{c.a}, map[int64]domain.Registros{1: r}, nil, c.dia, hoje).Card(1)
+		html := renderizar(t, corpoCard(novoCardHoje(card, c.dia, hoje)))
+		for _, q := range c.quero {
+			if !strings.Contains(html, q) {
+				t.Errorf("%s: falta %q em %s", c.nome, q, html)
+			}
+		}
+		for _, n := range c.naoQuero {
+			if strings.Contains(html, n) {
+				t.Errorf("%s: não deveria ter %q em %s", c.nome, n, html)
+			}
+		}
+		if lido := atributo.ReplaceAllString(oculto.ReplaceAllString(html, ""), ""); strings.Contains(lido, c.semAlarde) {
+			t.Errorf("%s: %q seria anunciado em %s", c.nome, c.semAlarde, lido)
+		}
+	}
+}
+
+// #127: o selo mede a largura do card (100cqi), então toda linha com selo fica
+// num @container, com ou sem barra.
+func TestCorpoCard_LinhaDoSeloNumContainer(t *testing.T) {
+	hoje := domain.NovaData(2026, 12, 16)
+	linha := regexp.MustCompile(`<span class="(mt-1 )?block @container">\s*<span class="linha-sequencia`)
+	for _, modo := range []domain.ModoMeta{domain.MetaDiaria, domain.MetaSemanal, domain.MetaDiasFixos} {
+		a := domain.Atividade{ID: 1, Nome: "Ler", Tipo: domain.TipoSimNao, ModoMeta: modo, AlvoDia: 100, VezesSemana: 1, DiasSemana: 127}
+		c, _ := domain.MontarHoje([]domain.Atividade{a}, map[int64]domain.Registros{1: {hoje: 100}}, nil, hoje, hoje).Card(1)
+		if html := renderizar(t, corpoCard(novoCardHoje(c, hoje, hoje))); !linha.MatchString(html) || !strings.Contains(html, "selo-marca") {
+			t.Errorf("modo %v: linha do selo fora do @container: %s", modo, html)
+		}
+	}
+}
+
+// #127: a linha da dica só existe em hoje, e só onde uma dica pode surgir.
+func TestDicaSequencia_ReservaSoEmHoje(t *testing.T) {
+	hoje := domain.NovaData(2026, 12, 16)
+	a := domain.Atividade{ID: 1, Nome: "Ler", Tipo: domain.TipoSimNao, ModoMeta: domain.MetaDiaria, AlvoDia: 100}
+	fora := a
+	fora.ModoMeta, fora.DiasSemana = domain.MetaDiasFixos, 1 // só às segundas
+	sem := a
+	sem.ModoMeta, sem.AlvoDia = domain.MetaSemMeta, 0
+	casos := []struct {
+		nome  string
+		a     domain.Atividade
+		dia   domain.Data
+		feito bool
+		quer  bool
+	}{
+		{"hoje pendente", a, hoje, false, true},
+		{"hoje feito", a, hoje, true, true},
+		{"ontem", a, hoje.SomarDias(-1), true, false},
+		{"fora do dia", fora, hoje, false, false},
+		{"sem meta", sem, hoje, false, false},
+	}
+	for _, c := range casos {
+		r := domain.Registros{}
+		if c.feito {
+			r[c.dia] = 100
+		}
+		card, _ := domain.MontarHoje([]domain.Atividade{c.a}, map[int64]domain.Registros{1: r}, nil, c.dia, hoje).Card(1)
+		html := renderizar(t, dicaSequencia(novoCardHoje(card, c.dia, hoje)))
+		if got := strings.Contains(html, "min-h-4"); got != c.quer {
+			t.Errorf("%s: linha da dica = %v, quero %v: %q", c.nome, got, c.quer, html)
+		}
+		if texto := strings.TrimSpace(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(html, "")); c.feito && texto != "" {
+			t.Errorf("%s: a reserva deveria ficar vazia, tem %q", c.nome, texto)
+		}
 	}
 }
 

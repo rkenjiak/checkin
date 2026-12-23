@@ -214,7 +214,7 @@ templ CardHoje(c cardHoje) {
 			}
 		>
 			@corpoCard(c)
-			<form method="post" action={ templ.SafeURL(URLCheckin(c.Atividade.ID)) } { c.atributosFormCheckin()... }>
+			<form method="post" action={ templ.SafeURL(URLCheckin(c.Atividade.ID)) } class="ml-auto" { c.atributosFormCheckin()... }>
 				<input type="hidden" name="acao" value={ AcaoDefinir }/>
 				<input type="hidden" name="feito" value={ c.feitoDesejado() }/>
 				<input type="hidden" name="data" value={ c.Dia.String() }/>
@@ -276,45 +276,118 @@ templ corpoCard(c cardHoje) {
 		}
 	>
 		<span class="block font-semibold break-words">{ c.Atividade.Nome }</span>
-		<span id={ idProgresso(c.Atividade.ID) } class="progresso-card block w-fit max-w-full text-sm font-medium text-texto-secundario tabular-nums">{ c.progresso() }</span>
-		// Sempre presente (vazio sem detalhe): é alvo do aria-describedby dos
-		// botões, que ficam no lugar quando o corpo é trocado.
-		<span id={ idDetalhe(c.Atividade.ID) } class="block text-sm text-texto-suave tabular-nums">{ c.detalhe() }</span>
-		if v, m, ok := c.barra(); ok {
-			<span class="mt-2 block max-w-48">
-				@BarraProgresso(v, m)
+		// O selo divide a linha da barra ou, onde nunca há barra (Sim/não diário
+		// e de Dias fixos), a do progresso (#127). A ordem de leitura é sempre
+		// progresso, detalhe, selo, dica.
+		if c.linhaDaBarra() {
+			@progressoCard(c)
+			@detalheCard(c)
+			<span class="mt-1 block @container">
+				<span class="linha-sequencia">
+					// Sem barra (Dias fixos fora do dia, sem registro), o lugar dela fica
+					// depois do selo.
+					if v, m, ok := c.barra(); ok {
+						<span class="barra-sequencia">
+							@BarraProgresso(v, m)
+						</span>
+					} else {
+						<span class="barra-sequencia order-last"></span>
+					}
+					<span class={ "vaga-selo", templ.KV("vaga-selo-dias", c.Meta.Modo == domain.MetaDiaria) }>
+						@seloSequencia(c)
+					</span>
+				</span>
 			</span>
+		} else {
+			<span class="block @container">
+				// -mr-2: a linha usa também o respiro do corpo, para "Hoje: pendente"
+				// caber ao lado de "1000 seguidos" com coroa em 390 px.
+				<span class="linha-sequencia -mr-2">
+					@progressoCard(c)
+					@seloSequencia(c)
+				</span>
+			</span>
+			@detalheCard(c)
 		}
-		@seloSequencia(c)
+		@dicaSequencia(c)
 	</a>
 }
 
+templ progressoCard(c cardHoje) {
+	<span id={ idProgresso(c.Atividade.ID) } class="progresso-card block w-fit max-w-full text-sm font-medium text-texto-secundario tabular-nums">
+		@textoReservado(c.maiorTexto()) {
+			if curto := c.progressoCurto(); curto != "" {
+				<span class="texto-inteiro">{ c.progresso() }</span>
+				<span class="texto-curto" aria-hidden="true">{ curto }</span>
+			} else {
+				{ c.progresso() }
+			}
+		}
+	</span>
+}
+
+// detalheCard: sempre presente (vazio sem detalhe): é alvo do
+// aria-describedby dos botões, que ficam no lugar quando o corpo é trocado.
+templ detalheCard(c cardHoje) {
+	<span id={ idDetalhe(c.Atividade.ID) } class="block text-sm text-texto-suave tabular-nums">
+		@textoReservado(c.maiorDetalhe()) {
+			if d := c.detalhe(); d != "" {
+				{ d }
+			} else if s := c.semRegistro(); s != "" {
+				<span aria-hidden="true">{ s }</span>
+			}
+		}
+	</span>
+}
+
+// textoReservado dá ao texto a altura do maior que ele pode ter depois de um
+// registro (#127). O maior só existe no CSS (::after invisível): não entra no
+// nome acessível.
+templ textoReservado(maior string) {
+	if maior == "" {
+		{ children... }
+	} else {
+		<span class="reserva-texto" data-maior={ maior }>
+			<span>
+				{ children... }
+			</span>
+		</span>
+	}
+}
+
 // seloSequencia é o selo de sequência do card (RF-10): flame + "12 dias";
-// neutro e com a dica "faça hoje para manter" em risco; coroa quando a
-// sequência é o recorde (> 1); "Comece hoje" sem destaque quando 0; nada em
-// Sem meta (lá o detalhe já diz "N dias neste mês"). Em dia passado, só o
-// selo: a sequência é a atual, e as dicas falam do que fazer hoje.
+// neutro em risco; coroa quando a sequência é o recorde (> 1). Nada com
+// sequência 0 nem em Sem meta (lá o detalhe já diz "N dias neste mês"). Em
+// dia passado, a sequência ainda é a atual.
 templ seloSequencia(c cardHoje) {
 	if texto := c.selo(); texto != "" {
-		<span class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-texto-suave">
-			@Selo(c.varianteSelo()) {
-				@IconeFlame("size-3.5")
-				<span class="sr-only">Sequência:</span>
-				{ texto }
-				if c.Sequencia.NoRecorde() {
-					@IconeCrown("size-3.5")
-					<span class="sr-only">, recorde</span>
-				}
+		@Selo(c.varianteSelo()) {
+			@IconeFlame("size-3.5")
+			<span class="sr-only">Sequência:</span>
+			{ texto }
+			if c.Sequencia.NoRecorde() {
+				@IconeCrown("size-3.5")
+				<span class="sr-only">, recorde</span>
 			}
+		}
+	}
+}
+
+// dicaSequencia é a dica do que fazer hoje ("Comece hoje", "faça hoje para
+// manter"), numa linha própria de altura reservada em todo card que pode tê-la.
+// Nunca em dia passado.
+templ dicaSequencia(c cardHoje) {
+	if c.podeTerDica() {
+		<span class="mt-1 block min-h-4 text-xs text-texto-suave">
 			if r := c.risco(); r != "" {
-				// O separador dá o nome acessível do link "20 dias, faça
-				// hoje para manter" (sem ele, "20 diasfaça…").
+				// O separador dá o nome acessível do link "20 dias, faça hoje
+				// para manter" (sem ele, "20 diasfaça…").
 				<span class="sr-only">, </span>
 				<span>{ r }</span>
+			} else if c.Sequencia.ComeceHoje() {
+				Comece hoje
 			}
 		</span>
-	} else if c.EhHoje && c.Sequencia.ComeceHoje() {
-		<span class="mt-2 block text-xs text-texto-suave">Comece hoje</span>
 	}
 }
 
@@ -339,7 +412,8 @@ templ campoVoltar(c cardHoje) {
 
 // menos é o [−] da Contagem: só com total > 0 (RF-08); tira sempre 1
 // (RN-05), qualquer que seja o passo do botão principal (piso 0). O <span> de
-// id estável é trocado por OOB.
+// id estável é trocado por OOB. Com total 0, o lugar dele fica reservado: sem
+// isso, o [−] que surge estreita o corpo do card ou quebra a linha de ações.
 templ menos(c cardHoje, oob bool) {
 	<span
 		id={ idMenos(c.Atividade.ID) }
@@ -356,6 +430,8 @@ templ menos(c cardHoje, oob bool) {
 					@IconeMinus("size-5")
 				</button>
 			</form>
+		} else {
+			<span class="size-11"></span>
 		}
 	</span>
 }
