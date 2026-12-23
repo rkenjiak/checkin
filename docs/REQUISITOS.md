@@ -121,7 +121,9 @@ navegador do PC.
 | Registro offline | Q8 |
 | Fuso por usuário | Q10; domínio já preparado (`hoje` como parâmetro) |
 | Cor por atividade | Feita na 1.1.0, CI-30 ([IDENTIDADE_VISUAL.md](IDENTIDADE_VISUAL.md#10-cores-por-atividade-v11)) |
-| Exportar CSV/JSON; excluir conta pela interface | v1.1 (primeiro item pós-1.0). Até lá, o administrador apaga pelo banco; a Conta explica como pedir |
+| Exportar os dados em JSON | Feito na 1.2.0 (RF-17, [#86](https://github.com/rkenjiak/checkin/issues/86)) |
+| Exportar os check-ins em CSV | [#131](https://github.com/rkenjiak/checkin/issues/131), sem versão marcada |
+| Excluir conta pela interface | Continua fora. O administrador apaga pelo banco; a Conta explica como pedir |
 | Seletor manual de tema | Escuro só automático |
 | Notas no check-in; horário de cada registro | O modelo guarda o total do dia (decisão consciente) |
 | Lembretes/notificações, compartilhamento, ranking, gamificação, gráficos | Fora (✅ desde o rascunho) |
@@ -278,7 +280,7 @@ navegador do PC.
 
 ### RF-14 Conta e Sobre
 
-- `/conta`: nome, e-mail, "Semana de segunda a domingo", "Horário de Brasília", "Versão x.y.z (abc1234)" (a mesma fonte do `/health`), link "Novidades" (changelog), link "Assistentes de IA" (`/conta/assistentes`), "Para apagar sua conta e seus dados, fale com o administrador.", "Como instalar" (só fora do modo standalone) e **Sair**.
+- `/conta`: nome, e-mail, "Semana de segunda a domingo", "Horário de Brasília", "Versão x.y.z (abc1234)" (a mesma fonte do `/health`), link "Novidades" (changelog), link "Assistentes de IA" (`/conta/assistentes`), botão "Baixar meus dados" (RF-17), "Para apagar sua conta e seus dados, fale com o administrador.", "Como instalar" (só fora do modo standalone) e **Sair**.
 
 ### RF-15 Administração (e-mails autorizados)
 
@@ -304,6 +306,17 @@ Contrato técnico completo em [MCP.md](MCP.md).
 - **Dado** uma chamada de `registrar_checkin` ou `corrigir_dia`, **então** aplica as mesmas validações da web (`internal/domain`), devolve `total_anterior`, `total_novo`, progresso formatado em pt-BR, sequência e eventos de celebração serena.
 - **Dado** qualquer interação via MCP, **então** datas, cumprimento, sequência e recorde vêm calculados pelo servidor em `America/Sao_Paulo`, com vocabulário neutro e `instructions` reforçando o princípio **P2 (Sem culpa)**.
 - A tela `/conta/assistentes` funciona integralmente sem JS (copiar é melhoria progressiva em `app.js`).
+
+### RF-17 Baixar meus dados (1.2.0)
+
+Formato completo em [ARQUITETURA.md](ARQUITETURA.md#baixar-meus-dados).
+
+- **Dado** a Conta, **quando** a pessoa toca "Baixar meus dados", **então** baixa `checkin-dados-AAAA-MM-DD.json` (data de São Paulo) com a conta, todas as atividades (também as arquivadas), as metas anteriores, todos os check-ins (inclusive os de valor 0) e os dados das chaves de conexão. Funciona sem JS.
+- O arquivo diz a versão do formato e quando foi gerado, e usa a unidade da pessoa (5,2 km é `5.2`).
+- Nunca entram a chave de conexão, o hash ou o final dela, nem a lista de e-mails autorizados.
+- **Dado** qualquer parâmetro no pedido, **então** saem só os dados de quem está na sessão. Uma chave de assistente não dá acesso ao arquivo.
+- **Dado** um erro ao gerar, **então** aparece uma página de erro com a volta para a Conta; nunca um arquivo pela metade.
+- Tabela ou coluna nova no banco exige decidir se ela entra no arquivo (um teste cobra).
 
 ## 8. Regras de negócio
 
@@ -462,7 +475,7 @@ Todos viram casos de tabela em `internal/domain`.
 | RNF-03 | Interface, mensagens e código em português | ✅ |
 | RNF-04 | Check-in completo < 1 s em 4G; servidor < 200 ms por página; Hoje e `ver_dia` com **≤ 3 consultas** SQL e zero N+1 (atividades, registros, metas anteriores); tool MCP < 1 s em instância quente | ✅ |
 | RNF-05 | Segurança: login obrigatório em produção, CSRF, cookies seguros, CSP `'self'` sem inline, `allowEval: false` no htmx; chaves MCP guardadas apenas como hash SHA-256 e nunca em URL ou log | ✅ |
-| RNF-06 | Privacidade: guardar só e-mail, nome, os dados de atividades e o hash das chaves de conexão; avisar quando um assistente externo é conectado | ✅ |
+| RNF-06 | Privacidade: guardar só e-mail, nome, os dados de atividades e o hash das chaves de conexão; avisar quando um assistente externo é conectado; a pessoa baixa tudo o que o app guarda dela (RF-17), e o conteúdo nunca vai para o log | ✅ |
 | RNF-07 | Backup simples (Turso ou `.dump`), restauração testada antes da 1.0 | ✅ |
 | RNF-08 | Acessível: WCAG AA (texto ≥ 4,5:1, não-texto ≥ 3:1), rótulos, teclado e leitor de tela; estado nunca só por cor | ✅ |
 | RNF-09 | Tudo funciona sem JavaScript; o JS só melhora | ✅ |
@@ -496,4 +509,6 @@ a migração inicial não se reescreve. Como os dados da 0.1.0 são só de teste
 | 0.6.0 | **Assistentes de IA (MCP)**: camada de aplicação compartilhada, chaves em `/conta/assistentes` e servidor `/mcp` | [CI-33–CI-37](BACKLOG.md#060--assistentes-mcp) |
 | 0.7.0 | Polimento: offline mínimo, fonte, acessibilidade e desempenho (web + MCP) | [CI-25–CI-28](BACKLOG.md#070--polimento) |
 | 1.0.0 | MVP (web + MCP) completo e com o uso real aceito pelo dono (próxima versão) | [CI-29](BACKLOG.md#100--lançamento) |
-| 1.1.0 | Cor por atividade; depois exportar CSV/JSON, CRUD/melhorias MCP, ordem manual (se Q5 pedir) | [CI-30](BACKLOG.md#110--depois-do-mvp) |
+| 1.1.0 | Cor por atividade | [CI-30](BACKLOG.md#110--depois-do-mvp) |
+| 1.2.0 | Baixar meus dados em JSON (RF-17) | [#86](BACKLOG.md#120--seus-dados) |
+| Depois | CSV dos check-ins, CRUD/melhorias MCP, ordem manual (se Q5 pedir) | [BACKLOG.md](BACKLOG.md#roadmap) |

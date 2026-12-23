@@ -16,3 +16,9 @@ ON CONFLICT (email) DO UPDATE
         atualizado_em = excluded.atualizado_em,
         ultimo_login_em = excluded.ultimo_login_em
 RETURNING *;
+
+-- name: ExportarConta :one
+-- Baixar meus dados: a conta como vai para o arquivo (sem o id).
+SELECT email, nome, criado_em, atualizado_em, ultimo_login_em
+FROM usuarios
+WHERE id = @usuario_id;

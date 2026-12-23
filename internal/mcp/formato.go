@@ -1,34 +1,15 @@
 package mcp
 
 import (
-	"strconv"
-	"time"
-
 	"checkin/internal/domain"
+	"checkin/internal/formato"
 )
 
-// numero é um valor em centésimos que vai para o JSON como número humano
-// (250, 5.2, 8.55): os centésimos do armazenamento nunca vazam (docs/MCP.md
-// §1) e o texto é montado sem passar por float64.
-type numero domain.Centesimos
-
-// MarshalJSON escreve a parte inteira e, se houver, a fração sem zeros à
-// direita.
-func (n numero) MarshalJSON() ([]byte, error) {
-	c := int64(n)
-	var b []byte
-	if c < 0 {
-		b, c = append(b, '-'), -c
-	}
-	b = strconv.AppendInt(b, c/100, 10)
-	if f := c % 100; f != 0 {
-		b = append(b, '.', byte('0'+f/10))
-		if f%10 != 0 {
-			b = append(b, byte('0'+f%10))
-		}
-	}
-	return b, nil
-}
+// numero e meta são as formas comuns às saídas do app (internal/formato).
+type (
+	numero = formato.Numero
+	meta   = formato.Meta
+)
 
 // calendario é o "agora" do servidor em São Paulo (RN-01), em toda resposta:
 // a LLM nunca calcula datas pelo relógio dela.
@@ -50,61 +31,18 @@ func calendarioDe(hoje domain.Data) calendario {
 	}
 }
 
-// meta é o objeto discriminado de meta (docs/MCP.md §6): só os campos do
-// modo, sem bitmask nem null.
-type meta struct {
-	Modo        domain.ModoMeta `json:"modo"`
-	AlvoDia     *numero         `json:"alvo_dia,omitempty"`
-	VezesSemana int             `json:"vezes_semana,omitempty"`
-	DiasSemana  []string        `json:"dias_semana,omitempty"`
-}
-
-// siglasDia são os dias em ASCII, de segunda a domingo.
-var siglasDia = map[time.Weekday]string{
-	time.Monday: "seg", time.Tuesday: "ter", time.Wednesday: "qua", time.Thursday: "qui",
-	time.Friday: "sex", time.Saturday: "sab", time.Sunday: "dom",
-}
-
+// metaDe é a meta sem o alvo no Sim/não, onde ele é sempre "feito".
 func metaDe(t domain.TipoRegistro, m domain.Meta) meta {
-	out := meta{Modo: m.Modo}
-	if m.Modo == domain.MetaSemMeta {
-		return out
-	}
-	if t != domain.TipoSimNao {
-		alvo := numero(m.AlvoDia)
-		out.AlvoDia = &alvo
-	}
-	switch m.Modo {
-	case domain.MetaSemanal:
-		out.VezesSemana = m.VezesSemana
-	case domain.MetaDiasFixos:
-		out.DiasSemana = []string{}
-		for _, d := range domain.DiasDaSemana {
-			if m.DiasSemana.Tem(d) {
-				out.DiasSemana = append(out.DiasSemana, siglasDia[d])
-			}
-		}
+	out := formato.MetaDe(m)
+	if t == domain.TipoSimNao {
+		out.AlvoDia = nil
 	}
 	return out
 }
 
-// unidade é a unidade exibida (Contagem sem unidade: "vezes"); nil em
-// Sim/não.
-func unidade(a domain.Atividade) *string {
-	if a.Tipo == domain.TipoSimNao {
-		return nil
-	}
-	u := a.UnidadeExibida()
-	return &u
-}
+func unidade(a domain.Atividade) *string { return formato.Unidade(a) }
 
-func valoresRapidos(a domain.Atividade) []numero {
-	out := make([]numero, len(a.ValoresRapidos))
-	for i, v := range a.ValoresRapidos {
-		out[i] = numero(v)
-	}
-	return out
-}
+func valoresRapidos(a domain.Atividade) []numero { return formato.ValoresRapidos(a) }
 
 // total é o total do dia: bool no Sim/não, número nos demais.
 func total(t domain.TipoRegistro, v domain.Centesimos) any {

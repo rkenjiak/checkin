@@ -65,6 +65,7 @@ const (
 	URLHoje       = "/"
 	URLAtividades = "/atividades"
 	URLConta      = "/conta"
+	URLDados      = "/conta/dados" // POST: Baixar meus dados
 	URLNova       = "/atividades/nova"
 )
 

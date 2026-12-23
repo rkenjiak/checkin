@@ -135,3 +135,30 @@ WHERE a.usuario_id = @usuario_id
       WHERE p.atividade_id = a.id AND p.valor > 0
         AND p.data >= CAST(@inicio AS TEXT) AND p.data <= CAST(@fim AS TEXT))
 ORDER BY a.nome_chave, a.id;
+
+-- name: ExportarAtividades :many
+-- Baixar meus dados: todas as atividades (ativas e arquivadas) com as metas
+-- anteriores (como ListarAtividadesComMetas) e todos os check-ins, inclusive
+-- os de valor 0, num comando so: sem N+1 e sem transacao (Turso). A ordem das
+-- duas listas e feita em Go.
+-- Cada check-in vai compacto, porque o servidor libSQL recusa resposta acima
+-- de 10 MB: [dias desde 2000-01-01, valor, segundos de atualizado_em desde a
+-- meia-noite UTC do dia]. 10957 = dias de 1970-01-01 a 2000-01-01; 2451544.5 =
+-- julianday('2000-01-01').
+SELECT sqlc.embed(a),
+       CAST(coalesce((
+           SELECT json_group_array(json_array(m.id, m.desde, m.ate, m.modo_meta, m.alvo_dia, m.vezes_semana, m.dias_semana))
+           FROM metas_anteriores AS m
+           WHERE m.atividade_id = a.id
+       ), '[]') AS TEXT) AS metas_anteriores,
+       CAST(coalesce((
+           SELECT json_group_array(json_array(
+               CAST(julianday(c.data) - 2451544.5 AS INTEGER),
+               c.valor,
+               c.atualizado_em / 1000 - CAST(julianday(c.data) - 2451544.5 + 10957 AS INTEGER) * 86400))
+           FROM checkins_dia AS c
+           WHERE c.atividade_id = a.id
+       ), '[]') AS TEXT) AS checkins
+FROM atividades AS a
+WHERE a.usuario_id = @usuario_id
+ORDER BY a.nome_chave, a.id;

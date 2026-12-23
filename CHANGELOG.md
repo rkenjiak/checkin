@@ -14,6 +14,10 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ## [Não lançado]
 
+### Adicionado
+
+- **Baixar meus dados**: na Conta, um toque baixa um arquivo com tudo o que o CheckIn guarda sobre você: sua conta, as atividades (também as arquivadas), as metas que você já teve, todos os check-ins e as conexões com assistentes. As chaves de conexão não vão no arquivo. Ele tem dados pessoais: guarde num lugar seguro.
+
 ## [1.1.0] - 2026-12-22
 
 ### Adicionado

@@ -69,6 +69,52 @@ func (q *Queries) CriarTokenAPI(ctx context.Context, arg CriarTokenAPIParams) (C
 	return i, err
 }
 
+const exportarTokensAPI = `-- name: ExportarTokensAPI :many
+SELECT nome, escopo, criado_em, expira_em, ultimo_uso_em
+FROM tokens_api
+WHERE usuario_id = ?1
+ORDER BY criado_em DESC, id DESC
+`
+
+type ExportarTokensAPIRow struct {
+	Nome        string
+	Escopo      string
+	CriadoEm    int64
+	ExpiraEm    sql.NullInt64
+	UltimoUsoEm sql.NullInt64
+}
+
+// Baixar meus dados: so os metadados das chaves, inclusive as vencidas.
+// Nem o hash nem o sufixo saem do banco.
+func (q *Queries) ExportarTokensAPI(ctx context.Context, usuarioID int64) ([]ExportarTokensAPIRow, error) {
+	rows, err := q.db.QueryContext(ctx, exportarTokensAPI, usuarioID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ExportarTokensAPIRow{}
+	for rows.Next() {
+		var i ExportarTokensAPIRow
+		if err := rows.Scan(
+			&i.Nome,
+			&i.Escopo,
+			&i.CriadoEm,
+			&i.ExpiraEm,
+			&i.UltimoUsoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listarTokensAPI = `-- name: ListarTokensAPI :many
 SELECT id, usuario_id, nome, sufixo, escopo, expira_em, ultimo_uso_em, criado_em
 FROM tokens_api

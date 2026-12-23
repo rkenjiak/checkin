@@ -33,6 +33,7 @@ var icones = map[string]func(string) templ.Component{
 	"archive":       IconeArchive,
 	"trash-2":       IconeTrash2,
 	"wifi-off":      IconeWifiOff,
+	"download":      IconeDownload,
 }
 
 func TestIcones(t *testing.T) {
