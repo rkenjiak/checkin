@@ -163,6 +163,11 @@ func TestCSS_TextoGrandeEFocoVisivel(t *testing.T) {
 		{"body", "overflow-wrap:break-word"},
 		{".numeros", "grid-template-columns:repeat(auto-fit,minmax(min(100%,5.5rem),1fr))"},
 		{".numero-rotulo", "overflow-wrap:break-word"},
+		// Hoje (#127): com fonte grande o botão desce; o selo nunca fica sob ele.
+		{".card-hoje", "flex-wrap:wrap"},
+		{".card-hoje-corpo", "flex-basis:calc(var(--spacing) * 40)"},
+		// O maior texto reserva a altura sem entrar no nome acessível.
+		{".reserva-texto:after", "visibility:hidden"},
 	}
 	for _, c := range casos {
 		if d := declaracoes(c.seletor); !strings.Contains(d, c.quer) {

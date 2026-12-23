@@ -14,6 +14,11 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ## [Não lançado]
 
+### Corrigido
+
+- **Os cards da Hoje não saem mais do lugar quando você registra**: marcar, somar, subtrair ou desfazer não empurra mais os cards de baixo, em hoje e nos dias passados. Dá para registrar vários seguidos sem errar o próximo. Para isso, a sequência agora fica ao lado da barra ou do progresso, e a dica ("faça hoje para manter") ganhou uma linha só dela.
+- **Com letra grande, o botão de marcar não cobre mais a sequência**: quando não cabe ao lado do texto, ele desce para a linha de baixo, e o nome da atividade não se parte mais em pedaços.
+
 ## [1.1.0] - 2026-12-22
 
 ### Adicionado

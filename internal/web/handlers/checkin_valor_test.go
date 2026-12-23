@@ -42,7 +42,7 @@ func TestCheckin_ContagemSemValoresRapidos(t *testing.T) {
 	pagina := esperarStatus(t, a.req("GET", "/", nil, opcoes{}), http.StatusOK)
 	contem(t, pagina, "0 de 8 copos", `aria-label="Adicionar 1 a Copos"`, `aria-describedby="progresso-`+id+` detalhe-`+id+`"`,
 		`>+1</button>`, `name="acao" value="somar"`, `name="valor" value="1"`,
-		`hx-target="#corpo-`+id+`"`, `hx-sync="closest article:queue all"`, `<span id="menos-`+id+`" class="contents"></span>`)
+		`hx-target="#corpo-`+id+`"`, `hx-sync="closest article:queue all"`, `<span id="menos-`+id+`" class="contents"><span class="size-11"></span></span>`) // o lugar do [−] fica reservado (#127)
 	naoContem(t, pagina, `name="acao" value="subtrair"`, "/registrar") // sem [−] com 0; sem [⋯] sem valores rápidos
 
 	for range 3 {
@@ -71,8 +71,8 @@ func TestCheckin_ContagemSemValoresRapidos(t *testing.T) {
 		t.Errorf("o [−] não pode deixar negativo: %d", v)
 	}
 	corpo = esperarStatus(t, a.req("POST", urlCheckin(at), formValor("subtrair", "1", dia15), opcoes{htmx: true}), http.StatusOK)
-	contem(t, corpo, `<span id="menos-`+id+`" class="contents" hx-swap-oob="true"></span>`) // [−] some com 0
-	naoContem(t, corpo, `hx-swap-oob="beforeend:#avisos"`, "−1", "Desfazer")                // nada tirado: nenhum aviso
+	contem(t, corpo, `<span id="menos-`+id+`" class="contents" hx-swap-oob="true"><span class="size-11"></span></span>`) // [−] some com 0; o lugar fica
+	naoContem(t, corpo, `hx-swap-oob="beforeend:#avisos"`, "−1", "Desfazer", `value="subtrair"`)                         // nada tirado: nenhum aviso
 }
 
 // RF-03: Contagem "Questões" com valores rápidos 5 e 10 → [−] [+5] [⋯]; o
@@ -223,7 +223,7 @@ func TestHoje_ProgressoPorModo(t *testing.T) {
 		return pagina[ini : ini+fim]
 	}
 	contem(t, card(sexta), "Próxima: sex")
-	naoContem(t, card(sexta), "<progress", "0 de 5 km")
+	naoContem(t, card(sexta), "<progress", ">0 de 5 km")  // o maior texto (data-maior) é "50 de 5 km ✓"
 	contem(t, card(extra), "300 de 1.000 m", "<progress") // registrou fora do dia: mostra o total
 	contem(t, card(terca), "4 de 10 páginas", "<progress")
 	contem(t, card(semana), "1 de 3 nesta semana", "Hoje: 3 de 10 vezes")

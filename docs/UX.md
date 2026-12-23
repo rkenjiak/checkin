@@ -15,7 +15,7 @@
 3. **Tudo funciona sem JS.** Todo controle é um `<a>` ou um `<form method="post">`;
    o htmx só troca o pedaço da página.
 4. **Nada muda de lugar sob o dedo.** O card marcado fica onde está; nada é
-   inserido acima dos cards.
+   inserido acima dos cards, e um registro não muda a altura do card (§3.1).
 5. **Sem culpa.** Não cumprido é cinza com traço; vermelho só para erro e exclusão.
 
 ## 2. Navegação
@@ -99,6 +99,21 @@ Convenções dos wireframes: `○` check vazio · `●` feito · `▰▱` barra 
 - Selo da sequência: sempre a sequência atual. As dicas ("Comece hoje", "faça hoje
   para manter", "faltam 2 até domingo") só aparecem em hoje; em dia passado fica só o
   selo, inclusive no card devolvido pelo check-in e pelo Desfazer.
+- **Ordem no card**: nome → progresso → detalhe → barra e selo → dica. Sem barra
+  (Sim/não diário e de Dias fixos), o selo fica ao lado do progresso. A dica tem
+  linha própria. O leitor de tela segue a mesma ordem.
+- **Altura fixa**: marcar, somar, subtrair e desfazer não mudam a altura do card nem
+  a largura da barra. O lugar do selo, da dica (só em hoje), do detalhe, da barra e do
+  `[−]` já existe antes do toque; vazio, nada é anunciado. Vale com a fonte padrão.
+- **Sim/não no X por semana**: sem registro no dia, a linha do "Feito hoje" mostra
+  "Sem registro hoje" ("Sem registro em 16/12" em dia passado), só visual
+  (`aria-hidden`): o botão já anuncia o estado.
+- **Card estreito** (360 px): ao lado do selo, "Hoje: pendente" aparece como "Pendente" e
+  "Feito em 16/12" como "Feito"; o leitor de tela continua com o texto inteiro. A barra
+  vai até 128 px no celular e 192 px no PC; se sobrar menos de 44 px para ela, o selo
+  fica sempre na linha de baixo.
+- **Fonte grande**: no Sim/não, quando não cabe ao lado do texto, o botão desce para uma
+  linha própria, à direita. Depende só da largura e da fonte, nunca do estado.
 - Período no card: "2 de 3 nesta semana" e "9 dias neste mês" na semana e no mês
   atuais; em dia de semana anterior, "2 de 3 na semana"; de mês anterior, "9 dias no
   mês". Semana (segunda a domingo) e mês são independentes.
@@ -110,7 +125,7 @@ Convenções dos wireframes: `○` check vazio · `●` feito · `▰▱` barra 
 | Tipo | Ação no card | Progresso |
 |---|---|---|
 | Sim/não | círculo 56 px `aria-pressed` | "Feito hoje" / "2 de 3 nesta semana" / "Hoje: pendente" |
-| Contagem | `[−]` (só com total > 0) + `[+1]` ou `[+1º valor rápido]` + `[⋯]` se houver valores rápidos | "3 de 8 copos" + barra |
+| Contagem | `[−]` (só com total > 0; o lugar fica reservado) + `[+1]` ou `[+1º valor rápido]` + `[⋯]` se houver valores rápidos | "3 de 8 copos" + barra |
 | Quantidade | `[+1º valor rápido]` + `[⋯]`; sem valores rápidos: campo + `[Adicionar]` | "1.250 de 2.000 ml" + barra |
 | Sem meta | igual ao tipo, sem barra | "Hoje: 3 copos" · "9 dias neste mês" |
 
@@ -125,21 +140,26 @@ Convenções dos wireframes: `○` check vazio · `●` feito · `▰▱` barra 
 │ ┌──────────────────────────────────┐ │
 │ │ Academia                   ╭───╮ │ │
 │ │ 2 de 3 nesta semana        │ ○ │ │ │
-│ │ ▰▰▱  ♨ 3 semanas           ╰───╯ │ │
+│ │ Sem registro hoje          ╰───╯ │ │
+│ │ ▰▰▰▰▱▱  ♨ 3 semanas              │ │
+│ │ falta 1 até domingo              │ │
 │ └──────────────────────────────────┘ │
 │ ┌──────────────────────────────────┐ │
 │ │ Beber água                       │ │
-│ │ 1.250 de 2.000 ml  ♨ 12          │ │
-│ │ ▰▰▰▰▰▰▱▱▱▱     [+250 ml]  [⋯]    │ │
+│ │ 1.250 de 2.000 ml                │ │
+│ │ ▰▰▰▱▱  ♨ 12 dias [+250 ml]  [⋯]  │ │
+│ │ faça hoje para manter            │ │
 │ └──────────────────────────────────┘ │
 │ ┌──────────────────────────────────┐ │
 │ │ Questões de concurso             │ │
 │ │ 20 de 40 questões                │ │
-│ │ ▰▰▰▰▰▱▱▱▱▱   [−]  [+5]  [⋯]      │ │
+│ │ ▰▰▰▱▱▱           [−]  [+5]  [⋯]  │ │
+│ │ Comece hoje                      │ │
 │ └──────────────────────────────────┘ │
 │ ┌──────────────────────────────────┐ │
-│ │ Meditar ✓  Feito hoje      ╭───╮ │ │
-│ │ ♨ 21 dias                  │ ● │ │ │
+│ │ Meditar                    ╭───╮ │ │
+│ │ Feito hoje  ♨ 21 dias      │ ● │ │ │
+│ │                            ╰───╯ │ │
 │ └──────────────────────────────────┘ │
 │ ▸ Fora de hoje (2)                   │
 │ + Nova atividade                     │
@@ -161,13 +181,23 @@ Convenções dos wireframes: `○` check vazio · `●` feito · `▰▱` barra 
 │           Quarta, 16 de dezembro                                       │
 │        PARA HOJE                                        2 de 5 feitas  │
 │        ┌──────────────────────────────────────────────────────────┐    │
-│        │ Academia      2 de 3 nesta semana  ▰▰▱  ♨ 3 semanas   ○  │    │
+│        │ Academia                                                 │    │
+│        │ 2 de 3 nesta semana                                      │    │
+│        │ Sem registro hoje                                     ○  │    │
+│        │ ▰▰▰▰▱▱  ♨ 3 semanas                                      │    │
+│        │ falta 1 até domingo                                      │    │
 │        └──────────────────────────────────────────────────────────┘    │
 │        ┌──────────────────────────────────────────────────────────┐    │
-│        │ Beber água    1.250 de 2.000 ml ▰▰▰▱ ♨ 12  [+250 ml] [⋯] │    │
+│        │ Beber água                                               │    │
+│        │ 1.250 de 2.000 ml                                        │    │
+│        │ ▰▰▰▰▱▱  ♨ 12 dias                        [+250 ml]  [⋯]  │    │
+│        │ faça hoje para manter                                    │    │
 │        └──────────────────────────────────────────────────────────┘    │
 │        ┌──────────────────────────────────────────────────────────┐    │
-│        │ Questões      20 de 40 questões ▰▰▱▱     [−] [+5] [⋯]    │    │
+│        │ Questões                                                 │    │
+│        │ 20 de 40 questões                                        │    │
+│        │ ▰▰▰▱▱▱                                 [−]  [+5]  [⋯]    │    │
+│        │ Comece hoje                                              │    │
 │        └──────────────────────────────────────────────────────────┘    │
 │        ▸ Fora de hoje (2)                                              │
 │                                              ┌──────────────────────┐  │
