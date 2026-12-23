@@ -1,6 +1,8 @@
 package views
 
 import (
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -131,12 +133,12 @@ func TestSeloSequencia_NomeAcessivel(t *testing.T) {
 		texto := strings.Join(strings.Fields(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(html, "")), " ")
 		return strings.ReplaceAll(texto, " ,", ",") // o leitor de tela não lê o espaço antes da vírgula
 	}
-	texto := nome(cardHoje{CardHoje: c, Dia: hoje, EhHoje: true})
+	texto := nome(novoCardHoje(c, hoje, hoje))
 	if !strings.Contains(texto, "20 dias, faça hoje para manter") {
 		t.Errorf("nome acessível: %q", texto)
 	}
 	// Em dia passado a dica some junto com o separador (#119).
-	texto = nome(cardHoje{CardHoje: c, Dia: hoje.SomarDias(-1)})
+	texto = nome(novoCardHoje(c, hoje.SomarDias(-1), hoje))
 	if !strings.HasSuffix(texto, "Sequência: 20 dias") {
 		t.Errorf("nome acessível em dia passado: %q", texto)
 	}
@@ -149,13 +151,41 @@ func TestSeloSequencia_SemanalFeitoHojeSemComeceHoje(t *testing.T) {
 	a := domain.Atividade{ID: 1, Nome: "Correr", Tipo: domain.TipoSimNao, ModoMeta: domain.MetaSemanal, AlvoDia: 100, VezesSemana: 3}
 	h := domain.MontarHoje([]domain.Atividade{a}, map[int64]domain.Registros{1: {hoje: 100}}, nil, hoje, hoje)
 	c, _ := h.Card(1)
-	html := renderizar(t, CardHoje(cardHoje{CardHoje: c, Dia: hoje, EhHoje: true}))
+	html := renderizar(t, CardHoje(novoCardHoje(c, hoje, hoje)))
 	if strings.Contains(html, "Comece hoje") || !c.Feito {
 		t.Errorf("semanal feito hoje (1 de 3): %s", html)
 	}
 	vazio := domain.MontarHoje([]domain.Atividade{a}, nil, nil, hoje, hoje)
 	c, _ = vazio.Card(1)
-	if html := renderizar(t, CardHoje(cardHoje{CardHoje: c, Dia: hoje, EhHoje: true})); !strings.Contains(html, "Comece hoje") {
+	if html := renderizar(t, CardHoje(novoCardHoje(c, hoje, hoje))); !strings.Contains(html, "Comece hoje") {
 		t.Errorf("semanal sem nada: quero Comece hoje em %s", html)
+	}
+}
+
+// Todo card nasce em novoCardHoje, que exige a data real: um literal em outro
+// lugar deixaria "na semana" e "no mês" no card de hoje sem ninguém notar.
+func TestCardHoje_SoNasceNoConstrutor(t *testing.T) {
+	literal := regexp.MustCompile(`\bcardHoje\{`)
+	var achados []string
+	for _, padrao := range []string{"*.go", "*.templ"} {
+		arquivos, err := filepath.Glob(padrao)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, nome := range arquivos {
+			if strings.HasSuffix(nome, "_test.go") || strings.HasSuffix(nome, "_templ.go") {
+				continue
+			}
+			fonte, err := os.ReadFile(nome)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for range literal.FindAllIndex(fonte, -1) {
+				achados = append(achados, nome)
+			}
+		}
+	}
+	if len(achados) != 1 || achados[0] != "hoje.go" {
+		t.Errorf("cardHoje{…} em %v: quero só o de novoCardHoje, em hoje.go", achados)
 	}
 }

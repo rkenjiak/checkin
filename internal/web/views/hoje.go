@@ -293,11 +293,16 @@ func tituloForaDeHoje(dia, hoje domain.Data) string {
 }
 
 // cardHoje é um card da Hoje com o dia exibido (hoje ou, vindo de uma página
-// aberta ontem, a data que ela mostra).
+// aberta ontem, a data que ela mostra). Crie sempre com novoCardHoje, que
+// preenche o que depende da data real.
 type cardHoje struct {
 	domain.CardHoje
 	Dia    domain.Data
 	EhHoje bool
+	// SemanaAtual e MesAtual: o dia exibido está na semana (segunda a
+	// domingo) e no mês de hoje. São independentes: na virada do mês, um dia
+	// pode ser desta semana e do mês anterior.
+	SemanaAtual, MesAtual bool
 	// Celebrar marca o fragmento do registro que fechou o dia ou a semana
 	// (data-celebrar): só na resposta desse POST, nunca ao carregar a página.
 	Celebrar bool
@@ -305,10 +310,21 @@ type cardHoje struct {
 	Voltar string
 }
 
+// novoCardHoje é o card do dia exibido; hoje é a data real, no fuso do app.
+func novoCardHoje(c domain.CardHoje, dia, hoje domain.Data) cardHoje {
+	return cardHoje{
+		CardHoje:    c,
+		Dia:         dia,
+		EhHoje:      dia == hoje,
+		SemanaAtual: domain.InicioSemana(dia) == domain.InicioSemana(hoje),
+		MesAtual:    domain.InicioMes(dia) == domain.InicioMes(hoje),
+	}
+}
+
 func cardsDe(h domain.Hoje, hoje domain.Data, cs []domain.CardHoje) []cardHoje {
 	out := make([]cardHoje, len(cs))
 	for i, c := range cs {
-		out[i] = cardHoje{CardHoje: c, Dia: h.Dia, EhHoje: h.Dia == hoje}
+		out[i] = novoCardHoje(c, h.Dia, hoje)
 	}
 	return out
 }
@@ -366,6 +382,22 @@ func (c cardHoje) feitoDesejado() string {
 
 func (c cardHoje) feitoNoDia() string { return "Feito " + c.quando() }
 
+// periodoSemana e periodoMes: "nesta semana" e "neste mês" só quando o dia
+// exibido é da semana ou do mês atual; antes disso, "na semana" e "no mês".
+func (c cardHoje) periodoSemana() string {
+	if c.SemanaAtual {
+		return "nesta semana"
+	}
+	return "na semana"
+}
+
+func (c cardHoje) periodoMes() string {
+	if c.MesAtual {
+		return "neste mês"
+	}
+	return "no mês"
+}
+
 // progresso é o texto principal do card (RF-09).
 func (c cardHoje) progresso() string {
 	m := c.Meta
@@ -374,7 +406,7 @@ func (c cardHoje) progresso() string {
 		if c.BatidaAntes {
 			return "Meta da semana batida"
 		}
-		return fmt.Sprintf("%d de %d nesta semana", c.NaSemana, m.VezesSemana)
+		return fmt.Sprintf("%d de %d %s", c.NaSemana, m.VezesSemana, c.periodoSemana())
 	case domain.MetaDiasFixos:
 		if c.Feito && c.simNao() {
 			return c.feitoNoDia()
@@ -428,10 +460,7 @@ func (c cardHoje) detalhe() string {
 		}
 		return c.rotuloDia() + ": " + c.progressoDia()
 	case domain.MetaSemMeta:
-		if c.DiasNoMes == 1 {
-			return "1 dia neste mês"
-		}
-		return fmt.Sprintf("%d dias neste mês", c.DiasNoMes)
+		return fmt.Sprintf("%d %s %s", c.DiasNoMes, plural(c.DiasNoMes, "dia", "dias"), c.periodoMes())
 	}
 	return ""
 }
