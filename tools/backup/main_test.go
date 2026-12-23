@@ -49,7 +49,7 @@ func dumpDeTeste(t *testing.T) string {
 		ler("SELECT 'INSERT INTO goose_db_version VALUES(' || id || ',' || version_id || ',1,' || quote(tstamp) || ')' FROM goose_db_version") + `
 INSERT INTO usuarios VALUES(1,'ana@exemplo.com','Ana; "a" d''água',0,0,NULL);
 INSERT INTO emails_autorizados VALUES(1,'ana@exemplo.com','dono@exemplo.com',0);
-INSERT INTO atividades VALUES(1,1,'Ler','ler','','SIM_NAO','','','DIARIA',100,NULL,NULL,'2026-12-01',NULL,NULL,0,0);
+INSERT INTO atividades VALUES(1,1,'Ler','ler','','SIM_NAO','','','DIARIA',100,NULL,NULL,'2026-12-01',NULL,NULL,0,0,'agua');
 INSERT INTO checkins_dia VALUES(1,'2026-12-01',100,0);
 INSERT INTO checkins_dia VALUES(1,'2026-12-02',100,0);
 INSERT INTO tokens_api VALUES(1,1,'Muse','` + strings.Repeat("a", 64) + `','AAAA','LEITURA',NULL,NULL,0);

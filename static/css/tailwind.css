@@ -61,8 +61,9 @@
   --cor-aviso-texto: oklch(46.5% 0.112 58);       /* #864600 */
   --cor-aviso-borda: oklch(84.5% 0.075 64);       /* #EFC299 decorativa */
 
-  /* Destaque de atividade: no MVP = marca. Cor por atividade na v1.1. */
+  /* Destaque: a marca, ou a cor da atividade dentro de [data-cor] (§1.1). */
   --destaque: var(--cor-marca);
+  --destaque-hover: var(--cor-marca-hover);
   --destaque-suave: var(--cor-marca-suave);
   --destaque-texto: var(--cor-marca-texto);
 
@@ -110,6 +111,121 @@
   }
 }
 
+/* 1.1 Cor por atividade (CI-30): data-cor no card, na página da atividade e nas
+   folhas. Cada slug de domain.Cores tem o bloco claro E o escuro (sem o escuro,
+   a cor clara vazaria). terracota = a marca. */
+[data-cor="terracota"] {
+  --destaque: var(--cor-marca);
+  --destaque-hover: var(--cor-marca-hover);
+  --destaque-suave: var(--cor-marca-suave);
+  --destaque-texto: var(--cor-marca-texto);
+}
+[data-cor="agua"] {
+  --destaque: oklch(52% 0.11 240);                /* #1870A1 */
+  --destaque-hover: oklch(46% 0.099 240);         /* #105E89 */
+  --destaque-suave: oklch(94.8% 0.027 240);       /* #DEF1FF */
+  --destaque-texto: oklch(44% 0.093 240);         /* #115880 */
+}
+[data-cor="indigo"] {
+  --destaque: oklch(50% 0.17 274);                /* #4954C2 */
+  --destaque-hover: oklch(44% 0.153 274);         /* #3B45A5 */
+  --destaque-suave: oklch(94.8% 0.024 274);       /* #E8EDFF */
+  --destaque-texto: oklch(44% 0.145 274);         /* #3C46A1 */
+}
+[data-cor="ameixa"] {
+  --destaque: oklch(48% 0.15 315);                /* #7C3D96 */
+  --destaque-hover: oklch(42% 0.135 315);         /* #68307E */
+  --destaque-suave: oklch(94.8% 0.028 315);       /* #F5E9FB */
+  --destaque-texto: oklch(44% 0.128 315);         /* #6C3882 */
+}
+[data-cor="framboesa"] {
+  --destaque: oklch(52% 0.18 355);                /* #B12B6E */
+  --destaque-hover: oklch(46% 0.162 355);         /* #97215D */
+  --destaque-suave: oklch(94.8% 0.028 355);       /* #FEE7EF */
+  --destaque-texto: oklch(44% 0.153 355);         /* #8E1F57 */
+}
+[data-cor="ocre"] {
+  --destaque: oklch(52% 0.105 92);                /* #7F6604 */
+  --destaque-hover: oklch(46% 0.095 92);          /* #6B5600 */
+  --destaque-suave: oklch(94.8% 0.028 92);        /* #F4EED9 */
+  --destaque-texto: oklch(44% 0.089 92);          /* #645002 */
+}
+[data-cor="turquesa"] {
+  --destaque: oklch(53% 0.09 205);                /* #037A84 */
+  --destaque-hover: oklch(47% 0.08 205);          /* #016770 */
+  --destaque-suave: oklch(94.8% 0.028 205);       /* #D9F4F7 */
+  --destaque-texto: oklch(44% 0.075 205);         /* #005E66 */
+}
+[data-cor="grafite"] {
+  --destaque: oklch(45% 0.02 255);                /* #4E5661 */
+  --destaque-hover: oklch(39% 0.018 255);         /* #3F464F */
+  --destaque-suave: oklch(94.8% 0.006 255);       /* #EBEEF2 */
+  --destaque-texto: oklch(44% 0.02 255);          /* #4B535E */
+}
+[data-cor="esmeralda"] {
+  --destaque: oklch(50% 0.094 175);               /* #017460 */
+  --destaque-hover: oklch(44% 0.083 175);         /* #006150 */
+  --destaque-suave: oklch(94.8% 0.028 175);       /* #DCF4ED */
+  --destaque-texto: oklch(44% 0.082 175);         /* #036150 */
+}
+
+@media (prefers-color-scheme: dark) {
+  [data-cor="terracota"] {
+    --destaque: var(--cor-marca);
+    --destaque-hover: var(--cor-marca-hover);
+    --destaque-suave: var(--cor-marca-suave);
+    --destaque-texto: var(--cor-marca-texto);
+  }
+  [data-cor="agua"] {
+    --destaque: oklch(74% 0.11 240);                /* #65B4E9 */
+    --destaque-hover: oklch(79% 0.099 240);         /* #7DC3F4 */
+    --destaque-suave: oklch(29.5% 0.045 240);       /* #162F41 */
+    --destaque-texto: oklch(81% 0.093 240);         /* #88C9F7 */
+  }
+  [data-cor="indigo"] {
+    --destaque: oklch(71% 0.13 274);                /* #899AF2 */
+    --destaque-hover: oklch(76% 0.117 274);         /* #9AABFB */
+    --destaque-suave: oklch(29.5% 0.045 274);       /* #252B43 */
+    --destaque-texto: oklch(81% 0.094 274);         /* #AEBDFE */
+  }
+  [data-cor="ameixa"] {
+    --destaque: oklch(72% 0.13 315);                /* #C38ADC */
+    --destaque-hover: oklch(77% 0.117 315);         /* #D09DE8 */
+    --destaque-suave: oklch(29.5% 0.045 315);       /* #35263C */
+    --destaque-texto: oklch(81% 0.111 315);         /* #DCABF2 */
+  }
+  [data-cor="framboesa"] {
+    --destaque: oklch(72% 0.15 355);                /* #EC79A9 */
+    --destaque-hover: oklch(77% 0.135 355);         /* #F78EB9 */
+    --destaque-suave: oklch(29.5% 0.045 355);       /* #3E232E */
+    --destaque-texto: oklch(81% 0.121 355);         /* #FF9FC5 */
+  }
+  [data-cor="ocre"] {
+    --destaque: oklch(77% 0.13 92);                 /* #D2B145 */
+    --destaque-hover: oklch(82% 0.117 92);          /* #DFC266 */
+    --destaque-suave: oklch(29.5% 0.045 92);        /* #352C10 */
+    --destaque-texto: oklch(81% 0.111 92);          /* #DBBF68 */
+  }
+  [data-cor="turquesa"] {
+    --destaque: oklch(78% 0.105 205);               /* #57CBD7 */
+    --destaque-hover: oklch(83% 0.095 205);         /* #75D9E5 */
+    --destaque-suave: oklch(29.5% 0.045 205);       /* #083337 */
+    --destaque-texto: oklch(81% 0.089 205);         /* #76D2DC */
+  }
+  [data-cor="grafite"] {
+    --destaque: oklch(74% 0.02 255);                /* #A3ACB8 */
+    --destaque-hover: oklch(79% 0.018 255);         /* #B3BBC6 */
+    --destaque-suave: oklch(29.5% 0.006 255);       /* #2B2D30 */
+    --destaque-texto: oklch(81% 0.02 255);          /* #B8C2CE */
+  }
+  [data-cor="esmeralda"] {
+    --destaque: oklch(72% 0.12 175);                /* #39BDA0 */
+    --destaque-hover: oklch(77% 0.108 175);         /* #5ECBB0 */
+    --destaque-suave: oklch(29.5% 0.045 175);       /* #0F342B */
+    --destaque-texto: oklch(81% 0.102 175);         /* #73D7BD */
+  }
+}
+
 /* 2. Ponte para utilitários. Raios: padrões do Tailwind (lg 8 · xl 12 · 2xl 16 · 3xl 24). */
 @theme inline {
   --color-*: initial;
@@ -150,6 +266,7 @@
   --color-aviso-borda: var(--cor-aviso-borda);
 
   --color-destaque: var(--destaque);
+  --color-destaque-hover: var(--destaque-hover);
   --color-destaque-suave: var(--destaque-suave);
   --color-destaque-texto: var(--destaque-texto);
 
@@ -195,6 +312,12 @@
 
   /* Hoje: corpo do card = link para a atividade; ação à direita (zona do polegar). */
   .card-hoje { @apply flex items-center gap-3; }
+  /* Faixa da cor escolhida, no respiro da esquerda. Em terracota (o padrão), sem faixa. */
+  .card-hoje[data-cor]:not([data-cor="terracota"]) { @apply relative; }
+  .card-hoje[data-cor]:not([data-cor="terracota"])::before {
+    @apply absolute inset-y-4 left-1 w-1 rounded-full bg-destaque;
+    content: "";
+  }
   .card-hoje-corpo { @apply -my-2 -ml-2 block min-h-11 min-w-0 flex-1 rounded-xl p-2 hover:bg-superficie-sutil; }
   /* Contagem e Quantidade: com rótulo longo (ou fonte grande), a área de ação
      desce para a linha de baixo inteira, sem cortar nem encolher os chips. */
@@ -245,7 +368,7 @@
       border border-borda bg-superficie-sutil px-3 text-sm font-semibold tabular-nums text-texto
       transition-colors duration-150 hover:border-destaque hover:bg-destaque-suave hover:text-destaque-texto active:scale-95;
   }
-  .chip-rapido-primario { @apply border-destaque bg-destaque text-sobre-marca hover:bg-marca-hover hover:text-sobre-marca; }
+  .chip-rapido-primario { @apply border-destaque bg-destaque text-sobre-marca hover:bg-destaque-hover hover:text-sobre-marca; }
 
   .campo {
     @apply block min-h-11 w-full rounded-xl border border-borda-forte bg-superficie px-3.5 py-2.5 text-base text-texto
@@ -476,6 +599,12 @@
   /* Chips de dia: círculos de 44 px com 8 px entre si (UX §7); em telas estreitas quebram linha. */
   .dias-semana { @apply flex flex-wrap gap-2; }
   .opcao-dia .opcao-corpo { @apply size-11 rounded-full px-0 py-0; }
+  /* Cor (UX §3.6): amostra com o nome embaixo. A marcada tem borda, fundo e ✓. */
+  .opcao-cor .opcao-corpo { @apply gap-1 border-2 px-1; }
+  .opcao-cor .opcao-entrada:checked + .opcao-corpo { @apply border-destaque bg-destaque-suave text-destaque-texto; }
+  .amostra-cor { @apply grid size-6 place-items-center rounded-full bg-destaque text-sobre-marca forced-color-adjust-none; }
+  .amostra-cor svg { visibility: hidden; }
+  .opcao-entrada:checked + .opcao-corpo .amostra-cor svg { visibility: visible; }
 
   /* Stepper: [−] n [+]. Os botões nascem hidden e o app.js os mostra; sem JS
      fica o campo numérico. */
@@ -485,7 +614,7 @@
   .selo-sucesso  { @apply bg-sucesso-suave text-sucesso-texto; }
   .selo-parcial  { @apply bg-parcial-suave text-parcial-texto; }
   .selo-pendente { @apply bg-pendente-suave text-pendente-texto; }
-  .selo-marca    { @apply bg-marca-suave text-marca-texto; }
+  .selo-marca    { @apply bg-destaque-suave text-destaque-texto; }
 
   /* <progress aria-hidden="true">. Regras -webkit- e -moz- SEPARADAS: um seletor
      inválido derruba a regra inteira, então não podem ser agrupadas. */

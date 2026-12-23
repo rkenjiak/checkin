@@ -120,7 +120,7 @@ navegador do PC.
 | Ordem manual na Hoje | Q5; v1.1 se incomodar |
 | Registro offline | Q8 |
 | Fuso por usuário | Q10; domínio já preparado (`hoje` como parâmetro) |
-| Cor por atividade | v1.1 ([IDENTIDADE_VISUAL.md](IDENTIDADE_VISUAL.md#10-cores-por-atividade-v11)) |
+| Cor por atividade | Feita na 1.1.0, CI-30 ([IDENTIDADE_VISUAL.md](IDENTIDADE_VISUAL.md#10-cores-por-atividade-v11)) |
 | Exportar CSV/JSON; excluir conta pela interface | v1.1 (primeiro item pós-1.0). Até lá, o administrador apaga pelo banco; a Conta explica como pedir |
 | Seletor manual de tema | Escuro só automático |
 | Notas no check-in; horário de cada registro | O modelo guarda o total do dia (decisão consciente) |
@@ -144,7 +144,8 @@ navegador do PC.
 
 ### RF-02 Atividades
 
-- Campos: nome (1–60, obrigatório), descrição (≤ 280), tipo, unidade, valores rápidos, modo de meta, alvo do dia, vezes por semana, dias da semana.
+- Campos: nome (1–60, obrigatório), descrição (≤ 280), tipo, unidade, valores rápidos, modo de meta, alvo do dia, vezes por semana, dias da semana e, desde a 1.1.0, cor.
+- **Cor** (1.1.0): uma das 9 da paleta ([IDENTIDADE_VISUAL.md](IDENTIDADE_VISUAL.md#10-cores-por-atividade-v11)); padrão terracota. Trocar a cor não mexe em meta, sequência nem registros. **Dado** um POST sem cor, **então** a criação usa terracota e a edição mantém a atual; **dado** um valor fora da paleta, **então** 422 no campo e nada muda.
 - Formulário em página própria (`/atividades/nova`, `/atividades/{id}/editar`); campos que não se aplicam somem por CSS `:has()`. Sem suporte (ou sem JS), todos aparecem e o servidor ignora os irrelevantes.
 - **Dado** o formulário, **quando** salva "  Beber   água ", **então** grava "Beber água" e volta para a Hoje (sem JS: 303).
 - **Dado** uma atividade "água" (ativa **ou arquivada**), **quando** cria "ÁGUA", **então** 422 "Você já tem uma atividade com esse nome." (sem diferenciar maiúsculas **nem acentos**, RN-09). Se a existente está arquivada, a mensagem diz isso e leva a Arquivadas.

@@ -524,6 +524,7 @@ CREATE TABLE atividades (
   arquivada_em    INTEGER,                       -- epoch ms; NULL = ativa
   criado_em       INTEGER NOT NULL,
   atualizado_em   INTEGER NOT NULL,
+  cor             TEXT    NOT NULL DEFAULT 'terracota', -- 1.1.0, por ADD COLUMN; slug de domain.Cores
   CHECK ((modo_meta = 'SEM_META')   = (alvo_dia IS NULL)),
   CHECK ((modo_meta = 'SEMANAL')    = (vezes_semana IS NOT NULL)),
   CHECK ((modo_meta = 'DIAS_FIXOS') = (dias_semana IS NOT NULL)),
@@ -532,6 +533,12 @@ CREATE TABLE atividades (
 );
 CREATE UNIQUE INDEX atividades_usuario_nome ON atividades (usuario_id, nome_chave);
 ```
+
+`cor` é a exceção à regra dos enums: slug em minúsculas (o mesmo do `data-cor`) e
+**sem `CHECK`**, porque mudar a paleta exigiria recriar a tabela. O domínio valida
+na escrita, e um slug desconhecido é lido como `terracota`. A migração só
+acrescenta a coluna, com padrão: a 1.0.0, que lista as colunas em todo comando,
+continua lendo e gravando no mesmo banco durante o deploy, sem apagar a cor.
 
 O formato de `valores_rapidos` (lista de inteiros separados por vírgula, sem
 espaços) é validado pelo domínio; o banco só garante que Sim/não não tem nenhum.
@@ -570,7 +577,7 @@ existente = 422 **sem alteração parcial**.
 -- name: AtualizarAtividade :one
 UPDATE atividades SET
   nome = @nome, nome_chave = @nome_chave, descricao = @descricao,
-  tipo = @tipo, unidade = @unidade, valores_rapidos = @valores_rapidos,
+  tipo = @tipo, unidade = @unidade, valores_rapidos = @valores_rapidos, cor = @cor,
   meta_desde = CASE WHEN modo_meta IS NOT @modo_meta OR alvo_dia IS NOT @alvo_dia
                       OR vezes_semana IS NOT @vezes_semana OR dias_semana IS NOT @dias_semana
                     THEN @hoje ELSE meta_desde END,

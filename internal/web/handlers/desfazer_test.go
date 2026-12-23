@@ -144,7 +144,7 @@ func TestCelebrar_SoNoFragmentoQueFechou(t *testing.T) {
 
 	// X por semana: 2 de 2 fecha a semana; o card inteiro (Sim/não) celebra.
 	corpo = esperarStatus(t, a.req("POST", urlCheckin(yoga), formCheckin("1", dia15), opcoes{htmx: true}), http.StatusOK)
-	if !strings.HasPrefix(strings.TrimSpace(corpo), `<article id="atividade-`+itoa(yoga.ID)+`" class="cartao card-hoje" data-celebrar>`) {
+	if !strings.HasPrefix(strings.TrimSpace(corpo), `<article id="atividade-`+itoa(yoga.ID)+`" data-cor="terracota" class="cartao card-hoje" data-celebrar>`) {
 		t.Errorf("o card que fechou a semana deveria ter data-celebrar:\n%s", corpo)
 	}
 	contem(t, avisoDaResposta(t, corpo), "Yoga · feito hoje · Semana cumprida")

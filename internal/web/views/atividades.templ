@@ -244,6 +244,7 @@ templ FormularioAtividade(form FormAtividade) {
 		if form.MetaAtual != "" {
 			<p class="text-sm text-texto-secundario">Meta atual: { form.MetaAtual }</p>
 		}
+		@campoCor(form)
 		<details class="group" open?={ form.descricaoAberta() }>
 			<summary class="alvo cursor-pointer gap-1 rounded-lg font-medium text-marca-texto">
 				@IconeChevronRight("size-5 transition-transform group-open:rotate-90")
@@ -454,6 +455,27 @@ templ campoMeta(form FormAtividade) {
 					Rotulo:    domain.LetraDia(d),
 					Marcado:   form.diaMarcado(i),
 					Atributos: atributosDia(dias.AtributosItem(i), d),
+				})
+			}
+		</div>
+	}
+}
+
+// campoCor: a cor de destaque, um radio por cor da paleta, com a amostra e o
+// nome visível (docs/IDENTIDADE_VISUAL.md §10).
+templ campoCor(form FormAtividade) {
+	{{ cor := form.campo("cor", "Cor") }}
+	@Grupo(cor) {
+		<div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,6.5rem),1fr))] gap-2">
+			for i, c := range domain.Cores {
+				@Opcao(OpOpcao{
+					Variante:  OpcaoCor,
+					Nome:      "cor",
+					Valor:     string(c),
+					Rotulo:    c.Rotulo(),
+					Cor:       string(c),
+					Marcado:   form.Cor == string(c),
+					Atributos: cor.AtributosItem(i),
 				})
 			}
 		</div>

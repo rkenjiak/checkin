@@ -15,7 +15,7 @@ import (
 templ PaginaAtividade(p Pagina, o OpAtividade) {
 	@Base(comLargura(p)) {
 		{{ a := o.Atividade }}
-		<div class="space-y-6">
+		<div class="space-y-6" data-cor={ string(a.Cor) }>
 			@Botao(OpBotao{Variante: BotaoFantasma, Href: "/atividades", Classe: "-ml-2 px-2"}) {
 				@IconeChevronLeft("size-5")
 				Atividades
@@ -104,11 +104,11 @@ templ numerosAtividade(o OpAtividade, oob bool) {
 					</dt>
 					<dd class="numero-valor">
 						if n.Chama {
-							@IconeFlame("size-5 text-marca-texto")
+							@IconeFlame("size-5 text-destaque-texto")
 						}
 						{ fmt.Sprint(n.Valor) }
 						if n.Coroa {
-							@IconeCrown("size-4 text-marca-texto")
+							@IconeCrown("size-4 text-destaque-texto")
 							<span class="sr-only">, recorde</span>
 						}
 					</dd>
