@@ -3,8 +3,9 @@
 Todas as mudanças relevantes deste projeto ficam registradas aqui.
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o
-projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/). Enquanto a
-versão for `0.x.y`, qualquer versão menor pode quebrar compatibilidade.
+projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/). A partir da
+`1.0.0`, só uma versão maior quebra compatibilidade; nas `0.x.y`, qualquer versão
+menor podia quebrar.
 
 Cada PR para `develop` acrescenta uma linha em **[Não lançado]**, na seção certa
 (Adicionado, Modificado, Descontinuado, Removido, Corrigido, Segurança). Na
@@ -12,6 +13,10 @@ release, `make release versao=x.y.z` transforma essa seção na versão nova.
 Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ## [Não lançado]
+
+### Adicionado
+
+- **CheckIn 1.0**: a primeira versão completa. Registre seus hábitos com um toque, com a meta que fizer sentido para cada um (por dia, por semana, em dias fixos ou sem meta), acompanhe sequência, recorde e calendário, e corrija qualquer dia que ficou para trás. Funciona no celular, instalado como app, e no computador, e um assistente de IA pode consultar e registrar por você. Quem já usa não precisa fazer nada: seus dados e conexões continuam como estão.
 
 ### Modificado
 
