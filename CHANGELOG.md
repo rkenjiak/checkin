@@ -21,6 +21,7 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 ### Corrigido
 
 - **Ao editar um dia passado, a tela Hoje não fala mais de hoje**: as seções viram "Para este dia" e "Fora deste dia", e os cards não mostram mais "Comece hoje", "faça hoje para manter" nem "faltam 2 até domingo" ao lado do botão que registra em outra data. A sequência continua aparecendo.
+- **Ao editar um dia da semana ou do mês anterior, o card não diz mais "nesta semana" nem "neste mês"**: agora aparece "2 de 3 na semana" e "9 dias no mês", porque a contagem é do período daquele dia.
 
 ## [1.0.0] - 2026-12-22
 

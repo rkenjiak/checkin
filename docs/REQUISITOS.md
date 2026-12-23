@@ -240,6 +240,7 @@ navegador do PC.
 | Dias fixos | "Hoje: pendente" / "Próxima: sex" |
 | Sem meta | "Hoje: 3 copos" / "Nada hoje" + "9 dias neste mês" |
 
+- **Em dia passado na Hoje** (`/?data=…`, RF-12), o texto acompanha o período do dia exibido: em semana anterior à atual, "2 de 3 na semana"; em mês anterior, "9 dias no mês" / "1 dia no mês". Na semana ou no mês atual, nada muda. Semana (segunda a domingo, Q2) e mês são independentes: um dia pode ser desta semana e do mês anterior. Vale também na resposta htmx do check-in e do Desfazer.
 - Números em pt-BR: milhar com ".", decimal com ",", sem ",00" (5 km, 5,2 km, 1.250 ml). A unidade é exatamente a cadastrada (sem converter ml ↔ L).
 - Barra de progresso decorativa (`aria-hidden`); o texto é a informação.
 

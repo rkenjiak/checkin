@@ -426,7 +426,9 @@ make conferir-backup dump="$HOME/backups-checkin/backup.sql"   # cria backup.sql
 `make conferir-backup` (`tools/backup`) só lê o dump e escreve num arquivo novo.
 Falha, e apaga a cópia, se o dump estiver cortado, se `integrity_check` ou
 `foreign_key_check` acusarem algo, ou se as tabelas, índices, triggers e migrações
-não forem exatamente os desta versão do código. Ele não migra a cópia: rode-o no
+não forem exatamente os desta versão do código. Recusa também o dump que deixa
+transação aberta, e confere a cópia numa conexão nova, que só vê o que foi gravado
+no arquivo. Ele não migra a cópia: rode-o no
 commit da versão que gerou o dump (o `commit` do `/health`). O dump não consegue
 escrever fora da cópia (`ATTACH` e `VACUUM INTO` são recusados). No fim mostra as linhas por tabela, sem conteúdo.
 Compare com a origem (se alguém registrar algo entre os dois comandos, a diferença
