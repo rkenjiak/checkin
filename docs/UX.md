@@ -468,6 +468,9 @@ Folha com htmx; página sem JS. Nada de `hx-confirm`/`window.confirm`.
 │ Horário de Brasília                  │
 │ Versão 0.3.0 (abc1234) · Novidades   │
 │ Assistentes de IA                  › │
+│ Baixar meus dados                  ⭳ │  botão: baixa um arquivo
+│ Uma cópia da sua conta, atividades   │
+│ e check-ins (arquivo JSON).          │
 │ Administração                      › │  só para admin
 │ Para apagar sua conta e seus dados,  │
 │ fale com o administrador.            │
@@ -478,6 +481,8 @@ Folha com htmx; página sem JS. Nada de `hx-confirm`/`window.confirm`.
 ```
 
 Sem seletor de tema (escuro automático). PC: a mesma coluna em `max-w-xl`.
+
+**Baixar meus dados**: um `<button>` num formulário comum (`POST /conta/dados`, sem htmx), com o ícone `download` no lugar do `›`, porque não abre outra página. O navegador baixa `checkin-dados-AAAA-MM-DD.json` e a pessoa continua na Conta; quem mostra o andamento é o navegador. Se der erro, nada é baixado: aparece uma página com "Não deu para gerar o arquivo. Tente de novo em instantes." e **Voltar à Conta**. Sessão expirada: login e volta para a Conta, onde é só tocar de novo.
 
 **Novidades** (`/novidades`): o CHANGELOG com só a versão mais recente aberta; as anteriores ficam num `<details>` recolhido "Ver versões anteriores (N)", que some quando há uma versão só.
 

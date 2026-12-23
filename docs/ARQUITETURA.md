@@ -45,6 +45,7 @@ cmd/app/main.go            → wiring: config, DB, migrações, auth, app, mcp, 
 internal/config/           → variáveis de ambiente + validação (recusa produção sem auth)
 internal/domain/           → regras de negócio PURAS (sem http, sem SQL) — foco dos testes
 internal/app/              → casos de uso compartilhados entre web e mcp (Hoje, check-in, correção, histórico)
+internal/formato/          → formas em JSON comuns ao mcp e ao Baixar meus dados (números, meta, unidade)
 internal/store/            → repositórios: convertem sqlc ⇄ domínio; transações aqui
 internal/store/queries/    → SQL das queries (entrada do sqlc)
 internal/store/db/         → código GERADO pelo sqlc (não editar)
@@ -112,8 +113,8 @@ importam, cada um tem a sua `ehURLRemota`; os testes dos dois usam a mesma tabel
 Todas as respostas HTML levam `Vary: HX-Request`.
 
 **Não existe API REST JSON para a interface web.** O servidor devolve HTML para
-o app. JSON existe apenas em `/health` e no servidor MCP em `POST /mcp`
-([MCP.md](MCP.md)) — no futuro, também em exportação.
+o app. JSON existe apenas em `/health`, no servidor MCP em `POST /mcp`
+([MCP.md](MCP.md)) e no arquivo de [Baixar meus dados](#baixar-meus-dados).
 
 ### Rotas (alvo do MVP)
 
@@ -139,6 +140,7 @@ A coluna "Desde" diz em que versão cada rota passa a existir com esse papel.
 | GET | `/atividades/{id}/registrar` | Folha `[⋯]`: valores rápidos + campo livre | 0.3.0 |
 | GET/POST | `/atividades/{id}/dias/{data}` | Editor do dia: define o total | 0.5.0 |
 | GET | `/conta` | Conta, versão, Sobre, sair | 0.3.0 |
+| POST | `/conta/dados` | Baixar meus dados: arquivo JSON ([formato](#baixar-meus-dados)) | 1.2.0 |
 | GET | `/novidades` | CHANGELOG embutido no binário (link da Conta) | 0.3.0 |
 | GET/POST | `/conta/assistentes` | Chaves de conexão para assistentes de IA: lista / cria | 0.6.0 |
 | GET/POST | `/conta/assistentes/{id}/desconectar` | Confirmação / revoga uma chave de conexão | 0.6.0 |
@@ -345,6 +347,118 @@ Só `GET` e `POST`, para que tudo funcione também sem JavaScript.
     Bearer fixo. Se um cliente futuro exigir OAuth, ele entra sobre o mesmo
     verificador de token (`auth.TokenVerifier`) e tabela, sem alterar as tools. Detalhes do contrato
     em [MCP.md](MCP.md).
+- **Baixar meus dados (1.2.0)**: só com sessão web; o usuário vem da sessão, e
+  query e corpo são ignorados. É `POST` para outro site não disparar o download
+  (403 no CSRF), para o service worker não tocar no pedido e para a sessão
+  expirada voltar para `/conta` (pelo `Referer`). O conteúdo nunca vai para o
+  log: os erros de leitura e conversão dizem só a etapa
+  (`store.ErroExportacao`), porque a mensagem original pode citar o dado.
+
+## Baixar meus dados
+
+`POST /conta/dados` (RF-17) devolve um JSON em UTF-8, com um campo e um check-in
+por linha (aqui resumido):
+
+```json
+{
+  "formato": "checkin-dados",
+  "versao_formato": 1,
+  "exportado_em": "2026-12-22T21:30:00-03:00",
+  "fuso": "America/Sao_Paulo",
+  "conta": {"nome": "…", "email": "…", "criada_em": "…", "atualizada_em": "…", "ultimo_login_em": null},
+  "atividades": [{
+    "id": 12, "nome": "Corrida", "descricao": "", "tipo": "QUANTIDADE", "unidade": "km",
+    "valores_rapidos": [2.5, 5], "cor": "agua",
+    "meta": {"modo": "DIAS_FIXOS", "alvo_dia": 5.2, "dias_semana": ["seg", "qua", "sex"]},
+    "meta_desde": "2026-06-01", "sequencia_desde": "2026-06-01",
+    "arquivada_em": null, "criada_em": "…", "atualizada_em": "…",
+    "metas_anteriores": [{"desde": "2026-01-10", "ate": "2026-05-31", "meta": {"modo": "SEMANAL", "alvo_dia": 3, "vezes_semana": 2}}],
+    "checkins": [{"data": "2026-12-19", "valor": 5.2, "atualizado_em": "2026-12-19T19:40:11-03:00"}]
+  }],
+  "chaves_assistentes": [{"nome": "Muse", "permissao": "LEITURA", "criada_em": "…", "expira_em": null, "ultimo_uso_em": null}]
+}
+```
+
+- Instantes em RFC 3339, no fuso de São Paulo, em segundos; dias em `AAAA-MM-DD`.
+  `exportado_em` é tomado depois de ler o banco e dá a data do nome do arquivo.
+- Números na unidade da pessoa, sem passar por `float64`. No Sim/não, `valor` é
+  `true`/`false`. Zero ou `false` quer dizer sem registro, e entra no arquivo.
+- `unidade` é `null` no Sim/não e `"vezes"` na Contagem sem unidade. Uma cor fora
+  da paleta sai como a pessoa a vê, `terracota`.
+- Campo sem valor é `null` e lista vazia é `[]`. Dentro de `meta`, só aparecem os
+  campos do modo.
+- **Duas diferenças do MCP**: `alvo_dia` aparece em todo modo que tem meta, também
+  no Sim/não (`1`), porque o tipo pode ter mudado e a meta antiga não pode sumir;
+  e `ate` é o **último dia** em que a meta valeu, como na tela (no banco e no MCP, é
+  o dia em que a seguinte começou).
+- Ordem: atividades por `nome_chave`, `id`; metas por `desde`, `id`; check-ins por
+  data; chaves da mais nova para a mais antiga, inclusive as vencidas.
+- Mudança que quebre quem lê o arquivo sobe `versao_formato`.
+
+**O que fica fora, e por quê:**
+
+| Coluna | Motivo |
+|---|---|
+| `usuarios.id`; `usuario_id` de `atividades` e `tokens_api` | Ligação interna; o arquivo é de uma pessoa só |
+| `atividades.nome_chave` | Derivada do nome |
+| `id` e `atividade_id` de `metas_anteriores`; `atividade_id` de `checkins_dia` | Já vêm dentro da atividade |
+| `tokens_api.id` | Identificador interno |
+| `tokens_api.hash`, `tokens_api.sufixo` | Segredo e pedaço da chave: nem são lidos do banco |
+| `emails_autorizados` | Lista de acesso do app, com e-mails de outras pessoas |
+| `goose_db_version`, `sqlite_sequence` | Controle do banco |
+
+`TestInventarioDoSchema` (`internal/app`) lista as colunas do banco migrado e
+falha se alguma não tiver decisão. **Ao criar uma coluna, decida lá se ela entra.**
+
+**Como é montado e enviado:**
+
+- 3 consultas, sem transação: a conta, as atividades (com metas e check-ins em
+  colunas JSON) e as chaves.
+- O `libsql-server` recusa resposta acima de **10 MB** (`--max-response-size`,
+  padrão). Com a data e o instante por extenso, 100 atividades × 10 anos não
+  passavam. Por isso cada check-in sai do banco compacto: dias desde 2000-01-01,
+  valor e segundos desde a meia-noite do dia. Assim esse caso cabe, com pouca
+  folga. Um histórico bem maior dá a página de erro. O limite do Turso de nuvem
+  **não foi verificado**.
+- O arquivo é montado inteiro na memória, uma atividade por vez, antes do status
+  200. Qualquer erro vira uma página 500, sem pedaço de JSON.
+- Depois vai em blocos de 64 KiB com `Flush` e sem `Content-Length`: a Vercel limita
+  a 4,5 MB as respostas que não são streaming. Que o download acima disso passa
+  em produção **não foi verificado**.
+- `gzip` quando o `Accept-Encoding` aceita (com `Vary: Accept-Encoding`).
+- O `WriteTimeout` de 30 s do servidor vale para a resposta inteira e cortaria um
+  download lento. Nesta rota, o prazo de 30 s é renovado a cada bloco.
+- Envio interrompido derruba a conexão, e o navegador mostra um download que
+  falhou.
+
+**Medições** (22/12/2026, Ryzen 7 7700, média de 10; memória é o maior aumento do
+heap, com lixo ainda não coletado). Um check-in por dia em cada atividade:
+
+| Carga | Arquivo | Com gzip | SQLite em memória | libSQL local (HTTP) |
+|---|---:|---:|---:|---:|
+| 15 atividades, 1 ano | 0,53 MB | 0,09 MB | 9 ms, 2,4 MB | 14 ms, 2,5 MB |
+| 15 atividades, 10 anos | 5,2 MB | 0,84 MB | 80 ms, 6,3 MB | 124 ms, 7,7 MB |
+| 100 atividades, 10 anos | 34,9 MB | 5,6 MB | 518 ms, 20 MB | 792 ms, 34 MB |
+
+Tempo e memória são com gzip. Sem gzip, o pior caso leva 398 ms e 48 MB em
+SQLite, 663 ms e 51 MB no libSQL. Para repetir (com `CHECKIN_BENCH_LIBSQL_URL`,
+contra um servidor descartável):
+`go test -run '^$' -bench BaixarDados -benchtime 10x ./internal/web/handlers/`.
+
+**Roteiro no PWA instalado:**
+
+| # | Passo | Esperado |
+|---|---|---|
+| 1 | Abrir o app pelo ícone, ir à Conta e tocar "Baixar meus dados" | O sistema baixa `checkin-dados-AAAA-MM-DD.json`; o app continua na Conta |
+| 2 | Abrir o arquivo | JSON inteiro, terminando em `}`, com as atividades e os últimos check-ins |
+| 3 | Voltar ao app e trocar de aba | Tudo responde, nada fica carregando |
+| 4 | Sem rede, tocar de novo | Nada é baixado; ao voltar a rede, o botão funciona |
+
+| Aparelho | Resultado |
+|---|---|
+| Chrome no PC (22/12/2026, app local) | Baixou, com e sem JavaScript, e a página continuou normal |
+| Android, app instalado | **A testar** pelo dono depois do release |
+| iPhone (iOS) | **Não verificado**, por falta de aparelho |
 
 ## Banco
 
@@ -764,6 +878,7 @@ e trava o orçamento de cada rota:
 | `GET /atividades/{id}` (e `?mes=`, calendário) | ≤ 3 | 3 |
 | `POST /atividades/{id}/checkin` com htmx (definir, somar, subtrair) | ≤ 4 | 4 |
 | `POST /atividades/{id}/checkin` sem JS (Sim/não; somar e subtrair) | ≤ 4 | 2–4 |
+| `POST /conta/dados` ([medições](#baixar-meus-dados)) | ≤ 3 | 3 |
 | MCP `ver_dia`, `listar_atividades`, `ver_historico` | ≤ 3 | 2–3 |
 | MCP `registrar_checkin`, `corrigir_dia` | ≤ 4 | 4 |
 | Autenticação do MCP (nova sessão, cache quente) | 0 | 0 |

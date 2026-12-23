@@ -402,6 +402,9 @@ var rotas = []rota{
 		b.pedir(http.MethodPost, "/atividades/"+id(b.quantidade)+"/checkin",
 			url.Values{"acao": {"subtrair"}, "valor": {"250"}, "data": {b.hoje.String()}}, nil, http.StatusSeeOther)
 	}},
+	{"POST /conta/dados (baixar meus dados)", 3, func(b *banca) {
+		b.pedir(http.MethodPost, "/conta/dados", nil, nil, http.StatusOK)
+	}},
 	{"MCP ver_dia", 3, func(b *banca) { b.tool("ver_dia", nil) }},
 	{"MCP ver_dia (ontem)", 3, func(b *banca) { b.tool("ver_dia", map[string]any{"data": b.ontem.String()}) }},
 	{"MCP listar_atividades", 3, func(b *banca) {

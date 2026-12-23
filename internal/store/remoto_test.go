@@ -114,6 +114,10 @@ func TestBancoRemoto(t *testing.T) {
 	testarSomarSubtrair(t, st)
 	testarArquivadasComRegistro(t, st)
 
+	// Baixar meus dados no pior caso: 99 atividades mais a do teste (o limite é
+	// 100) por 10 anos têm de caber nos 10 MB por resposta do servidor.
+	testarExportar(t, sqlDB, st, 99, 3653)
+
 	// Excluir: a contagem da confirmação e a cascata (checkins_dia, metas_anteriores).
 	testarExcluir(t, sqlDB, st)
 

@@ -113,12 +113,17 @@ templ barraInferior(p Pagina) {
 }
 
 templ PaginaErro(p Pagina, status int, mensagem string) {
+	@PaginaErroCom(p, status, mensagem, URLHoje, "Voltar ao início")
+}
+
+// PaginaErroCom é a PaginaErro com outro caminho de volta.
+templ PaginaErroCom(p Pagina, status int, mensagem, destino, rotulo string) {
 	@Base(p) {
 		@Cartao("p-8 text-center") {
 			<p class="text-sm font-semibold text-marca-texto">Erro { status }</p>
 			<h1 class="mt-2 text-xl font-semibold">{ mensagem }</h1>
-			@Botao(OpBotao{Variante: BotaoSecundario, Href: "/", Classe: "mt-6"}) {
-				Voltar ao início
+			@Botao(OpBotao{Variante: BotaoSecundario, Href: templ.SafeURL(destino), Classe: "mt-6"}) {
+				{ rotulo }
 			}
 		}
 	}

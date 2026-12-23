@@ -42,3 +42,11 @@ RETURNING hash;
 -- mesmo com varias instancias.
 UPDATE tokens_api SET ultimo_uso_em = @agora
 WHERE id = @id AND (ultimo_uso_em IS NULL OR ultimo_uso_em <= @gravado_ate);
+
+-- name: ExportarTokensAPI :many
+-- Baixar meus dados: so os metadados das chaves, inclusive as vencidas.
+-- Nem o hash nem o sufixo saem do banco.
+SELECT nome, escopo, criado_em, expira_em, ultimo_uso_em
+FROM tokens_api
+WHERE usuario_id = @usuario_id
+ORDER BY criado_em DESC, id DESC;

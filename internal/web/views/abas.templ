@@ -31,6 +31,16 @@ templ PaginaConta(p Pagina, o OpConta) {
 					<span class="min-w-0">Assistentes de IA</span>
 					@IconeChevronRight("size-5 shrink-0 text-texto-suave")
 				</a>
+				// Formulário comum, sem htmx: a resposta é um arquivo.
+				<form method="post" action={ templ.SafeURL(URLDados) }>
+					<button type="submit" class="alvo w-full cursor-pointer justify-between gap-3 rounded-xl border border-borda px-4 py-2.5 text-left text-texto transition-colors duration-150 hover:bg-superficie-sutil">
+						<span class="min-w-0">
+							<span class="block font-semibold">Baixar meus dados</span>
+							<span class="block text-sm text-texto-secundario">Uma cópia da sua conta, atividades e check-ins (arquivo JSON).</span>
+						</span>
+						@IconeDownload("size-5 shrink-0 text-texto-suave")
+					</button>
+				</form>
 				if p.Usuario != nil && p.Usuario.Admin {
 					<a href={ templ.SafeURL(URLAdmin) } class="alvo w-full justify-between gap-3 rounded-xl border border-borda px-4 font-semibold text-texto transition-colors duration-150 hover:bg-superficie-sutil">
 						<span class="min-w-0">Administração</span>
