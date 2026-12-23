@@ -70,6 +70,33 @@ func TestHoje_NavegarLimites(t *testing.T) {
 	}
 }
 
+// #128: no HTML (e para o leitor de tela) a ordem é ‹, título, › em todos os
+// dias, cada seta com a classe do seu lado, também desabilitada. Sem
+// atividades, a Hoje não tem setas.
+func TestHoje_SetasEmVoltaDoTitulo(t *testing.T) {
+	a, u := novoApp(t, true)
+	naoContem(t, esperarStatus(t, a.req("GET", "/", nil, opcoes{}), http.StatusOK), "botao-nav-")
+
+	a.diaria(u, "Academia")
+	for _, url := range []string{"/", "/?data=2026-12-14", "/?data=2026-12-08"} {
+		corpo := esperarStatus(t, a.req("GET", url, nil, opcoes{}), http.StatusOK)
+		pos := -1
+		for _, trecho := range []string{
+			`class="botao botao-fantasma botao-nav-dia botao-nav-anterior"`, "</h1>",
+			`class="botao botao-fantasma botao-nav-dia botao-nav-proximo"`,
+		} {
+			if n := strings.Count(corpo, trecho); n != 1 {
+				t.Errorf("%s: %q aparece %d vezes, quero 1", url, trecho, n)
+			}
+			i := strings.Index(corpo, trecho)
+			if i < pos {
+				t.Errorf("%s: %q fora de ordem (quero ‹, título, ›)", url, trecho)
+			}
+			pos = i
+		}
+	}
+}
+
 // RF-12: data futura, além de 7 dias ou inválida na URL → 303 para /.
 func TestHoje_DataForaDaJanelaRedireciona(t *testing.T) {
 	a, u := novoApp(t, true)

@@ -808,7 +808,7 @@ Referências: [IDENTIDADE_VISUAL › 10. Cores por atividade](IDENTIDADE_VISUAL.
 
 Ordem: #127 → #128. São independentes, mas as duas mexem em `hoje.templ`. Os critérios ficam no GitHub.
 
-- [#127](https://github.com/rkenjiak/checkin/issues/127) · `fix(hoje): card cresce e empurra os de baixo quando a sequência começa` (E3, P).
+- [#127](https://github.com/rkenjiak/checkin/issues/127) · `fix(hoje): card cresce e empurra os de baixo quando a sequência começa` (E3, P): entregue no #134.
 - [#128](https://github.com/rkenjiak/checkin/issues/128) · `style(hoje): alinhar as setas aos cards e rever o título no PC` (E3, P).
 
 ### 1.2.0 — Seus dados

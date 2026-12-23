@@ -18,6 +18,10 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 - **Baixar meus dados**: na Conta, um toque baixa um arquivo com tudo o que o CheckIn guarda sobre você: sua conta, as atividades (também as arquivadas), as metas que você já teve, todos os check-ins e as conexões com assistentes. As chaves de conexão não vão no arquivo. Ele tem dados pessoais: guarde num lugar seguro.
 
+### Modificado
+
+- **Cabeçalho da Hoje mais alinhado**: no celular, as setas `‹ ›` acompanham as bordas dos cards; no computador, ficam juntas, com o título e a data logo ao lado. O tamanho da área de toque continua o mesmo, e as setas seguem paradas ao trocar de dia.
+
 ### Corrigido
 
 - **Os cards da Hoje não saem mais do lugar quando você registra**: marcar, somar, subtrair ou desfazer não empurra mais os cards de baixo, em hoje e nos dias passados. Dá para registrar vários seguidos sem errar o próximo. Para isso, a sequência agora fica ao lado da barra ou do progresso, e a dica ("faça hoje para manter") ganhou uma linha só dela.

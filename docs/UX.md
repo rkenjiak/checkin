@@ -88,9 +88,13 @@ Convenções dos wireframes: `○` check vazio · `●` feito · `▰▱` barra 
 - Cabeçalho: título "Hoje", "Ontem" ou "Há 3 dias" (também no `<title>`), data por
   extenso no subtítulo e `‹ ›` (últimos 7 dias; `›` desabilitado em hoje).
 - `‹ ›` ficam **sempre no mesmo lugar** ao trocar de dia, para tocar várias vezes
-  seguidas: no celular, nas pontas da linha; no PC, num grupo de largura fixa. Têm
-  44 × 44 px fixos, que não crescem com a fonte. O título fica centralizado entre
-  elas e, com fonte padrão, ocupa uma linha, assim como a data.
+  seguidas. Têm 44 × 44 px fixos, que não crescem com a fonte. Com fonte padrão, o
+  título ocupa uma linha, assim como a data.
+  - Celular: nas pontas da linha, com o título centralizado entre elas. O **traço** de
+    cada seta alinha com a borda dos cards; o alvo avança 10 px na margem.
+  - PC: `‹ ›` juntas (8 px entre os alvos), seguidas do título e da data alinhados à
+    esquerda. O traço da `‹` alinha com a borda dos cards. No HTML, a ordem continua
+    `‹`, título, `›`.
 - **Para hoje** em ordem alfabética; **Fora de hoje** num `<details>` recolhido.
   Em dia passado (`?data=`), os títulos são **Para este dia** e **Fora deste dia**.
 - Resumo "2 de 5 feitas" na linha do título "Para hoje", à direita e fora do `<h2>`:
@@ -133,7 +137,7 @@ Convenções dos wireframes: `○` check vazio · `●` feito · `▰▱` barra 
 
 ```
 ┌──────────────────────────────────────┐
-│ ‹              Hoje                › │
+│ ‹               Hoje               › │
 │        Quarta, 16 de dezembro        │
 ├──────────────────────────────────────┤
 │ PARA HOJE              2 de 5 feitas │
@@ -177,8 +181,8 @@ Convenções dos wireframes: `○` check vazio · `●` feito · `▰▱` barra 
 ┌────────────────────────────────────────────────────────────────────────┐
 │ [✓] CheckIn     Hoje   Atividades   Conta            [+ Nova atividade]│
 ├────────────────────────────────────────────────────────────────────────┤
-│        ‹           Hoje           ›                                    │
-│           Quarta, 16 de dezembro                                       │
+│        ‹  ›  Hoje                                                      │
+│              Quarta, 16 de dezembro                                    │
 │        PARA HOJE                                        2 de 5 feitas  │
 │        ┌──────────────────────────────────────────────────────────┐    │
 │        │ Academia                                                 │    │
