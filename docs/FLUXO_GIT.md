@@ -26,8 +26,8 @@ CI verde (lint, testes, código gerado em dia).
 
 | Tipo | Quando | Efeito na versão |
 |---|---|---|
-| `feat` | funcionalidade nova | menor (`0.X.0`) |
-| `fix` | correção de bug | patch (`0.0.X`) |
+| `feat` | funcionalidade nova | menor (`X.Y.0`) |
+| `fix` | correção de bug | patch (`X.Y.Z`) |
 | `docs`, `refactor`, `test`, `chore`, `ci`, `build`, `perf`, `style` | o resto | nenhum por si só |
 | `!` após o tipo, ou `BREAKING CHANGE:` no corpo | quebra compatibilidade | maior (`X.0.0`) |
 

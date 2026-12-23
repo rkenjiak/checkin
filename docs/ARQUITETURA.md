@@ -418,15 +418,17 @@ O dump tem e-mails, hábitos e hashes de chaves: guarde-o fora do repositório, 
 permissão restrita, e apague as cópias de teste.
 
 ```sh
-umask 077; mkdir -p ~/backups-checkin
-turso db shell <banco> .dump > ~/backups-checkin/backup.sql
-make conferir-backup dump=~/backups-checkin/backup.sql   # cria backup.sql.db ao lado
+umask 077; mkdir -p "$HOME/backups-checkin"
+turso db shell <banco> .dump > "$HOME/backups-checkin/backup.sql"
+make conferir-backup dump="$HOME/backups-checkin/backup.sql"   # cria backup.sql.db ao lado
 ```
 
 `make conferir-backup` (`tools/backup`) só lê o dump e escreve num arquivo novo.
-Falha se o dump estiver cortado, se `integrity_check` ou `foreign_key_check`
-acusarem algo, ou se faltar ou diferir alguma tabela, índice ou trigger em relação
-às migrações desta versão. No fim mostra as linhas por tabela, sem conteúdo.
+Falha, e apaga a cópia, se o dump estiver cortado, se `integrity_check` ou
+`foreign_key_check` acusarem algo, ou se as tabelas, índices, triggers e migrações
+não forem exatamente os desta versão do código. Ele não migra a cópia: rode-o no
+commit da versão que gerou o dump (o `commit` do `/health`). O dump não consegue
+escrever fora da cópia (`ATTACH` e `VACUUM INTO` são recusados). No fim mostra as linhas por tabela, sem conteúdo.
 Compare com a origem (se alguém registrar algo entre os dois comandos, a diferença
 é esperada):
 
@@ -439,10 +441,15 @@ turso db shell <banco> "SELECT 'usuarios', count(*) FROM usuarios
   UNION ALL SELECT 'tokens_api', count(*) FROM tokens_api"
 ```
 
-Para ver o app sobre a cópia, sem login:
+Para ver o app subir, sem login, use **outra cópia**: ele grava um usuário local no
+banco, e a cópia conferida é a que vai para a restauração. As variáveis vazias
+impedem que um `.env` carregado aponte para o Turso ou ligue o login:
 
 ```sh
-DATABASE_PATH=~/backups-checkin/backup.sql.db go run ./cmd/app
+cp "$HOME/backups-checkin/backup.sql.db" "$HOME/backups-checkin/teste.db"
+TURSO_DATABASE_URL= TURSO_AUTH_TOKEN= GOOGLE_CLIENT_ID= \
+  DATABASE_PATH="$HOME/backups-checkin/teste.db" go run ./cmd/app
+rm "$HOME"/backups-checkin/teste.db*
 ```
 
 O app sem login usa um usuário local novo, então a Hoje aparece vazia: isso prova
@@ -463,13 +470,14 @@ veio do endpoint `/dump` dele, não da CLI:
 
 - 15 atividades, 5.475 registros, 5 metas anteriores, 2 e-mails e 1 chave: contagens
   e conteúdo iguais na origem e na cópia, nas 7 tabelas;
-- os 4 índices e os 2 triggers voltaram, e os triggers funcionaram na cópia (trocar
+- os 4 índices e os 2 triggers voltaram, e os triggers funcionaram (trocar
   a meta guardou a anterior; remover o e-mail apagou a chave);
-- o app subiu sobre a cópia sem migração pendente, mostrou as 15 atividades,
+- o app subiu sobre outra cópia sem migração pendente, mostrou as 15 atividades,
   registrou um check-in e respondeu ao `/mcp` com a chave criada na origem.
 
 Falta repetir com um dump do banco de produção (precisa da CLI do Turso
-autenticada) e experimentar o `--from-file` no Turso de nuvem.
+autenticada) e experimentar o `--from-file` no Turso de nuvem. Em 22/12/2026 o dono
+dispensou esse ensaio para lançar a 1.0.0.
 
 ## Modelo de dados (alvo do MVP)
 
@@ -831,7 +839,7 @@ pedidos por rota:
 
 ```sh
 jq -rs 'map(select(.msg == "requisição" and .status < 400)
-    | .rota = "\(.metodo) \(.caminho | gsub("/[0-9]+"; "/{id}"))")
+    | .rota = "\(.metodo) \(.caminho | gsub("/[0-9]{4}-[0-9]{2}-[0-9]{2}"; "/{data}") | gsub("/[0-9]+"; "/{id}"))")
   | group_by(.rota)[] | (map(.duracao / 1e6) | sort) as $ms | ($ms | length) as $n
   | [.[0].rota, $n, $ms[(($n * 0.50) | ceil) - 1], $ms[(($n * 0.95) | ceil) - 1]] | @tsv' requisicoes.jsonl
 ```

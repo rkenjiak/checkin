@@ -158,8 +158,8 @@ verificar-gerado: generate ## Falha se o código gerado commitado estiver desatu
 # e confere integridade, schema e contagens (docs/ARQUITETURA.md#backup-e-restauração).
 .PHONY: conferir-backup
 conferir-backup: ## Restaura e confere um backup: make conferir-backup dump=backup.sql
-	@test -n "$(dump)" || (echo "uso: make conferir-backup dump=arquivo.sql" && exit 1)
-	@go run ./tools/backup $(dump) $(dump).db
+	@test -n "$$dump" || (echo "uso: make conferir-backup dump=arquivo.sql" && exit 1)
+	@go run ./tools/backup "$$dump" "$$dump.db"
 
 ## ---------- build ----------
 
