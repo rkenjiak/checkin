@@ -779,7 +779,7 @@ Ordem: #119 → #120 → #122, #118 e CI-30 (#37), em paralelo. Os critérios da
 - [#118](https://github.com/rkenjiak/checkin/issues/118) · `fix(hoje): título da data quebra em duas linhas e desloca as setas no celular` (E3, P).
 - [#119](https://github.com/rkenjiak/checkin/issues/119) · `fix(hoje): textos dizem "hoje" ao editar um dia passado` (E3, P): entregue no #121.
 - [#120](https://github.com/rkenjiak/checkin/issues/120) · `fix(backup): conferir a cópia numa conexão nova, depois do COMMIT` (E7, P): entregue no #123; pendência da CI-29.
-- [#122](https://github.com/rkenjiak/checkin/issues/122) · `fix(hoje): "nesta semana" e "neste mês" em dia de semana ou mês anterior` (E3, P): depois da #119.
+- [#122](https://github.com/rkenjiak/checkin/issues/122) · `fix(hoje): "nesta semana" e "neste mês" em dia de semana ou mês anterior` (E3, P): entregue no #126, depois da #119.
 
 #### CI-30 · `feat(atividades): cor por atividade`
 

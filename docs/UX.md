@@ -99,6 +99,9 @@ Convenções dos wireframes: `○` check vazio · `●` feito · `▰▱` barra 
 - Selo da sequência: sempre a sequência atual. As dicas ("Comece hoje", "faça hoje
   para manter", "faltam 2 até domingo") só aparecem em hoje; em dia passado fica só o
   selo, inclusive no card devolvido pelo check-in e pelo Desfazer.
+- Período no card: "2 de 3 nesta semana" e "9 dias neste mês" na semana e no mês
+  atuais; em dia de semana anterior, "2 de 3 na semana"; de mês anterior, "9 dias no
+  mês". Semana (segunda a domingo) e mês são independentes.
 - Corpo do card = link para o detalhe; ação à direita (zona do polegar).
 
 | Tipo | Ação no card | Progresso |
