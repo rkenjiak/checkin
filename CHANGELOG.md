@@ -14,6 +14,8 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ## [Não lançado]
 
+## [1.2.0] - 2026-12-23
+
 ### Adicionado
 
 - **Baixar meus dados**: na Conta, um toque baixa um arquivo com tudo o que o CheckIn guarda sobre você: sua conta, as atividades (também as arquivadas), as metas que você já teve, todos os check-ins e as conexões com assistentes. As chaves de conexão não vão no arquivo. Ele tem dados pessoais: guarde num lugar seguro.
@@ -163,7 +165,8 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 - Banco Turso/libSQL remoto (`TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`); o SQLite em arquivo continua para dev e Docker/VPS. Como o Turso por HTTP não guarda sessão, não há transações interativas: as do goose vão num lote atômico e a criação de atividade com limite é um comando SQL só.
 - Deploy na Vercel como Container: só `main` (produção) e `develop` (preview) fazem deploy. Na produção o app recusa subir sem Turso; no preview sem Turso usa um SQLite descartável e roda sem login. A `BASE_URL` e o commit vêm do ambiente da Vercel.
 
-[Não lançado]: https://github.com/rkenjiak/checkin/compare/v1.1.0...develop
+[Não lançado]: https://github.com/rkenjiak/checkin/compare/v1.2.0...develop
+[1.2.0]: https://github.com/rkenjiak/checkin/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/rkenjiak/checkin/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/rkenjiak/checkin/compare/v0.7.1...v1.0.0
 [0.7.1]: https://github.com/rkenjiak/checkin/compare/v0.7.0...v0.7.1
