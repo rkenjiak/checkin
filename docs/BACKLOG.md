@@ -751,14 +751,14 @@ Referências: [ARQUITETURA › Camadas](ARQUITETURA.md#camadas) · [ARQUITETURA 
 
 **E7 · 1.0.0 · P · depende de: CI-27, CI-28, CI-37, CI-39, CI-40, CI-41** · issue [#36](https://github.com/rkenjiak/checkin/issues/36)
 
-A 1.0.0 sai quando o MVP (web + MCP) estiver completo **e em uso** (FLUXO_GIT). Validar o MVP com uso real, latência/região em produção e segurança operacional antes de lançar.
+A 1.0.0 é a próxima versão (ainda não lançada). Validar o MVP com uso real, latência/região em produção e segurança operacional antes de lançar.
 
-- [ ] ≥ 2 semanas de uso real por ≥ 2 pessoas (incluindo uso do MCP no assistente) sem perda de dados, duplicação sistemática, acesso indevido nem cálculo errado; medir volume de linhas lidas no Turso (**web + assistente**) e observar se há duplicidade por retry em timeout no cliente MCP ([MCP.md](MCP.md#8-clientes-verificados), passo 6) ou reenvio web em rede instável.
-- [ ] Conferir colocalização de região entre Vercel (Container / *Function Regions*) e o banco Turso (junto com `CI-28`) e medir **p50/p95 real** em produção de `GET /`, `POST /atividades/{id}/checkin` e `/mcp` contra o RNF-04 (< 200 ms servidor; < 1 s 4G e tool MCP).
-- [ ] "Teste da mesa de jantar": 1 pessoa sem ajuda entra, instala, cria 2 atividades e registra hoje e ontem (a linha "Assistentes de IA" em `/conta` não confunde; o dono consegue conectar um assistente em < 2 min).
-- [ ] Backup e restauração do Turso validados num banco descartável (incluindo `tokens_api` e triggers).
-- [ ] Conferir **Deployment Protection** ativa no ambiente Preview da Vercel (repositório público desde `#95` com `ALLOW_NO_AUTH=true`) e executar/registrar o roteiro manual de OAuth no PWA instalado ([ARQUITETURA.md](ARQUITETURA.md#segurança)).
-- [ ] `docs/REQUISITOS.md` sem 🔶 pendentes de decisão do dono (inclusive Q12 fechada); CHANGELOG da 1.0.0 escrito para quem usa.
+- [x] Uso real (≥ 2 semanas por ≥ 2 pessoas, com o MCP) sem perda de dados, duplicação, acesso indevido nem cálculo errado. **Aceito pelo dono em 22/12/2026**, pelo uso até aqui; não houve 2 semanas medidas. Linhas lidas no Turso, web + assistente: 9.218 de 16/12 a 22/12. Duplicidade por retry no cliente MCP ([MCP.md](MCP.md#8-clientes-verificados), passo 6) ou por reenvio web: não medida.
+- [ ] Mesma região na Vercel e no Turso, e **p50/p95 real** de `GET /`, `POST /atividades/{id}/checkin` e `/mcp` contra o RNF-04 (< 200 ms servidor; < 1 s 4G e tool MCP). *Parcial:* região confirmada (`iad1` nos dois); p50/p95 com amostra insuficiente, e um check-in de 554 ms sem causa confirmada ([ARQUITETURA › Desempenho](ARQUITETURA.md#desempenho-rnf-04-ci-28)).
+- [x] "Teste da mesa de jantar": 1 pessoa sem ajuda entra, instala, cria 2 atividades e registra hoje e ontem; o dono conecta um assistente em < 2 min. **Aceito pelo dono em 22/12/2026.**
+- [ ] Backup e restauração do Turso validados num banco descartável (incluindo `tokens_api` e triggers). *Parcial:* ensaio completo com dados sintéticos num `libsql-server` local e `make conferir-backup`; falta repetir com um dump do Turso de produção, ensaio que o dono dispensou em 22/12/2026 para lançar a 1.0.0: o critério continua parcial, não cumprido ([ARQUITETURA › Backup](ARQUITETURA.md#backup-e-restauração)).
+- [ ] **Deployment Protection** ativa no Preview da Vercel e roteiro manual de OAuth no PWA instalado ([ARQUITETURA.md](ARQUITETURA.md#segurança)). *Parcial:* proteção conferida em 22/12/2026; o dono testou o login num Android e funcionou; iPhone não testado por falta de aparelho (limitação conhecida).
+- [x] `docs/REQUISITOS.md` sem decisões pendentes (inclusive Q12): todas confirmadas pelo dono em 22/12/2026. CHANGELOG da 1.0.0 escrito em [Não lançado].
 
 Referências: [REQUISITOS › 4. Decisões](REQUISITOS.md#4-decisões) · [REQUISITOS › 12. Roadmap](REQUISITOS.md#12-roadmap)
 
