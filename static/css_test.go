@@ -165,6 +165,10 @@ func TestCSS_TextoGrandeEFocoVisivel(t *testing.T) {
 		{".numero-rotulo", "overflow-wrap:break-word"},
 		// Hoje (#127): com fonte grande o botão desce; o selo nunca fica sob ele.
 		{".card-hoje", "flex-wrap:wrap"},
+		// O gap em rem acompanha o -my-2 do corpo: o link não invade o botão.
+		{".card-hoje", "gap:calc(var(--spacing) * 3)"},
+		{".linha-sequencia .selo", "max-width:calc(100cqi + .5rem)"},
+		{".vaga-selo", "max-width:100%"},
 		{".card-hoje-corpo", "flex-basis:calc(var(--spacing) * 40)"},
 		// O maior texto reserva a altura sem entrar no nome acessível.
 		{".reserva-texto:after", "visibility:hidden"},

@@ -282,23 +282,27 @@ templ corpoCard(c cardHoje) {
 		if c.linhaDaBarra() {
 			@progressoCard(c)
 			@detalheCard(c)
-			<span class="linha-sequencia mt-1">
-				// Sem barra (Dias fixos fora do dia, sem registro), o lugar dela fica
-				// depois do selo.
-				if v, m, ok := c.barra(); ok {
-					<span class="barra-sequencia">
-						@BarraProgresso(v, m)
+			<span class="mt-1 block @container">
+				<span class="linha-sequencia">
+					// Sem barra (Dias fixos fora do dia, sem registro), o lugar dela fica
+					// depois do selo.
+					if v, m, ok := c.barra(); ok {
+						<span class="barra-sequencia">
+							@BarraProgresso(v, m)
+						</span>
+					} else {
+						<span class="barra-sequencia order-last"></span>
+					}
+					<span class={ "vaga-selo", templ.KV("vaga-selo-dias", c.Meta.Modo == domain.MetaDiaria) }>
+						@seloSequencia(c)
 					</span>
-				} else {
-					<span class="barra-sequencia order-last"></span>
-				}
-				<span class={ "vaga-selo", templ.KV("vaga-selo-dias", c.Meta.Modo == domain.MetaDiaria) }>
-					@seloSequencia(c)
 				</span>
 			</span>
 		} else {
 			<span class="block @container">
-				<span class="linha-sequencia">
+				// -mr-2: a linha usa também o respiro do corpo, para "Hoje: pendente"
+				// caber ao lado de "1000 seguidos" com coroa em 390 px.
+				<span class="linha-sequencia -mr-2">
 					@progressoCard(c)
 					@seloSequencia(c)
 				</span>

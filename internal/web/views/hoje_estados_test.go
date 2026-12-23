@@ -245,6 +245,20 @@ func TestCorpoCard_TextosSoVisuais(t *testing.T) {
 	}
 }
 
+// #127: o selo mede a largura do card (100cqi), então toda linha com selo fica
+// num @container, com ou sem barra.
+func TestCorpoCard_LinhaDoSeloNumContainer(t *testing.T) {
+	hoje := domain.NovaData(2026, 12, 16)
+	linha := regexp.MustCompile(`<span class="(mt-1 )?block @container">\s*<span class="linha-sequencia`)
+	for _, modo := range []domain.ModoMeta{domain.MetaDiaria, domain.MetaSemanal, domain.MetaDiasFixos} {
+		a := domain.Atividade{ID: 1, Nome: "Ler", Tipo: domain.TipoSimNao, ModoMeta: modo, AlvoDia: 100, VezesSemana: 1, DiasSemana: 127}
+		c, _ := domain.MontarHoje([]domain.Atividade{a}, map[int64]domain.Registros{1: {hoje: 100}}, nil, hoje, hoje).Card(1)
+		if html := renderizar(t, corpoCard(novoCardHoje(c, hoje, hoje))); !linha.MatchString(html) || !strings.Contains(html, "selo-marca") {
+			t.Errorf("modo %v: linha do selo fora do @container: %s", modo, html)
+		}
+	}
+}
+
 // #127: a linha da dica só existe em hoje, e só onde uma dica pode surgir.
 func TestDicaSequencia_ReservaSoEmHoje(t *testing.T) {
 	hoje := domain.NovaData(2026, 12, 16)

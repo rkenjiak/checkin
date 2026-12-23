@@ -312,8 +312,9 @@
 
   /* Hoje: corpo do card = link para a atividade; ação à direita (zona do polegar). */
   /* Com fonte grande, o botão desce para a linha de baixo, à direita: a quebra
-     vem da base fixa do corpo, nunca do estado marcado. */
-  .card-hoje { @apply flex flex-wrap items-center gap-x-3 gap-y-[8px]; }
+     vem da base fixa do corpo, nunca do estado marcado. O gap vertical (0,75rem)
+     cobre o -my-2 do corpo e o anel de foco dele em qualquer fonte. */
+  .card-hoje { @apply flex flex-wrap items-center gap-3; }
   /* Faixa da cor escolhida, no respiro da esquerda. Em terracota (o padrão), sem faixa. */
   .card-hoje[data-cor]:not([data-cor="terracota"]) { @apply relative; }
   .card-hoje[data-cor]:not([data-cor="terracota"])::before {
@@ -323,22 +324,23 @@
   .card-hoje-corpo { @apply -my-2 -ml-2 block min-h-11 min-w-0 flex-1 basis-40 rounded-xl p-2 hover:bg-superficie-sutil; }
   /* Contagem e Quantidade: com rótulo longo (ou fonte grande), a área de ação
      desce para a linha de baixo inteira, sem cortar nem encolher os chips. */
-  .card-hoje-valor { @apply gap-y-3; }
   .card-hoje-acoes { @apply ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2; }
   /* Selo de sequência na linha da barra ou do progresso (#127): a linha tem
      sempre a altura do selo. */
   .linha-sequencia { @apply flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1; }
-  .linha-sequencia .selo { @apply whitespace-nowrap; }
+  /* O selo só quebra por dentro quando não cabe sozinho na linha (fonte grande):
+     100cqi é a largura do texto do card, mais o respiro direito do corpo. */
+  .linha-sequencia .selo { @apply shrink-0; max-width: calc(100cqi + 0.5rem); }
   /* O selo tem largura fixa reservada, com ou sem sequência: a barra não muda de
      tamanho e a quebra (barra com menos de 44 px) depende só da largura do card.
-     Cabem 2 algarismos e a coroa; o 3º usa o respiro do corpo do card. */
+     Cabem 2 algarismos e a coroa; o que passar usa o respiro do corpo do card. */
   .barra-sequencia { @apply block min-h-2 max-w-32 min-w-0 flex-1 basis-11 md:max-w-48; }
-  .vaga-selo { @apply flex min-h-5 w-31 shrink-0 items-center; }
+  .vaga-selo { @apply flex min-h-5 w-31 max-w-full shrink-0 items-center; }
   .vaga-selo-dias { @apply w-24; }
   /* Sim/não em 360 px: "Hoje: pendente" vira "Pendente" para caber ao lado de
      "12 seguidos" com coroa. O leitor de tela segue com o texto inteiro. */
   .texto-curto { @apply hidden; }
-  @container (max-width: 15rem) {
+  @container (max-width: 15.25rem) {
     .texto-inteiro { @apply sr-only; }
     .texto-curto { @apply block; }
   }
