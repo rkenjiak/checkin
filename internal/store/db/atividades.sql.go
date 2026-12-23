@@ -304,6 +304,84 @@ func (q *Queries) ExcluirAtividade(ctx context.Context, arg ExcluirAtividadePara
 	return result.RowsAffected()
 }
 
+const exportarAtividades = `-- name: ExportarAtividades :many
+SELECT a.id, a.usuario_id, a.nome, a.nome_chave, a.descricao, a.tipo, a.unidade, a.valores_rapidos, a.modo_meta, a.alvo_dia, a.vezes_semana, a.dias_semana, a.meta_desde, a.sequencia_desde, a.arquivada_em, a.criado_em, a.atualizado_em, a.cor,
+       CAST(coalesce((
+           SELECT json_group_array(json_array(m.id, m.desde, m.ate, m.modo_meta, m.alvo_dia, m.vezes_semana, m.dias_semana))
+           FROM metas_anteriores AS m
+           WHERE m.atividade_id = a.id
+       ), '[]') AS TEXT) AS metas_anteriores,
+       CAST(coalesce((
+           SELECT json_group_array(json_array(
+               CAST(julianday(c.data) - 2451544.5 AS INTEGER),
+               c.valor,
+               c.atualizado_em / 1000 - CAST(julianday(c.data) - 2451544.5 + 10957 AS INTEGER) * 86400))
+           FROM checkins_dia AS c
+           WHERE c.atividade_id = a.id
+       ), '[]') AS TEXT) AS checkins
+FROM atividades AS a
+WHERE a.usuario_id = ?1
+ORDER BY a.nome_chave, a.id
+`
+
+type ExportarAtividadesRow struct {
+	Atividade       Atividade
+	MetasAnteriores string
+	Checkins        string
+}
+
+// Baixar meus dados: todas as atividades (ativas e arquivadas) com as metas
+// anteriores (como ListarAtividadesComMetas) e todos os check-ins, inclusive
+// os de valor 0, num comando so: sem N+1 e sem transacao (Turso). A ordem das
+// duas listas e feita em Go.
+// Cada check-in vai compacto, porque o servidor libSQL recusa resposta acima
+// de 10 MB: [dias desde 2000-01-01, valor, segundos de atualizado_em desde a
+// meia-noite UTC do dia]. 10957 = dias de 1970-01-01 a 2000-01-01; 2451544.5 =
+// julianday('2000-01-01').
+func (q *Queries) ExportarAtividades(ctx context.Context, usuarioID int64) ([]ExportarAtividadesRow, error) {
+	rows, err := q.db.QueryContext(ctx, exportarAtividades, usuarioID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ExportarAtividadesRow{}
+	for rows.Next() {
+		var i ExportarAtividadesRow
+		if err := rows.Scan(
+			&i.Atividade.ID,
+			&i.Atividade.UsuarioID,
+			&i.Atividade.Nome,
+			&i.Atividade.NomeChave,
+			&i.Atividade.Descricao,
+			&i.Atividade.Tipo,
+			&i.Atividade.Unidade,
+			&i.Atividade.ValoresRapidos,
+			&i.Atividade.ModoMeta,
+			&i.Atividade.AlvoDia,
+			&i.Atividade.VezesSemana,
+			&i.Atividade.DiasSemana,
+			&i.Atividade.MetaDesde,
+			&i.Atividade.SequenciaDesde,
+			&i.Atividade.ArquivadaEm,
+			&i.Atividade.CriadoEm,
+			&i.Atividade.AtualizadoEm,
+			&i.Atividade.Cor,
+			&i.MetasAnteriores,
+			&i.Checkins,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listarArquivadas = `-- name: ListarArquivadas :many
 SELECT id, usuario_id, nome, nome_chave, descricao, tipo, unidade, valores_rapidos, modo_meta, alvo_dia, vezes_semana, dias_semana, meta_desde, sequencia_desde, arquivada_em, criado_em, atualizado_em, cor FROM atividades
 WHERE usuario_id = ?1 AND arquivada_em IS NOT NULL

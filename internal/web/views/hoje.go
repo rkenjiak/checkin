@@ -532,6 +532,87 @@ func (c cardHoje) barra() (valor, maximo float64, ok bool) {
 	return float64(c.Valor), float64(m.AlvoDia), true
 }
 
+// Reservas de altura (#127): um check-in não pode mudar a altura do card, ou
+// os de baixo saem do lugar sob o dedo. Elas dependem só da atividade, do dia
+// e da largura, nunca do total registrado. O espaço vazio não é anunciado.
+
+// semRegistro ocupa, no X por semana do Sim/não, a linha que vira "Feito
+// hoje": "Sem registro hoje" ou "Sem registro em 15/12". Só visual
+// (aria-hidden): o botão já anuncia o estado. Vazio nos outros cards.
+func (c cardHoje) semRegistro() string {
+	if !c.simNao() || c.Meta.Modo != domain.MetaSemanal {
+		return ""
+	}
+	return "Sem registro " + c.quando()
+}
+
+// linhaDaBarra: o card tem (ou pode ter) barra. Sem meta não tem barra nem
+// selo; Sim/não só tem barra no X por semana.
+func (c cardHoje) linhaDaBarra() bool {
+	return c.Meta.Modo == domain.MetaSemanal || (!c.simNao() && c.Meta.Modo != domain.MetaSemMeta)
+}
+
+// progressoCurto é o progresso num card muito estreito, ao lado do selo, sem o
+// dia que o título da página já diz: "Hoje: pendente" → "Pendente", "Feito em
+// 15/12" → "Feito". Vazio quando o texto inteiro cabe.
+func (c cardHoje) progressoCurto() string {
+	switch {
+	case c.linhaDaBarra() || !c.Sequencia.TemSequencia:
+		return ""
+	case c.Feito && !c.EhHoje:
+		return "Feito"
+	case !c.Feito && c.Meta.Modo == domain.MetaDiasFixos && c.Programado:
+		return "Pendente"
+	}
+	return ""
+}
+
+// maiorProgresso é um texto com um algarismo a mais que o alvo e o ✓, para
+// reservar as linhas do total do dia (.reserva-texto) num corpo estreito.
+// Vazio no Sim/não, em que o texto não cresce.
+func (c cardHoje) maiorProgresso() string {
+	switch {
+	case c.simNao():
+		return ""
+	case c.Meta.Modo == domain.MetaSemMeta:
+		return c.rotuloDia() + ": " + c.Atividade.ProgressoDia(c.Meta, 100*max(c.Atividade.Passo(), domain.PassoMenos))
+	}
+	return c.Atividade.ProgressoDia(c.Meta, 10*c.Meta.AlvoDia)
+}
+
+// maiorTexto é o do progresso; no X por semana, o total do dia fica no
+// detalhe, e é ele que cresce (maiorDetalhe). No Sim/não de Dias fixos fora do
+// dia, "Próxima: dom" guarda a largura para "Feito hoje": se o selo já estava
+// na linha de baixo, continua lá.
+func (c cardHoje) maiorTexto() string {
+	switch {
+	case c.Meta.Modo == domain.MetaSemanal:
+		return ""
+	case c.simNao() && c.Meta.Modo == domain.MetaDiasFixos && !c.Programado:
+		return "Próxima: " + domain.NomeCurtoDia(c.Proxima)
+	}
+	return c.maiorProgresso()
+}
+
+// maiorDetalhe: "Hoje: 100 de 10 questões ✓" (Contagem e Quantidade no X por
+// semana) ou o texto sem registro do Sim/não, mais longo que "Feito hoje".
+func (c cardHoje) maiorDetalhe() string {
+	switch {
+	case c.Meta.Modo != domain.MetaSemanal:
+		return ""
+	case c.simNao():
+		return c.semRegistro()
+	}
+	return c.rotuloDia() + ": " + c.maiorProgresso()
+}
+
+// podeTerDica: o card de hoje pode mostrar "Comece hoje" ou a dica de risco,
+// antes ou depois de um registro. Fora do dia (Dias fixos) e com a semana já
+// batida, nunca.
+func (c cardHoje) podeTerDica() bool {
+	return c.EhHoje && c.Sequencia.TemSequencia && c.Sequencia.HojeConta && !c.BatidaAntes
+}
+
 func (c cardHoje) contagem() bool { return c.Atividade.Tipo == domain.TipoContagem }
 
 // rotuloValor é o rótulo de um valor rápido, vindo só da atividade (nunca de

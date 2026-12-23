@@ -14,6 +14,7 @@ import (
 	"checkin/internal/store"
 	"checkin/internal/web/handlers"
 	mw "checkin/internal/web/middleware"
+	"checkin/internal/web/views"
 	"checkin/static"
 )
 
@@ -94,6 +95,7 @@ func Handler(d Deps) http.Handler {
 	// Protegidas
 	mux.Handle("GET /{$}", p(h.Hoje))
 	mux.Handle("GET /conta", p(h.Conta))
+	mux.Handle("POST "+views.URLDados, p(h.BaixarDados))
 	mux.Handle("GET /novidades", p(h.Novidades))
 	mux.Handle("GET /atividades", p(h.ListarAtividades))
 	mux.Handle("GET /atividades/nova", p(h.NovaAtividade))

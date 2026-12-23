@@ -15,7 +15,7 @@
 3. **Tudo funciona sem JS.** Todo controle é um `<a>` ou um `<form method="post">`;
    o htmx só troca o pedaço da página.
 4. **Nada muda de lugar sob o dedo.** O card marcado fica onde está; nada é
-   inserido acima dos cards.
+   inserido acima dos cards, e um registro não muda a altura do card (§3.1).
 5. **Sem culpa.** Não cumprido é cinza com traço; vermelho só para erro e exclusão.
 
 ## 2. Navegação
@@ -88,9 +88,13 @@ Convenções dos wireframes: `○` check vazio · `●` feito · `▰▱` barra 
 - Cabeçalho: título "Hoje", "Ontem" ou "Há 3 dias" (também no `<title>`), data por
   extenso no subtítulo e `‹ ›` (últimos 7 dias; `›` desabilitado em hoje).
 - `‹ ›` ficam **sempre no mesmo lugar** ao trocar de dia, para tocar várias vezes
-  seguidas: no celular, nas pontas da linha; no PC, num grupo de largura fixa. Têm
-  44 × 44 px fixos, que não crescem com a fonte. O título fica centralizado entre
-  elas e, com fonte padrão, ocupa uma linha, assim como a data.
+  seguidas. Têm 44 × 44 px fixos, que não crescem com a fonte. Com fonte padrão, o
+  título ocupa uma linha, assim como a data.
+  - Celular: nas pontas da linha, com o título centralizado entre elas. O **traço** de
+    cada seta alinha com a borda dos cards; o alvo avança 10 px na margem.
+  - PC: `‹ ›` juntas (8 px entre os alvos), seguidas do título e da data alinhados à
+    esquerda. O traço da `‹` alinha com a borda dos cards. No HTML, a ordem continua
+    `‹`, título, `›`.
 - **Para hoje** em ordem alfabética; **Fora de hoje** num `<details>` recolhido.
   Em dia passado (`?data=`), os títulos são **Para este dia** e **Fora deste dia**.
 - Resumo "2 de 5 feitas" na linha do título "Para hoje", à direita e fora do `<h2>`:
@@ -99,6 +103,21 @@ Convenções dos wireframes: `○` check vazio · `●` feito · `▰▱` barra 
 - Selo da sequência: sempre a sequência atual. As dicas ("Comece hoje", "faça hoje
   para manter", "faltam 2 até domingo") só aparecem em hoje; em dia passado fica só o
   selo, inclusive no card devolvido pelo check-in e pelo Desfazer.
+- **Ordem no card**: nome → progresso → detalhe → barra e selo → dica. Sem barra
+  (Sim/não diário e de Dias fixos), o selo fica ao lado do progresso. A dica tem
+  linha própria. O leitor de tela segue a mesma ordem.
+- **Altura fixa**: marcar, somar, subtrair e desfazer não mudam a altura do card nem
+  a largura da barra. O lugar do selo, da dica (só em hoje), do detalhe, da barra e do
+  `[−]` já existe antes do toque; vazio, nada é anunciado. Vale com a fonte padrão.
+- **Sim/não no X por semana**: sem registro no dia, a linha do "Feito hoje" mostra
+  "Sem registro hoje" ("Sem registro em 16/12" em dia passado), só visual
+  (`aria-hidden`): o botão já anuncia o estado.
+- **Card estreito** (360 px): ao lado do selo, "Hoje: pendente" aparece como "Pendente" e
+  "Feito em 16/12" como "Feito"; o leitor de tela continua com o texto inteiro. A barra
+  vai até 128 px no celular e 192 px no PC; se sobrar menos de 44 px para ela, o selo
+  fica sempre na linha de baixo.
+- **Fonte grande**: no Sim/não, quando não cabe ao lado do texto, o botão desce para uma
+  linha própria, à direita. Depende só da largura e da fonte, nunca do estado.
 - Período no card: "2 de 3 nesta semana" e "9 dias neste mês" na semana e no mês
   atuais; em dia de semana anterior, "2 de 3 na semana"; de mês anterior, "9 dias no
   mês". Semana (segunda a domingo) e mês são independentes.
@@ -110,7 +129,7 @@ Convenções dos wireframes: `○` check vazio · `●` feito · `▰▱` barra 
 | Tipo | Ação no card | Progresso |
 |---|---|---|
 | Sim/não | círculo 56 px `aria-pressed` | "Feito hoje" / "2 de 3 nesta semana" / "Hoje: pendente" |
-| Contagem | `[−]` (só com total > 0) + `[+1]` ou `[+1º valor rápido]` + `[⋯]` se houver valores rápidos | "3 de 8 copos" + barra |
+| Contagem | `[−]` (só com total > 0; o lugar fica reservado) + `[+1]` ou `[+1º valor rápido]` + `[⋯]` se houver valores rápidos | "3 de 8 copos" + barra |
 | Quantidade | `[+1º valor rápido]` + `[⋯]`; sem valores rápidos: campo + `[Adicionar]` | "1.250 de 2.000 ml" + barra |
 | Sem meta | igual ao tipo, sem barra | "Hoje: 3 copos" · "9 dias neste mês" |
 
@@ -118,28 +137,33 @@ Convenções dos wireframes: `○` check vazio · `●` feito · `▰▱` barra 
 
 ```
 ┌──────────────────────────────────────┐
-│ ‹              Hoje                › │
+│ ‹               Hoje               › │
 │        Quarta, 16 de dezembro        │
 ├──────────────────────────────────────┤
 │ PARA HOJE              2 de 5 feitas │
 │ ┌──────────────────────────────────┐ │
 │ │ Academia                   ╭───╮ │ │
 │ │ 2 de 3 nesta semana        │ ○ │ │ │
-│ │ ▰▰▱  ♨ 3 semanas           ╰───╯ │ │
+│ │ Sem registro hoje          ╰───╯ │ │
+│ │ ▰▰▰▰▱▱  ♨ 3 semanas              │ │
+│ │ falta 1 até domingo              │ │
 │ └──────────────────────────────────┘ │
 │ ┌──────────────────────────────────┐ │
 │ │ Beber água                       │ │
-│ │ 1.250 de 2.000 ml  ♨ 12          │ │
-│ │ ▰▰▰▰▰▰▱▱▱▱     [+250 ml]  [⋯]    │ │
+│ │ 1.250 de 2.000 ml                │ │
+│ │ ▰▰▰▱▱  ♨ 12 dias [+250 ml]  [⋯]  │ │
+│ │ faça hoje para manter            │ │
 │ └──────────────────────────────────┘ │
 │ ┌──────────────────────────────────┐ │
 │ │ Questões de concurso             │ │
 │ │ 20 de 40 questões                │ │
-│ │ ▰▰▰▰▰▱▱▱▱▱   [−]  [+5]  [⋯]      │ │
+│ │ ▰▰▰▱▱▱           [−]  [+5]  [⋯]  │ │
+│ │ Comece hoje                      │ │
 │ └──────────────────────────────────┘ │
 │ ┌──────────────────────────────────┐ │
-│ │ Meditar ✓  Feito hoje      ╭───╮ │ │
-│ │ ♨ 21 dias                  │ ● │ │ │
+│ │ Meditar                    ╭───╮ │ │
+│ │ Feito hoje  ♨ 21 dias      │ ● │ │ │
+│ │                            ╰───╯ │ │
 │ └──────────────────────────────────┘ │
 │ ▸ Fora de hoje (2)                   │
 │ + Nova atividade                     │
@@ -157,17 +181,27 @@ Convenções dos wireframes: `○` check vazio · `●` feito · `▰▱` barra 
 ┌────────────────────────────────────────────────────────────────────────┐
 │ [✓] CheckIn     Hoje   Atividades   Conta            [+ Nova atividade]│
 ├────────────────────────────────────────────────────────────────────────┤
-│        ‹           Hoje           ›                                    │
-│           Quarta, 16 de dezembro                                       │
+│        ‹  ›  Hoje                                                      │
+│              Quarta, 16 de dezembro                                    │
 │        PARA HOJE                                        2 de 5 feitas  │
 │        ┌──────────────────────────────────────────────────────────┐    │
-│        │ Academia      2 de 3 nesta semana  ▰▰▱  ♨ 3 semanas   ○  │    │
+│        │ Academia                                                 │    │
+│        │ 2 de 3 nesta semana                                      │    │
+│        │ Sem registro hoje                                     ○  │    │
+│        │ ▰▰▰▰▱▱  ♨ 3 semanas                                      │    │
+│        │ falta 1 até domingo                                      │    │
 │        └──────────────────────────────────────────────────────────┘    │
 │        ┌──────────────────────────────────────────────────────────┐    │
-│        │ Beber água    1.250 de 2.000 ml ▰▰▰▱ ♨ 12  [+250 ml] [⋯] │    │
+│        │ Beber água                                               │    │
+│        │ 1.250 de 2.000 ml                                        │    │
+│        │ ▰▰▰▰▱▱  ♨ 12 dias                        [+250 ml]  [⋯]  │    │
+│        │ faça hoje para manter                                    │    │
 │        └──────────────────────────────────────────────────────────┘    │
 │        ┌──────────────────────────────────────────────────────────┐    │
-│        │ Questões      20 de 40 questões ▰▰▱▱     [−] [+5] [⋯]    │    │
+│        │ Questões                                                 │    │
+│        │ 20 de 40 questões                                        │    │
+│        │ ▰▰▰▱▱▱                                 [−]  [+5]  [⋯]    │    │
+│        │ Comece hoje                                              │    │
 │        └──────────────────────────────────────────────────────────┘    │
 │        ▸ Fora de hoje (2)                                              │
 │                                              ┌──────────────────────┐  │
@@ -468,6 +502,9 @@ Folha com htmx; página sem JS. Nada de `hx-confirm`/`window.confirm`.
 │ Horário de Brasília                  │
 │ Versão 0.3.0 (abc1234) · Novidades   │
 │ Assistentes de IA                  › │
+│ Baixar meus dados                  ⭳ │  botão: baixa um arquivo
+│ Uma cópia da sua conta, atividades   │
+│ e check-ins (arquivo JSON).          │
 │ Administração                      › │  só para admin
 │ Para apagar sua conta e seus dados,  │
 │ fale com o administrador.            │
@@ -478,6 +515,8 @@ Folha com htmx; página sem JS. Nada de `hx-confirm`/`window.confirm`.
 ```
 
 Sem seletor de tema (escuro automático). PC: a mesma coluna em `max-w-xl`.
+
+**Baixar meus dados**: um `<button>` num formulário comum (`POST /conta/dados`, sem htmx), com o ícone `download` no lugar do `›`, porque não abre outra página. O navegador baixa `checkin-dados-AAAA-MM-DD.json` e a pessoa continua na Conta; quem mostra o andamento é o navegador. Se der erro, nada é baixado: aparece uma página com "Não deu para gerar o arquivo. Tente de novo em instantes." e **Voltar à Conta**. Sessão expirada: login e volta para a Conta, onde é só tocar de novo.
 
 **Novidades** (`/novidades`): o CHANGELOG com só a versão mais recente aberta; as anteriores ficam num `<details>` recolhido "Ver versões anteriores (N)", que some quando há uma versão só.
 

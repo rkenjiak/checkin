@@ -163,10 +163,60 @@ func TestCSS_TextoGrandeEFocoVisivel(t *testing.T) {
 		{"body", "overflow-wrap:break-word"},
 		{".numeros", "grid-template-columns:repeat(auto-fit,minmax(min(100%,5.5rem),1fr))"},
 		{".numero-rotulo", "overflow-wrap:break-word"},
+		// Hoje (#127): com fonte grande o botão desce; o selo nunca fica sob ele.
+		{".card-hoje", "flex-wrap:wrap"},
+		// O gap em rem acompanha o -my-2 do corpo: o link não invade o botão.
+		{".card-hoje", "gap:calc(var(--spacing) * 3)"},
+		{".linha-sequencia .selo", "max-width:calc(100cqi + .5rem)"},
+		{".vaga-selo", "max-width:100%"},
+		{".card-hoje-corpo", "flex-basis:calc(var(--spacing) * 40)"},
+		// O maior texto reserva a altura sem entrar no nome acessível.
+		{".reserva-texto:after", "visibility:hidden"},
 	}
 	for _, c := range casos {
 		if d := declaracoes(c.seletor); !strings.Contains(d, c.quer) {
 			t.Errorf("regra de %q sem %q; declarações: %s", c.seletor, c.quer, d)
+		}
+	}
+}
+
+// Setas ‹ › da Hoje (#118, #128): 44 px em px (não crescem com a fonte), com o
+// traço na borda dos cards; no PC, a › fica ao lado da ‹, com o ícone no centro.
+func TestCSS_SetasDaHoje(t *testing.T) {
+	css := lerAppCSS(t)
+	regra := func(css, seletor string) string {
+		for _, m := range reRegra.FindAllStringSubmatch(css, -1) {
+			if m[1] == seletor {
+				return m[2]
+			}
+		}
+		t.Errorf("app.css sem a regra %q", seletor)
+		return ""
+	}
+	const mediaPC = "@media (min-width:48rem){.botao-nav-proximo{"
+	i := strings.Index(css, mediaPC)
+	if i < 0 {
+		t.Fatalf("app.css sem %q", mediaPC)
+	}
+	base, pc := css[:i], css[i+len("@media (min-width:48rem){"):]
+	casos := []struct {
+		css, seletor string
+		quer         []string
+	}{
+		{base, ".botao-nav-dia", []string{"width:44px", "height:44px", "flex-shrink:0"}},
+		{base, ".botao-nav-anterior", []string{"margin-left:-10px", "justify-content:flex-start"}},
+		{base, ".botao-nav-anterior>svg", []string{"margin-left:calc(10px - .416667rem)"}},
+		{base, ".botao-nav-proximo", []string{"margin-right:-10px", "justify-content:flex-end"}},
+		{base, ".botao-nav-proximo>svg", []string{"margin-right:calc(10px - .416667rem)"}},
+		{pc, ".botao-nav-proximo", []string{"justify-content:center", "margin-right:0"}},
+		{pc, ".botao-nav-proximo>svg", []string{"margin-right:0"}},
+	}
+	for _, c := range casos {
+		d := regra(c.css, c.seletor)
+		for _, q := range c.quer {
+			if !strings.Contains(d, q) {
+				t.Errorf("regra %q sem %q; declarações: %s", c.seletor, q, d)
+			}
 		}
 	}
 }

@@ -7,7 +7,36 @@ package db
 
 import (
 	"context"
+	"database/sql"
 )
+
+const exportarConta = `-- name: ExportarConta :one
+SELECT email, nome, criado_em, atualizado_em, ultimo_login_em
+FROM usuarios
+WHERE id = ?1
+`
+
+type ExportarContaRow struct {
+	Email         string
+	Nome          string
+	CriadoEm      int64
+	AtualizadoEm  int64
+	UltimoLoginEm sql.NullInt64
+}
+
+// Baixar meus dados: a conta como vai para o arquivo (sem o id).
+func (q *Queries) ExportarConta(ctx context.Context, usuarioID int64) (ExportarContaRow, error) {
+	row := q.db.QueryRowContext(ctx, exportarConta, usuarioID)
+	var i ExportarContaRow
+	err := row.Scan(
+		&i.Email,
+		&i.Nome,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+		&i.UltimoLoginEm,
+	)
+	return i, err
+}
 
 const registrarLogin = `-- name: RegistrarLogin :one
 INSERT INTO usuarios (email, nome, criado_em, atualizado_em, ultimo_login_em)
