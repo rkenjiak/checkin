@@ -17,7 +17,8 @@ var (
 )
 
 // RF-12: ‹ › por /?data= de hoje−7 a hoje; › desabilitado em hoje e ‹ em
-// hoje−7; fora de hoje, o título vira a data e a faixa "Editando …".
+// hoje−7; fora de hoje, o título vira "Ontem"/"Há N dias", a data fica no
+// subtítulo e aparece a faixa "Editando …".
 func TestHoje_NavegarLimites(t *testing.T) {
 	a, u := novoApp(t, true)
 	a.diaria(u, "Academia")
@@ -30,7 +31,7 @@ func TestHoje_NavegarLimites(t *testing.T) {
 		{
 			nome:      "hoje",
 			url:       "/",
-			contem:    []string{">Hoje</h1>", `href="/?data=2026-12-14" aria-label="Dia anterior, Segunda, 14 de dezembro"`, `role="link" aria-disabled="true" aria-label="Dia seguinte"`},
+			contem:    []string{"<title>Hoje · CheckIn</title>", ">Hoje</h1>", ">Terça, 15 de dezembro</p>", `href="/?data=2026-12-14" aria-label="Dia anterior, Segunda, 14 de dezembro"`, `role="link" aria-disabled="true" aria-label="Dia seguinte"`},
 			naoContem: []string{"Editando", "Voltar para hoje", `name="voltar"`},
 		},
 		{
@@ -42,7 +43,7 @@ func TestHoje_NavegarLimites(t *testing.T) {
 		{
 			nome: "ontem",
 			url:  "/?data=2026-12-14",
-			contem: []string{">Segunda, 14 de dezembro</h1>", ">Ontem</p>", "Editando seg, 14 dez", `href="/"`, "Voltar para hoje",
+			contem: []string{"<title>Ontem · CheckIn</title>", ">Ontem</h1>", ">Segunda, 14 de dezembro</p>", "Editando seg, 14 dez", `href="/"`, "Voltar para hoje",
 				`href="/?data=2026-12-13" aria-label="Dia anterior, Domingo, 13 de dezembro"`,
 				`href="/" aria-label="Dia seguinte, hoje"`,
 				`name="data" value="2026-12-14"`, `name="voltar" value="/?data=2026-12-14"`, `aria-label="Academia feita em 14/12"`},
@@ -51,7 +52,7 @@ func TestHoje_NavegarLimites(t *testing.T) {
 		{
 			nome: "hoje−7",
 			url:  "/?data=2026-12-08",
-			contem: []string{">Terça, 8 de dezembro</h1>", ">Há 7 dias</p>", "Editando ter, 8 dez",
+			contem: []string{"<title>Há 7 dias · CheckIn</title>", ">Há 7 dias</h1>", ">Terça, 8 de dezembro</p>", "Editando ter, 8 dez",
 				`role="link" aria-disabled="true" aria-label="Dia anterior"`,
 				`href="/?data=2026-12-09" aria-label="Dia seguinte, Quarta, 9 de dezembro"`,
 				`name="data" value="2026-12-08"`},

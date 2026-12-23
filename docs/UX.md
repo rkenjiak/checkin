@@ -85,8 +85,13 @@ Convenções dos wireframes: `○` check vazio · `●` feito · `▰▱` barra 
 
 **Objetivo:** fechar o dia em segundos e ver o que falta.
 
-- Cabeçalho: "Hoje", data por extenso, `‹ ›` (últimos 7 dias; `›` desabilitado
-  em hoje) e o resumo "2 de 5 feitas" (`aria-live`, atualizado por OOB).
+- Cabeçalho: título "Hoje", "Ontem" ou "Há 3 dias" (também no `<title>`), data por
+  extenso no subtítulo, `‹ ›` (últimos 7 dias; `›` desabilitado em hoje) e o resumo
+  "2 de 5 feitas" (`aria-live`, atualizado por OOB).
+- `‹ ›` ficam **sempre no mesmo lugar** ao trocar de dia, para tocar várias vezes
+  seguidas: no celular, nas pontas da linha, com o resumo embaixo; no PC, num grupo
+  de largura fixa. O título fica centralizado entre elas e, com fonte padrão, ocupa
+  uma linha, assim como a data.
 - **Para hoje** em ordem alfabética; **Fora de hoje** num `<details>` recolhido.
 - Corpo do card = link para o detalhe; ação à direita (zona do polegar).
 
@@ -101,7 +106,9 @@ Convenções dos wireframes: `○` check vazio · `●` feito · `▰▱` barra 
 
 ```
 ┌──────────────────────────────────────┐
-│ ‹  Hoje · qua, 16 dez   ›   2 de 5   │
+│ ‹              Hoje                › │
+│        Quarta, 16 de dezembro        │
+│ 2 de 5 feitas                        │
 ├──────────────────────────────────────┤
 │ PARA HOJE                            │
 │ ┌──────────────────────────────────┐ │
@@ -139,7 +146,8 @@ Convenções dos wireframes: `○` check vazio · `●` feito · `▰▱` barra 
 ┌────────────────────────────────────────────────────────────────────────┐
 │ [✓] CheckIn     Hoje   Atividades   Conta            [+ Nova atividade]│
 ├────────────────────────────────────────────────────────────────────────┤
-│        ‹  Quarta, 16 de dezembro  ›                     2 de 5 feitas  │
+│        ‹           Hoje           ›                                    │
+│           Quarta, 16 de dezembro                        2 de 5 feitas  │
 │        PARA HOJE                                                       │
 │        ┌──────────────────────────────────────────────────────────┐    │
 │        │ Academia      2 de 3 nesta semana  ▰▰▱  ♨ 3 semanas   ○  │    │
@@ -165,7 +173,7 @@ Convenções dos wireframes: `○` check vazio · `●` feito · `▰▱` barra 
 | Só arquivadas | "Nenhuma atividade ativa." + [Ver arquivadas] |
 | Nada programado hoje | "Dia livre por aqui." + "Fora de hoje" **aberto** |
 | Tudo feito | Resumo vira "Tudo feito hoje ✓" (nada é inserido acima dos cards) |
-| `?data=` ≠ hoje | Faixa fixa âmbar "Editando seg, 15 dez · [Voltar para hoje]"; título vira a data |
+| `?data=` ≠ hoje | Faixa fixa âmbar "Editando seg, 15 dez · [Voltar para hoje]"; título vira "Ontem" ou "Há 3 dias", com a data no subtítulo |
 | Sem conexão | Faixa "Sem conexão. Check-ins voltam quando a internet voltar." |
 
 ### 3.2 Primeiro uso (Hoje vazia)

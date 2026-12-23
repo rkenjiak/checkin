@@ -12,22 +12,29 @@ import "checkin/internal/domain"
 // o dia vira (§5.5), mesmo em /?data=….
 //
 // ‹ › navegam pelos últimos 7 dias (/?data=AAAA-MM-DD, RF-12). Fora de hoje,
-// o título vira a data e a faixa "Editando seg, 15 dez · Voltar para hoje"
-// fica no topo: seções, resumo e check-ins são daquele dia.
+// o título vira "Ontem" ou "Há 3 dias" (a data continua no subtítulo) e a
+// faixa "Editando seg, 15 dez · Voltar para hoje" fica no topo: seções, resumo e check-ins são daquele dia.
 templ PaginaHoje(p Pagina, h domain.Hoje, hoje domain.Data, op OpHoje) {
 	@Base(comDataHoje(p, hoje)) {
 		<div class="space-y-6">
 			<div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
-				<div class="flex min-w-0 items-center gap-1">
-					if !h.Vazia() {
-						{{ anterior, proximo := navegacaoDia(h.Dia, hoje) }}
+				if !h.Vazia() {
+					// ‹ e › no mesmo lugar em todos os dias: a largura do grupo
+					// não depende do texto, e items-start + mt-2 (o centro das
+					// duas linhas do título) os segura mesmo se o texto quebrar.
+					{{ anterior, proximo := navegacaoDia(h.Dia, hoje) }}
+					<div class="flex w-full min-w-0 items-start gap-1 md:w-80">
 						@botaoNavDia(anterior, true)
-						@tituloHoje(h.Dia, hoje)
+						<div class="min-w-0 flex-1 text-center">
+							@tituloHoje(h.Dia, hoje)
+						</div>
 						@botaoNavDia(proximo, false)
-					} else {
+					</div>
+				} else {
+					<div class="min-w-0">
 						@tituloHoje(h.Dia, hoje)
-					}
-				</div>
+					</div>
+				}
 				<p class="text-sm font-medium tabular-nums text-texto-secundario" aria-live="polite" aria-atomic="true">
 					<span id={ idResumoHoje }>{ textoResumo(h, hoje) }</span>
 				</p>
@@ -105,29 +112,21 @@ templ PaginaHoje(p Pagina, h domain.Hoje, hoje domain.Data, op OpHoje) {
 	}
 }
 
-// tituloHoje: "Hoje" + a data por extenso; fora de hoje, a data vira o
-// título e o subtítulo diz quantos dias atrás ("Ontem", "Há 3 dias").
+// tituloHoje: "Hoje", "Ontem" ou "Há 3 dias" e, embaixo, a data por extenso.
 templ tituloHoje(dia, hoje domain.Data) {
-	<div class="min-w-0">
-		if dia == hoje {
-			<h1 class="text-2xl font-semibold">Hoje</h1>
-			<p class="mt-1 text-texto-secundario">{ dataPorExtenso(dia) }</p>
-		} else {
-			<h1 class="text-2xl font-semibold">{ dataPorExtenso(dia) }</h1>
-			<p class="mt-1 text-texto-secundario">{ diasAtras(dia, hoje) }</p>
-		}
-	</div>
+	<h1 class="text-2xl font-semibold">{ TituloDia(dia, hoje) }</h1>
+	<p class="mt-1 text-texto-secundario">{ dataPorExtenso(dia) }</p>
 }
 
 // botaoNavDia é o ‹ ou o ›: um link para o dia (funciona sem JS) ou,
 // desabilitado, sem href e com aria-disabled.
 templ botaoNavDia(n navDia, anterior bool) {
 	if n.Desligar {
-		<a role="link" aria-disabled="true" aria-label={ n.Rotulo } class="botao botao-fantasma shrink-0 px-0">
+		<a role="link" aria-disabled="true" aria-label={ n.Rotulo } class="botao botao-fantasma mt-2 shrink-0 px-0">
 			@iconeNavDia(anterior)
 		</a>
 	} else {
-		<a href={ templ.SafeURL(n.Href) } aria-label={ n.Rotulo } class="botao botao-fantasma shrink-0 px-0">
+		<a href={ templ.SafeURL(n.Href) } aria-label={ n.Rotulo } class="botao botao-fantasma mt-2 shrink-0 px-0">
 			@iconeNavDia(anterior)
 		</a>
 	}

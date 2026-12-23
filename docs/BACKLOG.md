@@ -15,13 +15,13 @@
 | Épico | Nome | Issues | Versões |
 |---|---|---|---|
 | E0 | Requisitos e contratos | — (concluído: estes documentos) | 0.2.0 |
-| E1 | Design system e navegação | CI-01, CI-02, CI-03, CI-10, CI-25, #85 | 0.2.0, 0.3.0, 0.7.0 |
+| E1 | Design system e navegação | CI-01, CI-02, CI-03, CI-10, CI-25, #85, #111 | 0.2.0, 0.3.0, 0.7.0, 1.1.0 |
 | E2 | Atividades configuráveis | CI-04, CI-05, CI-06, CI-07, CI-08, CI-09, CI-18, CI-30 | 0.2.0, 0.3.0, 1.1.0 |
-| E3 | Hoje e check-in rápido | CI-14, CI-15, CI-16, CI-17 | 0.3.0 |
+| E3 | Hoje e check-in rápido | CI-14, CI-15, CI-16, CI-17, #118, #119 | 0.3.0, 1.1.0 |
 | E4 | Sequência e recorde | CI-19, CI-20, CI-21 | 0.4.0 |
 | E5 | Histórico e correção retroativa | CI-22, CI-23, CI-24, CI-40 | 0.5.0, 1.0.0 |
 | E6 | PWA, conta, acesso e administração | CI-11, CI-12, CI-13, CI-31, CI-32, CI-26, CI-39 | 0.3.0, 0.7.0, 1.0.0 |
-| E7 | Qualidade e lançamento | CI-27, CI-28, CI-41, CI-29 | 0.7.0, 1.0.0 |
+| E7 | Qualidade e lançamento | CI-27, CI-28, CI-41, CI-29, #120 | 0.7.0, 1.0.0, 1.1.0 |
 | E8 | Assistentes de IA (MCP) | CI-33, CI-34, CI-35, CI-36, CI-37 | 0.6.0 |
 
 O antigo item "docs: consolida decisões Q1–Q11, regras e modelo de dados" (M-01)
@@ -39,8 +39,8 @@ IDENTIDADE_VISUAL, ARQUITETURA e este BACKLOG) e não vira issue.
 | 0.6.0 | Assistentes (MCP) | CI-33, CI-34, CI-35, CI-36, CI-37 | 1 | 4 |
 | 0.7.0 | Polimento | CI-25, CI-26, CI-27, CI-28, #85 | 3 | 2 |
 | 1.0.0 | Lançamento | CI-39, CI-40, CI-41, CI-29 | 4 | 0 |
-| 1.1.0 | Depois do MVP | CI-30 | 1 | 0 |
-| **Total** | | **41** | **21** | **20** |
+| 1.1.0 | Depois do MVP | #111, #118, #119, CI-30, #120 | 5 | 0 |
+| **Total** | | **45** | **25** | **20** |
 
 Depois da 1.1 (sem marco fixo ainda): issues de avaliação/evolução já abertas no GitHub ([#86](https://github.com/rkenjiak/checkin/issues/86) exportar dados, [#87](https://github.com/rkenjiak/checkin/issues/87) melhorias MCP + `idempotency_key`, [#88](https://github.com/rkenjiak/checkin/issues/88) PIN no `/admin`, [#100](https://github.com/rkenjiak/checkin/issues/100) leituras em paralelo, [#101](https://github.com/rkenjiak/checkin/issues/101) resumo materializado, [#102](https://github.com/rkenjiak/checkin/issues/102) `checkin migrate`, [#103](https://github.com/rkenjiak/checkin/issues/103) revogação seletiva de sessões e [#104](https://github.com/rkenjiak/checkin/issues/104) cache negativo de tokens MCP); além de itens sem issue ainda: excluir a conta pela interface, ordem manual na Hoje se a Q5 pedir, meta de soma semanal, pausa planejada e demais melhorias do MCP (CRUD de atividades, lote de check-ins, `stdio`, Resources e Prompts).
 
@@ -63,7 +63,8 @@ Resumo (as setas apontam para quem depende):
 0.6.0  CI-33 ────────→ CI-35 ┐
        CI-23 → CI-34 ────────┴→ CI-36 → CI-37
 0.7.0  CI-03 → CI-25    CI-12 + CI-16 + CI-35 → CI-26    CI-24 + CI-26 + CI-35 → CI-27    CI-22 + CI-37 → CI-28
-1.0.0  CI-39 → CI-41    CI-27 + CI-28 + CI-37 + CI-39 + CI-40 + CI-41 → CI-29 → CI-30 (1.1)
+1.0.0  CI-39 → CI-41    CI-27 + CI-28 + CI-37 + CI-39 + CI-40 + CI-41 → CI-29
+1.1.0  CI-29 → #118 → #119 → CI-30    #111 (entregue na 1.0.0) e #120, independentes
 ```
 
 Completo (o GitHub desenha o Mermaid):
@@ -125,7 +126,11 @@ flowchart LR
     CI29["CI-29"]
   end
   subgraph v1_1_0["1.1.0"]
+    I111["#111"]
+    I118["#118"]
+    I119["#119"]
     CI30["CI-30"]
+    I120["#120"]
   end
   CI01 --> CI03
   CI02 --> CI03
@@ -179,7 +184,9 @@ flowchart LR
   CI39 --> CI29
   CI40 --> CI29
   CI41 --> CI29
-  CI29 --> CI30
+  CI29 --> I118
+  I118 --> I119
+  I119 --> CI30
 ```
 
 ## Definição de pronto
@@ -751,22 +758,31 @@ Referências: [ARQUITETURA › Camadas](ARQUITETURA.md#camadas) · [ARQUITETURA 
 
 **E7 · 1.0.0 · P · depende de: CI-27, CI-28, CI-37, CI-39, CI-40, CI-41** · issue [#36](https://github.com/rkenjiak/checkin/issues/36)
 
-A 1.0.0 é a próxima versão (ainda não lançada). Validar o MVP com uso real, latência/região em produção e segurança operacional antes de lançar.
+**Encerrada em 22/12/2026** por decisão do dono, com a v1.0.0 em produção. Os critérios parciais abaixo continuam não cumpridos; as pendências estão registradas na [issue #36](https://github.com/rkenjiak/checkin/issues/36).
+
+Validar o MVP com uso real, latência/região em produção e segurança operacional antes de lançar.
 
 - [x] Uso real (≥ 2 semanas por ≥ 2 pessoas, com o MCP) sem perda de dados, duplicação, acesso indevido nem cálculo errado. **Aceito pelo dono em 22/12/2026**, pelo uso até aqui; não houve 2 semanas medidas. Linhas lidas no Turso, web + assistente: 9.218 de 16/12 a 22/12. Duplicidade por retry no cliente MCP ([MCP.md](MCP.md#8-clientes-verificados), passo 6) ou por reenvio web: não medida.
 - [ ] Mesma região na Vercel e no Turso, e **p50/p95 real** de `GET /`, `POST /atividades/{id}/checkin` e `/mcp` contra o RNF-04 (< 200 ms servidor; < 1 s 4G e tool MCP). *Parcial:* região confirmada (`iad1` nos dois); p50/p95 com amostra insuficiente, e um check-in de 554 ms sem causa confirmada ([ARQUITETURA › Desempenho](ARQUITETURA.md#desempenho-rnf-04-ci-28)).
 - [x] "Teste da mesa de jantar": 1 pessoa sem ajuda entra, instala, cria 2 atividades e registra hoje e ontem; o dono conecta um assistente em < 2 min. **Aceito pelo dono em 22/12/2026.**
 - [ ] Backup e restauração do Turso validados num banco descartável (incluindo `tokens_api` e triggers). *Parcial:* ensaio completo com dados sintéticos num `libsql-server` local e `make conferir-backup`; falta repetir com um dump do Turso de produção, ensaio que o dono dispensou em 22/12/2026 para lançar a 1.0.0: o critério continua parcial, não cumprido ([ARQUITETURA › Backup](ARQUITETURA.md#backup-e-restauração)).
 - [ ] **Deployment Protection** ativa no Preview da Vercel e roteiro manual de OAuth no PWA instalado ([ARQUITETURA.md](ARQUITETURA.md#segurança)). *Parcial:* proteção conferida em 22/12/2026; o dono testou o login num Android e funcionou; iPhone não testado por falta de aparelho (limitação conhecida).
-- [x] `docs/REQUISITOS.md` sem decisões pendentes (inclusive Q12): todas confirmadas pelo dono em 22/12/2026. CHANGELOG da 1.0.0 escrito em [Não lançado].
+- [x] `docs/REQUISITOS.md` sem decisões pendentes (inclusive Q12): todas confirmadas pelo dono em 22/12/2026. CHANGELOG da 1.0.0 publicado.
 
 Referências: [REQUISITOS › 4. Decisões](REQUISITOS.md#4-decisões) · [REQUISITOS › 12. Roadmap](REQUISITOS.md#12-roadmap)
 
 ### 1.1.0 — Depois do MVP
 
+Ordem: #118 → #119 → CI-30 (#37). Os critérios das issues sem `CI-NN` ficam no GitHub.
+
+- [#111](https://github.com/rkenjiak/checkin/issues/111) · `feat(ui): resposta imediata e transição ao trocar de aba` (E1, P): entregue no #115 e publicada já na 1.0.0; iPhone sem teste.
+- [#118](https://github.com/rkenjiak/checkin/issues/118) · `fix(hoje): título da data quebra em duas linhas e desloca as setas no celular` (E3, P).
+- [#119](https://github.com/rkenjiak/checkin/issues/119) · `fix(hoje): textos dizem "hoje" ao editar um dia passado` (E3, P): depois da #118, que mexe na mesma tela.
+- [#120](https://github.com/rkenjiak/checkin/issues/120) · `fix(backup): conferir a cópia numa conexão nova, depois do COMMIT` (E7, P): independente; pendência da CI-29.
+
 #### CI-30 · `feat(atividades): cor por atividade`
 
-**E2 · 1.1.0 · P · depende de: CI-29** · issue [#37](https://github.com/rkenjiak/checkin/issues/37)
+**E2 · 1.1.0 · P · depende de: CI-29; na ordem, depois da #119** · issue [#37](https://github.com/rkenjiak/checkin/issues/37)
 
 Fora da 1.0. Ajuda a escanear a Hoje; as 9 cores já foram validadas nos dois modos. Coluna `cor`, escolha no formulário e `data-cor` sobrescrevendo `--destaque*`.
 

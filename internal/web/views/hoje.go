@@ -108,8 +108,12 @@ func navegacaoDia(dia, hoje domain.Data) (anterior, proximo navDia) {
 	return anterior, proximo
 }
 
-// diasAtras: "Ontem", "Há 3 dias" (subtítulo da Hoje fora de hoje).
-func diasAtras(dia, hoje domain.Data) string {
+// TituloDia é o título da aba Hoje no dia exibido (<h1> e <title>): "Hoje",
+// "Ontem", "Há 3 dias".
+func TituloDia(dia, hoje domain.Data) string {
+	if dia == hoje {
+		return "Hoje"
+	}
 	n := 0
 	for d := dia; d.Antes(hoje); d = d.SomarDias(1) {
 		n++

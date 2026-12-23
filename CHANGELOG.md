@@ -14,6 +14,10 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ## [Não lançado]
 
+### Corrigido
+
+- **As setas `‹ ›` da Hoje não saem mais do lugar** ao trocar de dia: dá para tocar várias vezes seguidas sem mirar de novo. Nos dias passados, o título agora é curto ("Ontem", "Há 3 dias"), com a data completa logo abaixo, e a página não pula mais de um dia para o outro.
+
 ## [1.0.0] - 2026-12-22
 
 ### Adicionado

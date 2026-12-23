@@ -47,7 +47,7 @@ func (h *Handlers) Hoje(w http.ResponseWriter, r *http.Request) {
 	if d.Vazia() && d.Arquivadas == 0 {
 		op.Modelos = atalhosModelos
 	}
-	p := h.paginaComAviso(r, "Hoje")
+	p := h.paginaComAviso(r, views.TituloDia(dia, hoje))
 	h.render(w, r, http.StatusOK, views.PaginaHoje(p, d.Hoje, hoje, op))
 }
 
