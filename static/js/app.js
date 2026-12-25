@@ -515,22 +515,94 @@ function temEdicaoEmCurso() {
   );
 }
 
+// Devolve true se está saindo da página.
 function conferirViradaDoDia() {
   const hoje = document.body && document.body.dataset.hoje;
-  if (!hoje || document.visibilityState !== "visible") return;
+  if (!hoje || document.visibilityState !== "visible") return false;
   const agora = Date.now();
-  if (dataEmSaoPaulo(new Date(agora)) !== hoje) {
-    window.location.replace("/");
-    return;
-  }
-  if (agora - carregadaEm > PAGINA_VELHA_MS && !temEdicaoEmCurso()) {
-    window.location.replace("/");
-  }
+  const virou = dataEmSaoPaulo(new Date(agora)) !== hoje;
+  if (!virou && (agora - carregadaEm <= PAGINA_VELHA_MS || temEdicaoEmCurso())) return false;
+  window.location.replace("/");
+  return true;
 }
 
 document.addEventListener("visibilitychange", conferirViradaDoDia);
+
+// Gravações e bfcache (docs/UX.md §5.8). O navegador pode restaurar uma
+// página congelada, com dados de antes de uma gravação feita em outra tela
+// (o Chrome faz isso até com Cache-Control: no-store). O sessionStorage conta
+// as gravações bem-sucedidas desta aba, e cada página guarda a contagem que
+// já mostra; ao voltar do bfcache com outra contagem, recarrega. A página
+// recarregada não vem do bfcache, então não há recarga em série. Sem
+// sessionStorage a contagem é sempre 0 e nada recarrega.
+const CHAVE_GRAVACOES = "checkin:gravacoes";
+const CHAVE_ENVIO = "checkin:envio";
+
+function lerSessao(chave) {
+  try {
+    return window.sessionStorage.getItem(chave);
+  } catch {
+    return null;
+  }
+}
+
+function gravarSessao(chave, valor) {
+  try {
+    if (valor === null) window.sessionStorage.removeItem(chave);
+    else window.sessionStorage.setItem(chave, valor);
+  } catch {
+    // Bloqueado ou cheio: a página segue como se não houvesse gravação.
+  }
+}
+
+function contarGravacoes() {
+  return Number(lerSessao(CHAVE_GRAVACOES)) || 0;
+}
+
+function registrarGravacao() {
+  gravarSessao(CHAVE_GRAVACOES, String(contarGravacoes() + 1));
+}
+
+// Formulário comum, sem htmx (ex.: criar chave de conexão): quem sabe se deu
+// certo é a página seguinte. Um POST aceito chega nela por 303; um recusado
+// (422) responde direto; sessão expirada redireciona para /entrar.
+window.addEventListener("submit", (evento) => {
+  if (!evento.defaultPrevented && evento.target.method === "post") gravarSessao(CHAVE_ENVIO, "1");
+});
+
+if (lerSessao(CHAVE_ENVIO)) {
+  gravarSessao(CHAVE_ENVIO, null);
+  const [carga] = performance.getEntriesByType("navigation");
+  if (carga && carga.redirectCount > 0 && window.location.pathname !== "/entrar") registrarGravacao();
+}
+
+let gravacoesNaTela = contarGravacoes();
+
+// Pedidos do htmx: conta no load do próprio xhr, que chega mesmo se quem
+// pediu já saiu do DOM (ex.: folha fechada com o pedido em voo). Sem
+// HX-Redirect, a resposta já atualizou esta página; com ele, esta página
+// ficou velha.
+document.addEventListener("htmx:beforeRequest", (evento) => {
+  const { xhr, requestConfig } = evento.detail;
+  if (requestConfig.verb === "get") return;
+  xhr.addEventListener("load", () => {
+    if (xhr.status < 200 || xhr.status >= 300) return;
+    registrarGravacao();
+    if (!xhr.getResponseHeader("HX-Redirect")) gravacoesNaTela = contarGravacoes();
+  });
+});
+
+// Nova atividade não mostra nada gravado: recarregar só apagaria o que foi
+// digitado.
+function recarregarSeVelha() {
+  if (gravacoesNaTela === contarGravacoes()) return;
+  if (document.querySelector('[data-form-pagina="nova"]')) return;
+  window.location.reload();
+}
+
+// Um listener só: se o dia virou, a ida para / não é trocada pela recarga.
 window.addEventListener("pageshow", (evento) => {
-  if (evento.persisted) conferirViradaDoDia();
+  if (evento.persisted && !conferirViradaDoDia()) recarregarSeVelha();
 });
 
 // Calendário da página da atividade (docs/UX.md §3.4 e §7): roving
@@ -841,6 +913,43 @@ if (window.navigation) {
 // Página restaurada do bfcache: volta como foi congelada, com a marca.
 window.addEventListener("pageshow", (evento) => {
   if (evento.persisted) desmarcarAbaPendente();
+});
+
+// Histórico do formulário de atividade (docs/UX.md §5.8): Nova e Editar
+// ([data-form-pagina]) ocupam uma entrada só e somem dela ao sair, para o
+// voltar do navegador não reabrir um formulário cancelado ou já salvo.
+//
+// Links [data-substituir] (Cancelar, modelos, "Criar do zero"): o clique
+// simples troca a entrada em vez de empilhar outra. No window, depois do
+// listener da aba pendente, que ignora clique com preventDefault.
+window.addEventListener("click", (evento) => {
+  if (evento.defaultPrevented || evento.ctrlKey || evento.metaKey || evento.shiftKey || evento.altKey) return;
+  const link = evento.target.closest && evento.target.closest("a[data-substituir]");
+  if (!link) return;
+  evento.preventDefault();
+  window.location.replace(link.href);
+});
+
+// HX-Redirect (salvar, arquivar, excluir; também 401 de sessão expirada e 409
+// de arquivada): o htmx empilharia uma entrada com location.href. Cancelar o
+// evento pula só o tratamento da resposta, que nesse caso é apenas o
+// redirecionamento. keepIndicators é o que o próprio htmx marca ao
+// redirecionar: o botão (hx-disabled-elt) segue desabilitado até a página
+// trocar, sem janela para um segundo envio.
+function substituirNoRedirect(evento) {
+  const { xhr } = evento.detail;
+  const destino = xhr.getResponseHeader("HX-Redirect");
+  if (!destino) return;
+  evento.preventDefault();
+  evento.detail.keepIndicators = true;
+  window.location.replace(destino);
+}
+
+// No próprio elemento, e não no document: com a folha de exclusão fechada
+// durante o pedido, o formulário dela sai do DOM e o evento não borbulha.
+document.addEventListener("htmx:beforeRequest", (evento) => {
+  if (!document.querySelector("[data-form-pagina]")) return;
+  evento.detail.elt.addEventListener("htmx:beforeOnLoad", substituirNoRedirect);
 });
 
 // PWA (docs/UX.md §8 e §3.11). O service worker (/sw.js, na raiz) só guarda
