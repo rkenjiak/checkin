@@ -15,11 +15,11 @@
 | Épico | Nome | Issues | Versões |
 |---|---|---|---|
 | E0 | Requisitos e contratos | — (concluído: estes documentos) | 0.2.0 |
-| E1 | Design system e navegação | CI-01, CI-02, CI-03, CI-10, CI-25, #85, #111 | 0.2.0, 0.3.0, 0.7.0, 1.1.0 |
+| E1 | Design system e navegação | CI-01, CI-02, CI-03, CI-10, CI-25, #85, #111, #139 | 0.2.0, 0.3.0, 0.7.0, 1.1.0, 1.3.0 |
 | E2 | Atividades configuráveis | CI-04, CI-05, CI-06, CI-07, CI-08, CI-09, CI-18, CI-30 | 0.2.0, 0.3.0, 1.1.0 |
 | E3 | Hoje e check-in rápido | CI-14, CI-15, CI-16, CI-17, #118, #119, #122, #127, #128 | 0.3.0, 1.1.0, 1.2.0 |
 | E4 | Sequência e recorde | CI-19, CI-20, CI-21 | 0.4.0 |
-| E5 | Histórico e correção retroativa | CI-22, CI-23, CI-24, CI-40 | 0.5.0, 1.0.0 |
+| E5 | Histórico e correção retroativa | CI-22, CI-23, CI-24, CI-40, #142, #144, #147 | 0.5.0, 1.0.0, 1.3.0 |
 | E6 | PWA, conta, acesso e administração | CI-11, CI-12, CI-13, CI-31, CI-32, CI-26, CI-39, #86 | 0.3.0, 0.7.0, 1.0.0, 1.2.0 |
 | E7 | Qualidade e lançamento | CI-27, CI-28, CI-41, CI-29, #120 | 0.7.0, 1.0.0, 1.1.0 |
 | E8 | Assistentes de IA (MCP) | CI-33, CI-34, CI-35, CI-36, CI-37 | 0.6.0 |
@@ -41,9 +41,10 @@ IDENTIDADE_VISUAL, ARQUITETURA e este BACKLOG) e não vira issue.
 | 1.0.0 | Lançamento | CI-39, CI-40, CI-41, CI-29 | 4 | 0 |
 | 1.1.0 | Depois do MVP | #111, #119, #120, #122, #118, CI-30 | 6 | 0 |
 | 1.2.0 | Seus dados | #86, #127, #128 | 2 | 1 |
-| **Total** | | **49** | **28** | **21** |
+| 1.3.0 | Entender a evolução | #139, #142, #144, #147 | 0 | 4 |
+| **Total** | | **53** | **28** | **25** |
 
-Depois da 1.2.0 (sem marco fixo ainda): issues de avaliação/evolução já abertas no GitHub ([#131](https://github.com/rkenjiak/checkin/issues/131) baixar os check-ins em CSV, [#87](https://github.com/rkenjiak/checkin/issues/87) melhorias MCP + `idempotency_key`, [#88](https://github.com/rkenjiak/checkin/issues/88) PIN no `/admin`, [#100](https://github.com/rkenjiak/checkin/issues/100) leituras em paralelo, [#101](https://github.com/rkenjiak/checkin/issues/101) resumo materializado, [#102](https://github.com/rkenjiak/checkin/issues/102) `checkin migrate`, [#103](https://github.com/rkenjiak/checkin/issues/103) revogação seletiva de sessões e [#104](https://github.com/rkenjiak/checkin/issues/104) cache negativo de tokens MCP); além de itens sem issue ainda: excluir a conta pela interface, ordem manual na Hoje se a Q5 pedir, meta de soma semanal, pausa planejada e demais melhorias do MCP (CRUD de atividades, lote de check-ins, `stdio`, Resources e Prompts).
+Depois da 1.3.0 (sem marco fixo ainda): issues de avaliação/evolução já abertas no GitHub ([#131](https://github.com/rkenjiak/checkin/issues/131) baixar os check-ins em CSV, [#87](https://github.com/rkenjiak/checkin/issues/87) melhorias MCP + `idempotency_key`, [#88](https://github.com/rkenjiak/checkin/issues/88) PIN no `/admin`, [#100](https://github.com/rkenjiak/checkin/issues/100) leituras em paralelo, [#101](https://github.com/rkenjiak/checkin/issues/101) resumo materializado, [#102](https://github.com/rkenjiak/checkin/issues/102) `checkin migrate`, [#103](https://github.com/rkenjiak/checkin/issues/103) revogação seletiva de sessões, [#104](https://github.com/rkenjiak/checkin/issues/104) cache negativo de tokens MCP, [#132](https://github.com/rkenjiak/checkin/issues/132) proteger a criação de chave de assistente, [#138](https://github.com/rkenjiak/checkin/issues/138) cabeçalho fixo ao rolar, [#145](https://github.com/rkenjiak/checkin/issues/145) ordem manual das atividades e [#143](https://github.com/rkenjiak/checkin/issues/143) pausa planejada, que pode não ser feita); além de itens sem issue ainda: excluir a conta pela interface, meta de soma semanal e demais melhorias do MCP (CRUD de atividades, lote de check-ins, `stdio`, Resources e Prompts).
 
 ## Grafo de dependências
 
@@ -67,6 +68,7 @@ Resumo (as setas apontam para quem depende):
 1.0.0  CI-39 → CI-41    CI-27 + CI-28 + CI-37 + CI-39 + CI-40 + CI-41 → CI-29
 1.1.0  CI-29 → CI-30    #119 → #122    #111 (entregue na 1.0.0), #118 e #120, independentes
 1.2.0  #86, independente    #127 e #128, independentes (em sequência: as duas mexem em hoje.templ)
+1.3.0  #144 → #142 → #147 (em sequência: mexem na página da atividade)    #139, independente
 ```
 
 Completo (o GitHub desenha o Mermaid):
@@ -139,6 +141,12 @@ flowchart LR
     I86["#86"]
     I127["#127"]
     I128["#128"]
+  end
+  subgraph v1_3_0["1.3.0"]
+    I139["#139"]
+    I142["#142"]
+    I144["#144"]
+    I147["#147"]
   end
   CI01 --> CI03
   CI02 --> CI03
@@ -807,3 +815,12 @@ Inclui os ajustes da Hoje (#127 e #128), planejados para a 1.1.1, que não foi l
 - [#86](https://github.com/rkenjiak/checkin/issues/86) · `feat(conta): baixar meus dados em JSON` (E6, M). Requisito: [RF-17](REQUISITOS.md#rf-17-baixar-meus-dados-120). O CSV ficou na [#131](https://github.com/rkenjiak/checkin/issues/131), sem marco.
 - [#127](https://github.com/rkenjiak/checkin/issues/127) · `fix(hoje): card cresce e empurra os de baixo quando a sequência começa` (E3, P): entregue no #134.
 - [#128](https://github.com/rkenjiak/checkin/issues/128) · `style(hoje): alinhar as setas aos cards e rever o título no PC` (E3, P): entregue no #135.
+
+### 1.3.0 — Entender a evolução
+
+Ordem: #144 → #142 → #147; #139 à parte. A investigação [#146](https://github.com/rkenjiak/checkin/issues/146) decidiu o que mostrar e não é contada no roadmap, por não ter código. Os critérios ficam no GitHub.
+
+- [#139](https://github.com/rkenjiak/checkin/issues/139) · `fix(ui): voltar nativo reabre o formulário depois de cancelar ou salvar` (E1, M): entregue no #140 e no #141.
+- [#144](https://github.com/rkenjiak/checkin/issues/144) · `feat(historico): resumo da semana com todas as atividades` (E5, M). Requisito: [RF-18](REQUISITOS.md#rf-18-resumo-da-semana-144-130). Entregue no #148.
+- [#142](https://github.com/rkenjiak/checkin/issues/142) · `feat(historico): ir direto a um mês/ano e voltar ao mês atual no calendário` (E5, M): entregue no #149.
+- [#147](https://github.com/rkenjiak/checkin/issues/147) · `feat(historico): página "Últimas semanas" da atividade` (E5, M): entregue no #150. O padrão por dia da semana foi adiado até haver pelo menos 20 semanas de dados.

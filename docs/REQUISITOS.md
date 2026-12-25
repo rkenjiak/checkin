@@ -328,7 +328,7 @@ Formato completo em [ARQUITETURA.md](ARQUITETURA.md#baixar-meus-dados).
 - **Dado** um erro ao gerar, **então** aparece uma página de erro com a volta para a Conta; nunca um arquivo pela metade.
 - Tabela ou coluna nova no banco exige decidir se ela entra no arquivo (um teste cobra).
 
-### RF-18 Resumo da semana (#144, depois da 1.2.0)
+### RF-18 Resumo da semana (#144, 1.3.0)
 
 - `/atividades/resumo?semana=AAAA-MM-DD` (qualquer dia da semana; sem parâmetro, a atual), com link na página Atividades. Dia inválido, futuro ou antes de 2000 → 404. `‹ ›` sem JS; nada além da semana atual.
 - Uma linha por atividade: todas as ativas e as arquivadas com registro na semana (marcadas como arquivadas), cada uma com link para a página dela.
@@ -537,4 +537,5 @@ a migração inicial não se reescreve. Como os dados da 0.1.0 são só de teste
 | 1.0.0 | MVP (web + MCP) completo e com o uso real aceito pelo dono (próxima versão) | [CI-29](BACKLOG.md#100--lançamento) |
 | 1.1.0 | Cor por atividade | [CI-30](BACKLOG.md#110--depois-do-mvp) |
 | 1.2.0 | Baixar meus dados em JSON (RF-17) | [#86](BACKLOG.md#120--seus-dados) |
-| Depois | CSV dos check-ins, CRUD/melhorias MCP, ordem manual (se Q5 pedir) | [BACKLOG.md](BACKLOG.md#roadmap) |
+| 1.3.0 | Resumo da semana (RF-18), total do mês, últimas semanas e seletor de mês e ano (RF-11); voltar sem reabrir o formulário (RF-06) | [#139, #142, #144, #147](BACKLOG.md#130--entender-a-evolução) |
+| Depois | CSV dos check-ins, CRUD/melhorias MCP, ordem manual ([#145](https://github.com/rkenjiak/checkin/issues/145)) | [BACKLOG.md](BACKLOG.md#roadmap) |
