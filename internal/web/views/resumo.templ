@@ -1,7 +1,7 @@
 package views
 
 // PaginaResumo é o "Resumo da semana" (/atividades/resumo?semana=AAAA-MM-DD,
-// #144, docs/UX.md §3.9): ‹ semana › (links simples, sem JS) e uma linha
+// #144, docs/UX.md §3.7.1): ‹ semana › (links simples, sem JS) e uma linha
 // por atividade, cada uma levando à página dela. Só leitura.
 templ PaginaResumo(p Pagina, o OpResumo) {
 	@Base(p) {
@@ -35,7 +35,7 @@ templ PaginaResumo(p Pagina, o OpResumo) {
 			if o.emAndamento() {
 				<p class="-mt-4 text-center text-sm text-texto-secundario">Semana atual, até hoje.</p>
 			}
-			if len(o.Resumo.Atividades) == 0 {
+			if len(o.Resumo.Atividades) == 0 && !o.TemArquivadas {
 				@EstadoVazio(OpEstadoVazio{Icone: IconeList("size-6"), Titulo: "Nenhuma atividade ainda."})
 			} else if !o.Resumo.TemRegistro() {
 				@EstadoVazio(OpEstadoVazio{Icone: IconeList("size-6"), Titulo: "Nenhum registro nesta semana."})

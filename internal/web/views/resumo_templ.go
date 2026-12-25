@@ -10,7 +10,7 @@ import "github.com/a-h/templ"
 import templruntime "github.com/a-h/templ/runtime"
 
 // PaginaResumo é o "Resumo da semana" (/atividades/resumo?semana=AAAA-MM-DD,
-// #144, docs/UX.md §3.9): ‹ semana › (links simples, sem JS) e uma linha
+// #144, docs/UX.md §3.7.1): ‹ semana › (links simples, sem JS) e uma linha
 // por atividade, cada uma levando à página dela. Só leitura.
 func PaginaResumo(p Pagina, o OpResumo) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
@@ -166,7 +166,7 @@ func PaginaResumo(p Pagina, o OpResumo) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			if len(o.Resumo.Atividades) == 0 {
+			if len(o.Resumo.Atividades) == 0 && !o.TemArquivadas {
 				templ_7745c5c3_Err = EstadoVazio(OpEstadoVazio{Icone: IconeList("size-6"), Titulo: "Nenhuma atividade ainda."}).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err

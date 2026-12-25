@@ -26,5 +26,16 @@ func (h *Handlers) ResumoSemana(w http.ResponseWriter, r *http.Request) {
 		h.erroInterno(w, r, err)
 		return
 	}
-	h.render(w, r, http.StatusOK, views.PaginaResumo(h.pagina(r, "Resumo da semana"), views.OpResumo{Resumo: res, Hoje: hoje}))
+	op := views.OpResumo{Resumo: res, Hoje: hoje}
+	if len(res.Atividades) == 0 {
+		// Sem ativa nem arquivada com registro: uma consulta a mais, só aqui,
+		// para não dizer "Nenhuma atividade" a quem só tem arquivadas.
+		n, err := h.store.ContarArquivadas(r.Context(), usuario(r).ID)
+		if err != nil {
+			h.erroInterno(w, r, err)
+			return
+		}
+		op.TemArquivadas = n > 0
+	}
+	h.render(w, r, http.StatusOK, views.PaginaResumo(h.pagina(r, "Resumo da semana"), op))
 }

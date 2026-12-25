@@ -152,11 +152,29 @@ func TestPaginaAtividade_LinhaDoMes(t *testing.T) {
 	a.totalEm(u, agua, 1000_00, dia15)
 	recarga := esperarStatus(t, a.req("GET", url+"?mes=2026-12", nil, opcoes{htmx: true,
 		cabec: map[string]string{"HX-Target": "calendario-corpo", "HX-Trigger": "calendario-corpo"}}), http.StatusOK)
-	contem(t, recarga, "6.250 ml no mês · média de 1.562,5 ml em 4 dias")
+	contem(t, recarga, "6.250 ml no mês · média de 1.563 ml em 4 dias")
 	corrigido := esperarStatus(t, a.req("POST", urlDia(agua, "2026-12-13"), formTotal("750"), daAtividade(agua)), http.StatusOK)
 	contem(t, corrigido, `id="calendario-corpo"`, "7.000 ml no mês · média de 1.400 ml em 5 dias")
 
 	sn := a.diaria(u, "Academia")
 	a.marcar(u, sn, dezembro(1), dezembro(2))
 	naoContem(t, esperarStatus(t, a.req("GET", urlPagina(sn), nil, opcoes{}), http.StatusOK), "no mês ·")
+}
+
+// Só com arquivadas: o link aparece em Atividades e a semana vazia diz
+// "Nenhum registro nesta semana.", não "Nenhuma atividade ainda.".
+func TestResumo_SoArquivadas(t *testing.T) {
+	a, u := novoApp(t, true)
+	at := a.diaria(u, "Antiga")
+	a.marcar(u, at, dezembro(1))
+	a.arquivar(u, at)
+	contem(t, esperarStatus(t, a.req("GET", "/atividades", nil, opcoes{}), http.StatusOK), `href="/atividades/resumo"`)
+	vazia := esperarStatus(t, a.req("GET", "/atividades/resumo", nil, opcoes{}), http.StatusOK)
+	contem(t, vazia, "Nenhum registro nesta semana.")
+	naoContem(t, vazia, "Nenhuma atividade ainda.")
+	contem(t, esperarStatus(t, a.req("GET", "/atividades/resumo?semana=2026-12-01", nil, opcoes{}), http.StatusOK),
+		"Antiga", "(arquivada)")
+	// Sem nenhuma atividade: sem link.
+	b, _ := novoApp(t, true)
+	naoContem(t, esperarStatus(t, b.req("GET", "/atividades", nil, opcoes{}), http.StatusOK), `href="/atividades/resumo"`)
 }

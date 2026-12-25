@@ -245,6 +245,15 @@ func TestResumoMes_Media(t *testing.T) {
 	}{
 		{ResumoMes{Total: 38_50, Dias: 9}, 4_30, true}, // 4,277… → 4,3
 		{ResumoMes{Total: 12450_00, Dias: 5}, 2490_00, true},
+		{ResumoMes{Total: 5500_00, Dias: 3}, 1833_00, true}, // ≥ 100: inteiro
+		{ResumoMes{Total: 1000_00, Dias: 3}, 333_00, true},
+		{ResumoMes{Total: 199_90, Dias: 2}, 100_00, true}, // 99,95 < 100: uma casa → 100,0
+		{ResumoMes{Total: 200_00, Dias: 2}, 100_00, true}, // 100: inteiro
+		{ResumoMes{Total: 201_00, Dias: 2}, 101_00, true}, // 100,5 → 101
+		{ResumoMes{Total: 199_80, Dias: 2}, 99_90, true},
+		{ResumoMes{Total: 8, Dias: 2}, 4, true},   // 0,04: uma casa daria 0 → duas
+		{ResumoMes{Total: 10, Dias: 2}, 10, true}, // 0,05 → 0,1
+		{ResumoMes{Total: 1, Dias: 3}, 0, true},   // 0,0033 → 0,00 mesmo com duas
 		{ResumoMes{Total: 7_00, Dias: 2}, 3_50, true},
 		{ResumoMes{Total: 1_25, Dias: 2}, 60, true}, // 0,625 → 0,6
 		{ResumoMes{Total: 1_50, Dias: 2}, 80, true}, // 0,75 → 0,8 (meio para cima)
@@ -276,5 +285,43 @@ func TestParseSemana(t *testing.T) {
 		if _, err := ParseSemana(s, hoje); !errors.Is(err, ErrSemanaInvalida) {
 			t.Errorf("ParseSemana(%q) err = %v; quero ErrSemanaInvalida", s, err)
 		}
+	}
+}
+
+// Trocas no meio da semana (qua 09/12) que o calendário mostra diferente:
+// dias de X por semana ou de Sem meta não são exigidos sozinhos em Diária e
+// Dias fixos; na troca para Sem meta ou X por semana, a semana inteira conta
+// no modo novo.
+func TestResumirSemana_TrocasNoMeioDaSemana(t *testing.T) {
+	hoje := dez(16)
+	casos := []struct {
+		nome                    string
+		antes, depois           Meta
+		r                       Registros
+		modo                    ModoMeta
+		feitos, exigidos, extra int
+	}{
+		// seg e ter feitos em 3x/semana; qua feita, sex perdida: o calendário
+		// mostra 3 feitos, o resumo 1 de 2.
+		{"semanal → fixos", rsSemanal, rsFixos, registros(ValorFeito, dez(7), dez(8), dez(9)), MetaDiasFixos, 1, 2, 0},
+		{"semanal → diária", rsSemanal, rsDiaria, registros(ValorFeito, dez(7), dez(8), dez(9), dez(10)), MetaDiaria, 2, 5, 0},
+		{"diária → sem meta", rsDiaria, rsSemMeta, registros(ValorFeito, dez(7), dez(10)), MetaSemMeta, 2, 0, 0},
+		{"fixos → sem meta", rsFixos, rsSemMeta, registros(ValorFeito, dez(8), dez(12)), MetaSemMeta, 2, 0, 0},
+		{"semanal → sem meta", rsSemanal, rsSemMeta, registros(ValorFeito, dez(7), dez(8), dez(13)), MetaSemMeta, 3, 0, 0},
+		{"fixos → semanal", rsFixos, rsSemanal, registros(ValorFeito, dez(8), dez(9), dez(13)), MetaSemanal, 3, 3, 0},
+	}
+	for _, c := range casos {
+		t.Run(c.nome, func(t *testing.T) {
+			s := ResumirSemana(metaTrocada(c.antes, c.depois, dez(9)), c.r, dez(7), dez(7), hoje)
+			if s.Meta.Modo != c.modo || s.Feitos != c.feitos || s.Exigidos != c.exigidos || s.Extras != c.extra {
+				t.Errorf("= %+v; quero %s, %d de %d, %d extras", s, c.modo, c.feitos, c.exigidos, c.extra)
+			}
+		})
+	}
+	// Caso limite: X por semana até sábado, Diária no domingo sem registro
+	// nele. Nenhum dia exigido cumprido, mas há registro.
+	s := ResumirSemana(metaTrocada(rsSemanal, rsDiaria, dez(13)), registros(ValorFeito, dez(7), dez(8)), dez(7), dez(7), hoje)
+	if s.Meta.Modo != MetaDiaria || s.Feitos != 0 || s.Exigidos != 1 || s.DiasComRegistro != 2 {
+		t.Errorf("semanal → diária no domingo = %+v", s)
 	}
 }

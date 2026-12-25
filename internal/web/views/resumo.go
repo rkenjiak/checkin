@@ -7,7 +7,7 @@ import (
 	"checkin/internal/domain"
 )
 
-// Resumo da semana (#144, docs/UX.md §3.9): uma linha de texto por
+// Resumo da semana (#144, docs/UX.md §3.7.1): uma linha de texto por
 // atividade, sem porcentagem, nota, gráfico nem vermelho (P2, P4).
 
 // URLResumo é o resumo da semana atual; URLResumoSemana, o de uma semana
@@ -20,6 +20,9 @@ func URLResumoSemana(seg domain.Data) string { return URLResumo + "?semana=" + s
 type OpResumo struct {
 	Resumo app.ResumoSemana
 	Hoje   domain.Data
+	// TemArquivadas: a pessoa tem atividades arquivadas (sem nenhuma na
+	// semana, a mensagem é a de semana vazia, não a de quem não tem nada).
+	TemArquivadas bool
 }
 
 func (o OpResumo) domingo() domain.Data { return o.Resumo.Segunda.SomarDias(6) }
@@ -93,7 +96,10 @@ func contagem(n int, um, varios string) string { return fmt.Sprintf("%d %s", n, 
 //   - Diária: "5 de 7 dias"; na semana atual, "2 de 3 dias até agora";
 //   - Dias fixos: "2 de 3 dias programados", e "· 1 extra";
 //   - X por semana: "3 de 3 na semana ✓" (atual: "nesta semana");
-//   - Sem meta: "4 dias com registro".
+//   - Sem meta: "4 dias com registro" (atual: "… até agora").
+//
+// Sem nenhum dia exigido mas com registro (ex.: semana de X por semana que
+// virou Diária no domingo), os dias com registro, como em Sem meta.
 //
 // Em Contagem e Quantidade, "· 12.450 ml", o total na unidade cadastrada.
 // Antes do início (RN-19) ou sem nada a contar: textos neutros.
@@ -116,6 +122,8 @@ func textoSemana(a domain.Atividade, s domain.ResumoSemana) string {
 		if s.EmAndamento {
 			t = fmt.Sprintf("%d de %d nesta semana", s.Feitos, s.Exigidos)
 		}
+	case s.Exigidos == 0 && s.DiasComRegistro > 0:
+		t = contagem(s.DiasComRegistro, "dia com registro", "dias com registro") + agora
 	case s.Exigidos == 0:
 		t = "Nenhum dia contado ainda"
 		if !s.EmAndamento {

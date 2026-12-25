@@ -263,7 +263,7 @@ navegador do PC.
 - **Dado** `?mes=2026-11`, **então** mostra novembro; não há "próximo" além do mês atual; o anterior não tem limite (inclusive antes da criação). Mês inválido ou futuro → 404.
 - **Dado** uma atividade arquivada, **então** abre somente leitura.
 
-- **Linha do mês exibido** (Contagem e Quantidade, #144): "38,5 km no mês · média de 4,3 km em 9 dias", na unidade cadastrada. Média = total ÷ dias com registro (dia sem registro fica fora, RN-03), com uma casa decimal, a partir de 2 dias; com 1 dia, só o total; sem registro no mês, a linha some. Acompanha o `‹ mês ›` e é recalculada depois de um check-in ou de uma correção.
+- **Linha do mês exibido** (Contagem e Quantidade, #144): "38,5 km no mês · média de 4,3 km em 9 dias", na unidade cadastrada. Média = total ÷ dias com registro (dia sem registro fica fora, RN-03), a partir de 2 dias; arredondada meio para cima a inteiro a partir de 100 ("média de 1.833 ml"), a uma casa abaixo de 100 ("4,3 km") e a duas se uma casa der 0 ("0,04"); com 1 dia, só o total; sem registro no mês, a linha some. Acompanha o `‹ mês ›` e é recalculada depois de um check-in ou de uma correção.
 
 ### RF-12 Correção retroativa
 
@@ -329,9 +329,10 @@ Formato completo em [ARQUITETURA.md](ARQUITETURA.md#baixar-meus-dados).
   - Dias fixos: dias programados cumpridos ("2 de 3 dias programados"), mais os extras;
   - X por semana: dias cumpridos de X ("3 de 3 na semana ✓");
   - Sem meta: dias com registro.
-- Cada dia com a meta dele (RN-14). Em Diária e Dias fixos, só dias exigidos contam: dia de Sem meta na semana da troca não entra, embora o calendário o mostre como feito. Dia antes do primeiro registro (RN-19) não é exigido.
+- Cada dia com a meta dele (RN-14). Em Diária e Dias fixos, só dias exigidos contam: dia de Sem meta ou de X por semana na semana da troca não entra, embora o calendário o mostre como feito. Na troca para Sem meta ou X por semana, a semana inteira conta no modo novo. Sem dia exigido mas com registro, mostra os dias com registro, como Sem meta. Dia antes do primeiro registro (RN-19) não é exigido.
 - **Semana atual**: conta até hoje ("até agora"); hoje exigido e ainda não cumprido não entra no total (não é perdido); cumprido, entra.
 - Contagem e Quantidade: total da semana na unidade cadastrada, sem converter (RF-09).
+- O link aparece com qualquer atividade, ativa ou arquivada. Sem nenhuma atividade: "Nenhuma atividade ainda."; sem registro na semana: "Nenhum registro nesta semana.".
 - Sem atividade ou sem registro na semana: mensagem neutra. Sem porcentagem, nota, gráfico, vermelho, cobrança nem comparação com a semana anterior (P2, P4, #146).
 - Uma consulta, que lê só os registros da semana e o primeiro registro de cada atividade (RNF-04).
 
