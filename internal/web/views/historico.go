@@ -385,10 +385,13 @@ func (m mesSeletor) rotulo() string {
 	return s
 }
 
+// atributos: como o ‹ mês ›; o mês exibido não troca nada nem entra no
+// histórico: com JS, só fecha o seletor (data-fechar-seletor); sem JS, é
+// um link comum.
 func (m mesSeletor) atributos(id int64) templ.Attributes {
-	attrs := atributosMes(id, m.Mes, "")
-	if m.Exibido {
-		attrs["aria-current"] = "true"
+	attrs := templ.Attributes{"aria-current": "true", "data-fechar-seletor": ""}
+	if !m.Exibido {
+		attrs = atributosMes(id, m.Mes, "")
 	}
 	if m.Atual {
 		attrs["data-atual"] = ""

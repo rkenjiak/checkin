@@ -217,6 +217,14 @@ func (h *Handlers) VerAtividade(w http.ResponseWriter, r *http.Request) {
 		}
 		anoSeletor = ano
 	}
+	w.Header().Add("Vary", "HX-Target")
+	w.Header().Add("Vary", "HX-Trigger")
+	if ehHTMX(r) && r.Header.Get("HX-Target") == views.IDPainelMes && anoSeletor != 0 {
+		// O painel só precisa do mês exibido e de hoje: sem ler o histórico.
+		h.render(w, r, http.StatusOK, views.PainelMes(views.OpAtividade{Atividade: a, Hoje: hoje, AnoSeletor: anoSeletor,
+			Historico: domain.Historico{Calendario: domain.Calendario{Mes: mes}}}))
+		return
+	}
 	hist, err := h.app.LerHistoricoAtividade(r.Context(), usuario(r).ID, a)
 	if err != nil {
 		h.erroInterno(w, r, err)
@@ -228,12 +236,6 @@ func (h *Handlers) VerAtividade(w http.ResponseWriter, r *http.Request) {
 		Historico:  domain.MontarHistorico(a, hist.Anteriores, hist.Registros, mes, hoje),
 		Hoje:       hoje,
 		AnoSeletor: anoSeletor,
-	}
-	w.Header().Add("Vary", "HX-Target")
-	w.Header().Add("Vary", "HX-Trigger")
-	if ehHTMX(r) && r.Header.Get("HX-Target") == views.IDPainelMes && anoSeletor != 0 {
-		h.render(w, r, http.StatusOK, views.PainelMes(op))
-		return
 	}
 	if ehHTMX(r) && r.Header.Get("HX-Target") == views.IDCalendario {
 		h.render(w, r, http.StatusOK, views.RespostaCalendario(op, r.Header.Get("HX-Trigger") == views.IDCalendario))

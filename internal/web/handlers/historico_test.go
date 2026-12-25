@@ -104,8 +104,20 @@ func TestPaginaAtividade_SeletorDeMes(t *testing.T) {
 	}
 
 	// ‹ ano › com htmx: só o painel.
-	painel := esperarStatus(t, a.req("GET", url+"?mes=2026-12&seletor=2025", nil, opcoes{htmx: true,
-		cabec: map[string]string{"HX-Target": "seletor-mes-painel", "HX-Trigger": "ano-anterior"}}), http.StatusOK)
+	// Só a leitura da atividade: o painel não usa o histórico.
+	var resPainel *http.Response
+	painel := a.medir("painel do seletor", 1, func() string {
+		resPainel = a.req("GET", url+"?mes=2026-12&seletor=2025", nil, opcoes{htmx: true,
+			cabec: map[string]string{"HX-Target": "seletor-mes-painel", "HX-Trigger": "ano-anterior"}})
+		return esperarStatus(t, resPainel, http.StatusOK)
+	})
+	if v := resPainel.Header.Values("Vary"); !contemValor(v, "HX-Target") || !contemValor(v, "HX-Trigger") {
+		t.Errorf("Vary do painel = %v, quero HX-Target e HX-Trigger", v)
+	}
+	for _, q := range []string{"mes=2026-12&seletor=2027", "mes=2027-01&seletor=2026"} {
+		esperarStatus(t, a.req("GET", url+"?"+q, nil, opcoes{htmx: true,
+			cabec: map[string]string{"HX-Target": "seletor-mes-painel"}}), http.StatusNotFound)
+	}
 	contem(t, painel, `aria-label="Meses de 2025"`, `id="ano-anterior"`, `id="ano-proximo"`)
 	naoContem(t, painel, "<html", `id="calendario-corpo"`, "<details")
 

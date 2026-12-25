@@ -795,10 +795,13 @@ document.addEventListener("htmx:afterSettle", (evento) => {
 });
 
 // Seletor de mês (#142, <details>): escolher um mês fecha o painel (acima) e
-// o foco fica no título. O ‹ ano › troca só o painel: o foco volta à seta
-// usada ou, se ela some (2000 ou o ano de hoje), ao ano. Esc fecha e leva o
-// foco ao título; tocar fora fecha. O htmx guarda a página no histórico
-// antes de trocar o mês: com o painel fechado, o voltar não o reabre.
+// o foco fica no título; o mês já exibido só fecha (não empilha a mesma URL).
+// O ‹ ano › troca só o painel: o foco volta à seta usada (e o ano novo é
+// anunciado na região viva fora do painel) ou, se ela some (2000 ou o ano de
+// hoje), vai ao ano, que é lido pelo foco. Esc fecha e leva o foco ao título,
+// menos com uma folha/diálogo aberto por cima; tocar fora fecha. Fechar sem
+// escolher volta o painel ao ano do mês exibido. O htmx guarda a página no
+// histórico antes de trocar o mês: com o painel fechado, o voltar não o reabre.
 function fecharSeletorMes(focar) {
   const seletor = document.getElementById("seletor-mes");
   if (!seletor || !seletor.open) return false;
@@ -807,20 +810,58 @@ function fecharSeletorMes(focar) {
   return true;
 }
 
+let painelOriginal = null; // o painel ao abrir; null depois de escolher um mês
+
+document.addEventListener(
+  "toggle",
+  (evento) => {
+    const seletor = evento.target;
+    if (!seletor || seletor.id !== "seletor-mes") return;
+    const painel = document.getElementById("seletor-mes-painel");
+    if (seletor.open) {
+      painelOriginal = painel.innerHTML;
+    } else if (painelOriginal !== null && painel.innerHTML !== painelOriginal) {
+      painel.innerHTML = painelOriginal;
+      htmx.process(painel);
+    }
+    if (!seletor.open) painelOriginal = null;
+  },
+  true,
+);
+
+document.addEventListener("htmx:oobAfterSwap", (evento) => {
+  if (evento.detail.target && evento.detail.target.id === "seletor-mes-painel") painelOriginal = null;
+});
+
 document.addEventListener("htmx:afterSettle", (evento) => {
   const elt = evento.detail.requestConfig && evento.detail.requestConfig.elt;
   if (!elt || !elt.hasAttribute || !elt.hasAttribute("data-nav-ano")) return;
-  const destino = document.getElementById(elt.id) || document.getElementById("seletor-ano");
-  if (destino) destino.focus();
-});
-
-document.addEventListener("keydown", (evento) => {
-  if (evento.key !== "Escape" || !evento.target.closest || !evento.target.closest("#seletor-mes")) return;
-  if (fecharSeletorMes(true)) evento.preventDefault();
+  const seta = document.getElementById(elt.id);
+  if (seta) {
+    seta.focus();
+    const aviso = document.getElementById("seletor-ano-aviso");
+    const ano = document.getElementById("seletor-ano");
+    if (aviso && ano) aviso.textContent = ano.textContent;
+  } else {
+    const ano = document.getElementById("seletor-ano");
+    if (ano) ano.focus();
+  }
 });
 
 document.addEventListener("click", (evento) => {
-  if (evento.target.closest && !evento.target.closest("#seletor-mes")) fecharSeletorMes(false);
+  const exibido = evento.target.closest && evento.target.closest("#seletor-mes [data-fechar-seletor]");
+  if (exibido) {
+    evento.preventDefault();
+    fecharSeletorMes(true);
+  } else if (evento.target.closest && !evento.target.closest("#seletor-mes")) {
+    fecharSeletorMes(false);
+  }
+});
+
+document.addEventListener("keydown", (evento) => {
+  if (evento.key !== "Escape" || evento.defaultPrevented) return;
+  if (document.querySelector("dialog[open]")) return; // o Esc é da folha/diálogo
+  if (fecharSeletorMes(true)) evento.preventDefault();
 });
 
 document.addEventListener("htmx:beforeHistorySave", () => fecharSeletorMes(false));

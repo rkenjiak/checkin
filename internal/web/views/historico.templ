@@ -150,6 +150,9 @@ templ Calendario(o OpAtividade) {
 					<span class="sr-only">, escolher mês e ano</span>
 					@IconeChevronDown("seletor-mes-icone size-4 shrink-0")
 				</summary>
+				// O ano novo do ‹ ano › é anunciado aqui (app.js): esta região fica
+				// fora do painel, que é trocado a cada ano.
+				<span id="seletor-ano-aviso" class="sr-only" aria-live="polite"></span>
 				<div id={ IDPainelMes } class="seletor-mes-painel">
 					@painelMes(o)
 				</div>
@@ -172,19 +175,19 @@ templ painelMes(o OpAtividade) {
 	{{ ano := o.anoSeletor() }}
 	<div class="seletor-mes-ano">
 		if ano > anoMinimo {
-			<a href={ templ.SafeURL(o.urlSeletor(ano - 1)) } class="botao botao-fantasma px-0" aria-label={ fmt.Sprintf("Ano anterior, %d", ano-1) } { o.atributosAno(ano-1, "ano-anterior")... }>
+			<a href={ templ.SafeURL(o.urlSeletor(ano - 1)) } class="botao botao-fantasma seletor-ano-seta" aria-label={ fmt.Sprintf("Ano anterior, %d", ano-1) } { o.atributosAno(ano-1, "ano-anterior")... }>
 				@IconeChevronLeft("size-5")
 			</a>
 		} else {
-			<span class="size-11" aria-hidden="true"></span>
+			<span class="seletor-ano-seta" aria-hidden="true"></span>
 		}
-		<p id="seletor-ano" class="font-semibold tabular-nums" tabindex="-1" aria-live="polite">{ fmt.Sprint(ano) }</p>
+		<p id="seletor-ano" class="font-semibold tabular-nums" tabindex="-1">{ fmt.Sprint(ano) }</p>
 		if ano < o.Hoje.Ano() {
-			<a href={ templ.SafeURL(o.urlSeletor(ano + 1)) } class="botao botao-fantasma px-0" aria-label={ fmt.Sprintf("Próximo ano, %d", ano+1) } { o.atributosAno(ano+1, "ano-proximo")... }>
+			<a href={ templ.SafeURL(o.urlSeletor(ano + 1)) } class="botao botao-fantasma seletor-ano-seta" aria-label={ fmt.Sprintf("Próximo ano, %d", ano+1) } { o.atributosAno(ano+1, "ano-proximo")... }>
 				@IconeChevronRight("size-5")
 			</a>
 		} else {
-			<span class="size-11" aria-hidden="true"></span>
+			<span class="seletor-ano-seta" aria-hidden="true"></span>
 		}
 	</div>
 	<ul class="seletor-mes-meses" aria-label={ fmt.Sprintf("Meses de %d", ano) }>

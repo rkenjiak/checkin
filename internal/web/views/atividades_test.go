@@ -328,14 +328,18 @@ func TestCalendario_SeletorDeMes(t *testing.T) {
 	contemTodos(t, html, `<details id="seletor-mes" class="seletor-mes">`,
 		`<summary id="abrir-seletor-mes" class="seletor-mes-titulo">`, ", escolher mês e ano",
 		`href="/atividades/2?mes=2026-12&amp;seletor=2025"`, `aria-label="Ano anterior, 2025"`,
-		`aria-label="dezembro 2026, mês exibido, mês atual" aria-current="true" data-atual`,
+		// O mês exibido: link comum (sem JS) que, com JS, só fecha o seletor;
+		// sem hx-get/hx-push-url, não empilha a mesma URL no histórico.
+		`<a href="/atividades/2?mes=2026-12" class="seletor-mes-item" aria-label="dezembro 2026, mês exibido, mês atual" aria-current="true" data-atual="" data-fechar-seletor="">dez</a>`,
+		`<span id="seletor-ano-aviso" class="sr-only" aria-live="polite"></span>`,
 		`href="/atividades/2?mes=2026-01"`, `<div id="ir-mes-atual" class="ir-mes-atual"></div>`)
 	naoContemNenhum(t, html, "Ir para", "Próximo ano", "<details id=\"seletor-mes\" class=\"seletor-mes\" open")
 
 	// Mês passado do mesmo ano: "Ir para dezembro" (sem o ano), que leva ao mês
 	// atual com htmx e entra no histórico.
 	html = renderizar(t, Calendario(op(domain.NovaData(2026, 3, 1), 0)))
-	contemTodos(t, html, `aria-label="março 2026, mês exibido" aria-current="true"`,
+	contemTodos(t, html, `<a href="/atividades/2?mes=2026-03" class="seletor-mes-item" aria-label="março 2026, mês exibido" aria-current="true" data-fechar-seletor="">mar</a>`,
+		`<a href="/atividades/2?mes=2026-02" class="seletor-mes-item" aria-label="fevereiro 2026" data-nav-mes="" hx-get="/atividades/2?mes=2026-02" hx-push-url="true"`,
 		`aria-label="dezembro 2026, mês atual" data-atual`,
 		`<a href="/atividades/2?mes=2026-12" class="botao botao-fantasma" data-nav-mes="" hx-get="/atividades/2?mes=2026-12" hx-push-url="true"`,
 		">Ir para dezembro</a>")

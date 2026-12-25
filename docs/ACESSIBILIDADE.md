@@ -84,8 +84,9 @@ escolher mês e ano", recolhido/expandido) com o `<h2>` `aria-live` dentro, que
 anuncia o mês novo. Os meses do painel têm rótulo completo ("março 2026, mês
 exibido", "dezembro 2026, mês atual"; futuros: "…, indisponível", sem link).
 Escolher um mês, o "Ir para dezembro" (que some ao chegar) ou a seta que some no
-limite levam o foco ao título; o `‹ ano ›` mantém o foco na seta, ou no ano se
-ela some (2000 ou o ano de hoje). Esc fecha o painel e devolve o foco ao título.
+limite levam o foco ao título; o `‹ ano ›` mantém o foco na seta e anuncia o
+ano novo numa região viva que fica fora do painel trocado, ou leva o foco ao ano
+se a seta some (2000 ou o ano de hoje; aí só o foco o lê, sem anúncio duplo). Esc fecha o painel e devolve o foco ao título.
 Setas e PageUp/PageDown nos dias continuam como antes.
 
 ### Mantidos de propósito (moderados)

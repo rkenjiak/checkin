@@ -297,7 +297,9 @@ botão que submeteu). Rótulos vêm da atividade, nunca de um mapa por unidade.
   borda forte. Escolher um mês é como o `‹ mês ›` (htmx, `hx-push-url`): o painel
   fecha e o foco fica no título. O `‹ ano ›` troca só o painel (htmx, sem
   entrada no histórico); sem JS, é a página com `?seletor=AAAA`. Esc fecha e
-  leva o foco ao título; tocar fora fecha.
+  leva o foco ao título (menos com a folha aberta por cima); tocar fora fecha.
+  Tocar no mês já exibido só fecha (sem nova entrada no histórico). Fechar sem
+  escolher volta o painel ao ano do mês exibido.
 - **"Ir para dezembro"** (#142): fora do mês atual, um botão fantasma abaixo das
   setas (+56 px; as setas não se movem) volta ao mês atual; com o ano ("Ir para
   dezembro de 2026") quando o mês exibido é de outro ano. Some no mês atual.
@@ -886,7 +888,7 @@ entrada pelo destino fixo (`location.replace`).
   `/offline` e as páginas de atividades excluídas são pulados. A lista só tem
   entradas do próprio app: Cancelar nunca sai dele.
 - **Mesma tela** (Criar, Salvar, Arquivar): mesmo caminho e mesma query, sem
-  contar `mes` e `aviso`. Quem salva a partir de um mês anterior continua nele.
+  contar `mes`, `seletor` e `aviso`. Quem salva a partir de um mês anterior continua nele.
   `/?data=…` **não** é a mesma tela que `/`: criar a partir de um dia passado leva
   à Hoje de hoje, onde a atividade nova aparece.
 - **Dados novos**: a tela vem da rede ou, restaurada do bfcache, recarrega uma vez
