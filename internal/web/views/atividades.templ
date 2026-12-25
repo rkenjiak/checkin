@@ -145,7 +145,7 @@ templ zonaPerigo(form FormAtividade) {
 // do navegador (§5.8).
 templ PaginaFormAtividade(p Pagina, form FormAtividade) {
 	@Base(semBarra(p)) {
-		<div class="mx-auto max-w-xl" data-form-pagina={ form.tipoPagina() }>
+		<div class="mx-auto max-w-xl" data-form-pagina>
 			<div class="mb-4 flex flex-col items-start gap-1">
 				@Botao(OpBotao{Variante: BotaoFantasma, Href: templ.SafeURL(form.voltar()), Classe: "-ml-2 px-2", Atributos: atributosSubstituir()}) {
 					@IconeX("size-5")

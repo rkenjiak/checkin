@@ -264,15 +264,6 @@ func atributosDia(attrs templ.Attributes, d time.Weekday) templ.Attributes {
 
 func (f FormAtividade) novo() bool { return f.ID == 0 }
 
-// tipoPagina é o valor de data-form-pagina: o app.js não recarrega a "nova"
-// ao voltar do bfcache (docs/UX.md §5.8).
-func (f FormAtividade) tipoPagina() string {
-	if f.novo() {
-		return "nova"
-	}
-	return "editar"
-}
-
 // atributosSubstituir marcam os links do formulário de atividade que, com JS,
 // trocam a entrada atual do histórico em vez de empilhar outra
 // (docs/UX.md §5.8).

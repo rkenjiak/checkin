@@ -787,7 +787,7 @@ a cede para a tela seguinte.**
 - Ctrl/Cmd/Shift/Alt+clique, botão do meio e clique com `preventDefault` seguem
   o comportamento do navegador.
 - O botão de enviar fica desabilitado do toque até a página trocar (ou até a
-  resposta, se houver erro).
+  resposta, se ela não levar a outra página, como no 422).
 - Erro de validação (422) troca só o formulário: nada muda no histórico.
 - Sem JS: links comuns e POST → 303, com uma entrada por passo.
 - Limitações: a tela de destino pode aparecer repetida ao voltar, e depois de
@@ -797,11 +797,13 @@ a cede para a tela seguinte.**
 saiu da tela.** Ex.: Hoje → atividade → check-in → voltar mostra a Hoje já
 atualizada. O Chrome guarda páginas no bfcache mesmo com `Cache-Control: no-store`.
 
-- O `sessionStorage` conta as gravações bem-sucedidas da aba (check-in, desfazer,
+- O `sessionStorage` conta as gravações enviadas pela aba (check-in, desfazer,
   correção de dia, atividade, conta); em `pageshow` com `persisted`, o `app.js`
-  compara com a contagem que a página já mostrava. Erro não conta.
-- Nova atividade não recarrega: não mostra dado gravado, e o que foi digitado se
-  perderia.
+  compara com a contagem que a página já mostrava.
+- Conta no envio, para valer também quando a pessoa volta antes da resposta. Um
+  envio recusado causa no máximo uma recarga a mais.
+- Nova e Editar com algo alterado e não salvo não recarregam: o que foi digitado
+  se perderia.
 - Se o dia virou, vale a §5.5 (vai para a Hoje).
 - Sem `sessionStorage`, a página aparece como o navegador a guardou.
 

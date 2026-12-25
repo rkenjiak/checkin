@@ -531,73 +531,62 @@ document.addEventListener("visibilitychange", conferirViradaDoDia);
 // Gravações e bfcache (docs/UX.md §5.8). O navegador pode restaurar uma
 // página congelada, com dados de antes de uma gravação feita em outra tela
 // (o Chrome faz isso até com Cache-Control: no-store). O sessionStorage conta
-// as gravações bem-sucedidas desta aba, e cada página guarda a contagem que
-// já mostra; ao voltar do bfcache com outra contagem, recarrega. A página
-// recarregada não vem do bfcache, então não há recarga em série. Sem
+// as gravações enviadas por esta aba, e cada página guarda a contagem que já
+// mostra; ao voltar do bfcache com outra contagem, recarrega. Conta no envio,
+// e não na resposta: quem volta com o pedido em voo cancela a resposta, mas o
+// servidor pode já ter gravado. Um envio recusado custa só uma recarga a mais.
+// A página recarregada não vem do bfcache, então não há recarga em série. Sem
 // sessionStorage a contagem é sempre 0 e nada recarrega.
 const CHAVE_GRAVACOES = "checkin:gravacoes";
-const CHAVE_ENVIO = "checkin:envio";
 
-function lerSessao(chave) {
+function contarGravacoes() {
   try {
-    return window.sessionStorage.getItem(chave);
+    return Number(window.sessionStorage.getItem(CHAVE_GRAVACOES)) || 0;
   } catch {
-    return null;
+    return 0;
   }
 }
 
-function gravarSessao(chave, valor) {
+function registrarGravacao() {
   try {
-    if (valor === null) window.sessionStorage.removeItem(chave);
-    else window.sessionStorage.setItem(chave, valor);
+    window.sessionStorage.setItem(CHAVE_GRAVACOES, String(contarGravacoes() + 1));
   } catch {
     // Bloqueado ou cheio: a página segue como se não houvesse gravação.
   }
 }
 
-function contarGravacoes() {
-  return Number(lerSessao(CHAVE_GRAVACOES)) || 0;
-}
-
-function registrarGravacao() {
-  gravarSessao(CHAVE_GRAVACOES, String(contarGravacoes() + 1));
-}
-
-// Formulário comum, sem htmx (ex.: criar chave de conexão): quem sabe se deu
-// certo é a página seguinte. Um POST aceito chega nela por 303; um recusado
-// (422) responde direto; sessão expirada redireciona para /entrar.
-window.addEventListener("submit", (evento) => {
-  if (!evento.defaultPrevented && evento.target.method === "post") gravarSessao(CHAVE_ENVIO, "1");
-});
-
-if (lerSessao(CHAVE_ENVIO)) {
-  gravarSessao(CHAVE_ENVIO, null);
-  const [carga] = performance.getEntriesByType("navigation");
-  if (carga && carga.redirectCount > 0 && window.location.pathname !== "/entrar") registrarGravacao();
-}
-
 let gravacoesNaTela = contarGravacoes();
 
-// Pedidos do htmx: conta no load do próprio xhr, que chega mesmo se quem
-// pediu já saiu do DOM (ex.: folha fechada com o pedido em voo). Sem
-// HX-Redirect, a resposta já atualizou esta página; com ele, esta página
-// ficou velha.
-document.addEventListener("htmx:beforeRequest", (evento) => {
+// Formulário comum, sem htmx (ex.: criar chave de conexão).
+window.addEventListener("submit", (evento) => {
+  if (!evento.defaultPrevented && evento.target.method === "post") registrarGravacao();
+});
+
+// Pedidos do htmx. Sem HX-Redirect, a resposta já deixou esta página em dia;
+// com ele, ou sem resposta, ela ficou velha. O load é o do próprio xhr, que
+// chega mesmo se quem pediu já saiu do DOM (ex.: folha fechada com o pedido
+// em voo).
+document.addEventListener("htmx:beforeSend", (evento) => {
   const { xhr, requestConfig } = evento.detail;
   if (requestConfig.verb === "get") return;
+  registrarGravacao();
   xhr.addEventListener("load", () => {
-    if (xhr.status < 200 || xhr.status >= 300) return;
-    registrarGravacao();
     if (!xhr.getResponseHeader("HX-Redirect")) gravacoesNaTela = contarGravacoes();
   });
 });
 
-// Nova atividade não mostra nada gravado: recarregar só apagaria o que foi
-// digitado.
+// Algo alterado e não salvo em Nova ou Editar.
+function temRascunho() {
+  return Array.from(document.querySelectorAll("[data-form-pagina] :is(input, textarea)")).some((campo) =>
+    campo.type === "radio" || campo.type === "checkbox"
+      ? campo.checked !== campo.defaultChecked
+      : campo.value !== campo.defaultValue,
+  );
+}
+
+// A recarga não apaga o que foi digitado no formulário de atividade.
 function recarregarSeVelha() {
-  if (gravacoesNaTela === contarGravacoes()) return;
-  if (document.querySelector('[data-form-pagina="nova"]')) return;
-  window.location.reload();
+  if (gravacoesNaTela !== contarGravacoes() && !temRascunho()) window.location.reload();
 }
 
 // Um listener só: se o dia virou, a ida para / não é trocada pela recarga.
@@ -935,7 +924,8 @@ window.addEventListener("click", (evento) => {
 // evento pula só o tratamento da resposta, que nesse caso é apenas o
 // redirecionamento. keepIndicators é o que o próprio htmx marca ao
 // redirecionar: o botão (hx-disabled-elt) segue desabilitado até a página
-// trocar, sem janela para um segundo envio.
+// trocar, sem janela para um segundo envio. É um campo interno do htmx
+// 2.0.11: conferir ao atualizar (make atualizar-htmx).
 function substituirNoRedirect(evento) {
   const { xhr } = evento.detail;
   const destino = xhr.getResponseHeader("HX-Redirect");

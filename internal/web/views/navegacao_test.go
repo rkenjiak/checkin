@@ -103,7 +103,7 @@ func TestNavegacao_FormularioSemBarraInferior(t *testing.T) {
 }
 
 var (
-	reFormPagina = regexp.MustCompile(`data-form-pagina="([^"]*)"`)
+	reFormPagina = regexp.MustCompile(`<div\b[^>]*\sdata-form-pagina[\s>]`)
 	reSubstituir = regexp.MustCompile(`<a href="([^"]*)"[^>]*\sdata-substituir[\s>]`)
 	reModelo     = regexp.MustCompile(`<a href="/atividades/nova\?modelo=`)
 	reFormAcao   = regexp.MustCompile(`<form\b[^>]*\saction="([^"]*)"[^>]*>`)
@@ -119,20 +119,19 @@ func TestHistorico_MarcacoesDoFormulario(t *testing.T) {
 	nova.Atalhos, comModelo.Atalhos = modelos, modelos
 	comModelo.Modelo = "a"
 	casos := []struct {
-		nome   string
-		form   FormAtividade
-		pagina string
-		links  []string // hrefs com data-substituir, na ordem da tela
+		nome  string
+		form  FormAtividade
+		links []string // hrefs com data-substituir, na ordem da tela
 	}{
-		{"nova", nova, "nova", []string{"/atividades", "/atividades/nova?modelo=a", "/atividades/nova?modelo=b"}},
-		{"nova com modelo", comModelo, "nova", []string{"/atividades", "/atividades/nova?modelo=a", "/atividades/nova?modelo=b", "/atividades/nova"}},
-		{"editar", FormAtividade{ID: 3, Nome: "X"}, "editar", []string{"/atividades/3"}},
+		{"nova", nova, []string{"/atividades", "/atividades/nova?modelo=a", "/atividades/nova?modelo=b"}},
+		{"nova com modelo", comModelo, []string{"/atividades", "/atividades/nova?modelo=a", "/atividades/nova?modelo=b", "/atividades/nova"}},
+		{"editar", FormAtividade{ID: 3, Nome: "X"}, []string{"/atividades/3"}},
 	}
 	for _, c := range casos {
 		t.Run(c.nome, func(t *testing.T) {
 			html := renderizar(t, PaginaFormAtividade(p, c.form))
-			if m := reFormPagina.FindAllStringSubmatch(html, -1); len(m) != 1 || m[0][1] != c.pagina {
-				t.Errorf("data-form-pagina = %v, quero só %q", m, c.pagina)
+			if n := len(reFormPagina.FindAllString(html, -1)); n != 1 {
+				t.Errorf("%d elementos com data-form-pagina, quero 1", n)
 			}
 			var links []string
 			for _, m := range reSubstituir.FindAllStringSubmatch(html, -1) {
