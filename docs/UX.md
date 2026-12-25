@@ -28,6 +28,7 @@
 /atividades                      Atividades (lista, alfabética)
   /nova?modelo=agua              criar (modelos pré-preenchem)
   /arquivadas                    arquivadas
+  /resumo?semana=AAAA-MM-DD      Resumo da semana (qualquer dia da semana)
   /{id}?mes=AAAA-MM              detalhe + calendário
   /{id}/editar                   editar + zona de perigo (arquivar, excluir)
   /{id}/excluir                  confirmação
@@ -289,6 +290,11 @@ botão que submeteu). Rótulos vêm da atividade, nunca de um mapa por unidade.
   mantém as cores dos estados.
 - 3 números: **Sequência**, **Recorde** (Sem meta: **Dias no mês**), **Cumpridos no mês**.
 - Calendário com `‹ mês ›` (htmx troca só o calendário e faz `hx-push-url`).
+- Contagem e Quantidade: abaixo da legenda, a **linha do mês exibido**: "38,5 km
+  no mês · média de 4,3 km em 9 dias" (média = total ÷ dias com registro, com uma
+  casa decimal, a partir de 2 dias; com 1 dia, só o total; sem registro no mês,
+  nada). Faz parte do corpo do calendário: muda com o `‹ mês ›` e depois de um
+  check-in ou de uma correção de dia (#144, #146).
 - Legenda com os mesmos ícones das células; "Meta: 3x por semana desde 02/11";
   metas anteriores, se houver ("até 01/11: 2x por semana").
 - Arquivada: faixa "Atividade arquivada · [Desarquivar]", sem controles.
@@ -466,9 +472,64 @@ PC: a mesma página em `max-w-xl`, sem prévia ao vivo.
 ```
 
 - Ordem alfabética; sem modo ordenar no MVP (Q5).
+- Acima da lista, o link **Resumo da semana** (§3.7.1), sem uma quarta aba.
 - **Arquivadas**: "Corrida · arquivada em 02/12" + [Desarquivar] + "Excluir…".
 - PC: tabela Nome · Como registra · Meta · Sequência · [Editar].
 - Vazios: "Você ainda não acompanha nada." + [Nova atividade]; "Nada arquivado."
+
+### 3.7.1 Resumo da semana (`/atividades/resumo`)
+
+Uma página de leitura (#144): a semana de segunda a domingo (RN-02) e uma linha
+de texto por atividade, cada uma levando à página dela (no mês do último dia
+contado). Abre na semana atual.
+
+```
+┌──────────────────────────────────────┐
+│ ← Atividades                         │
+│ Resumo da semana                     │
+│  ‹      14 a 20 de dezembro      ›   │
+│ ┌──────────────────────────────────┐ │
+│ │ Academia                       › │ │
+│ │ 3 de 3 na semana ✓               │ │
+│ │ Beber água                     › │ │
+│ │ 5 de 7 dias · 12.450 ml          │ │
+│ │ Inglês                         › │ │
+│ │ 2 de 3 dias programados · 1 extra│ │
+│ │ Leitura                        › │ │
+│ │ 4 dias com registro · 96 páginas │ │
+│ └──────────────────────────────────┘ │
+└──────────────────────────────────────┘
+```
+
+- `?semana=AAAA-MM-DD`: qualquer dia da semana (as setas usam a segunda). Dia
+  inválido, depois de hoje ou antes de 2000 → 404. `‹ ›` são links simples
+  (sem JS); não há "próxima" além da semana atual. Fora do ano de hoje, o título
+  leva o ano; a semana da virada, os dois.
+- Atividades: todas as ativas e, depois delas, as arquivadas com registro na
+  semana, marcadas "(arquivada)".
+- Texto pelo modo da meta **da época** (RN-14, RN-15: o da meta vigente em
+  min(domingo, hoje)), nunca o modo atual:
+
+| Modo | Texto |
+|---|---|
+| Diária | "5 de 7 dias" |
+| Dias fixos | "2 de 3 dias programados" e, se houver, "· 1 extra" |
+| X por semana | "2 de 3 na semana"; cumprida, "3 de 3 na semana ✓" |
+| Sem meta | "4 dias com registro" |
+
+- Diária e Dias fixos contam só dias **exigidos** (os da meta de cada dia);
+  dias antes do primeiro registro (RN-19) não contam. Na troca de Sem meta para
+  outro modo no meio da semana, os dias de Sem meta não entram (o calendário os
+  pinta como feitos: é a única diferença entre os dois).
+- **Semana atual**: "Semana atual, até hoje." abaixo do título; Diária e Dias
+  fixos dizem "até agora" ("2 de 3 dias até agora") e X por semana "nesta semana".
+  Dias depois de hoje não contam, e hoje exigido ainda não cumprido também não
+  (não é dia perdido); feito, conta.
+- Contagem e Quantidade: "· 12.450 ml", o total da semana na unidade cadastrada.
+- Sem registro desde o início: "Sem registros na semana". Mensagens neutras:
+  "Nenhuma atividade ainda." e "Nenhum registro nesta semana.".
+- Sem porcentagem, nota, gráfico, vermelho ou comparação com a semana anterior
+  (P2, P4, #146).
 
 ### 3.8 Excluir (`/atividades/{id}/excluir`)
 

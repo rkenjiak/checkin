@@ -35,6 +35,10 @@ templ PaginaAtividades(p Pagina, atividades []domain.Atividade, arquivadas int) 
 					}
 				}
 			} else {
+				<a href={ templ.SafeURL(URLResumo) } class="alvo w-full justify-between gap-3 rounded-xl px-5 font-medium text-texto-secundario hover:bg-superficie-sutil">
+					Resumo da semana
+					@IconeChevronRight("size-5 shrink-0 text-texto-suave")
+				</a>
 				@listaAtividades(atividades)
 			}
 			if arquivadas > 0 {

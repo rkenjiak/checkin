@@ -965,7 +965,7 @@ window.addEventListener("pageshow", (evento) => {
 // As telas do app para onde dá para voltar. O resto fica de fora: formulários,
 // confirmações, folhas abertas como página, /entrar, /offline. Tela nova do
 // app entra aqui (internal/web/historico_test.go cobra).
-const TELAS = /^\/(atividades(\/arquivadas|\/[0-9]+)?|conta(\/assistentes)?|novidades|admin)?$/;
+const TELAS = /^\/(atividades(\/arquivadas|\/resumo|\/[0-9]+)?|conta(\/assistentes)?|novidades|admin)?$/;
 
 // Caminhos das últimas atividades excluídas neste navegador ("/atividades/7"):
 // as páginas delas que sobraram no histórico dariam 404. Os ids não são

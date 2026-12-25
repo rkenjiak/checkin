@@ -162,3 +162,37 @@ SELECT sqlc.embed(a),
 FROM atividades AS a
 WHERE a.usuario_id = @usuario_id
 ORDER BY a.nome_chave, a.id;
+
+-- name: ListarResumoSemana :many
+-- Resumo da semana (#144): as atividades ativas e as arquivadas com registro
+-- (valor > 0) entre inicio e fim, ativas primeiro, cada grupo em ordem
+-- alfabetica; com as versoes anteriores da meta (como
+-- ListarAtividadesComMetas), os registros SO do intervalo ([[data, valor],
+-- ...]) e o primeiro dia com registro (RN-19; '' = nenhum). Uma consulta,
+-- sem N+1 (RNF-04), e as linhas lidas nao crescem com os anos de historico:
+-- a semana e o primeiro registro saem da chave (atividade_id, data).
+SELECT sqlc.embed(a),
+       CAST(coalesce((
+           SELECT json_group_array(json_array(m.id, m.desde, m.ate, m.modo_meta, m.alvo_dia, m.vezes_semana, m.dias_semana))
+           FROM metas_anteriores AS m
+           WHERE m.atividade_id = a.id
+       ), '[]') AS TEXT) AS metas_anteriores,
+       CAST(coalesce((
+           SELECT json_group_array(json_array(c.data, c.valor))
+           FROM checkins_dia AS c
+           WHERE c.atividade_id = a.id AND c.valor > 0
+             AND c.data >= CAST(@inicio AS TEXT) AND c.data <= CAST(@fim AS TEXT)
+       ), '[]') AS TEXT) AS checkins,
+       CAST(coalesce((
+           SELECT p.data FROM checkins_dia AS p
+           WHERE p.atividade_id = a.id AND p.valor > 0
+           ORDER BY p.data
+           LIMIT 1
+       ), '') AS TEXT) AS primeiro_registro
+FROM atividades AS a
+WHERE a.usuario_id = @usuario_id
+  AND (a.arquivada_em IS NULL OR EXISTS (
+      SELECT 1 FROM checkins_dia AS e
+      WHERE e.atividade_id = a.id AND e.valor > 0
+        AND e.data >= CAST(@inicio AS TEXT) AND e.data <= CAST(@fim AS TEXT)))
+ORDER BY a.arquivada_em IS NOT NULL, a.nome_chave, a.id;

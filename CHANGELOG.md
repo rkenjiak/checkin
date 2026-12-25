@@ -14,6 +14,11 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ## [Não lançado]
 
+### Adicionado
+
+- **Resumo da semana**: em Atividades, uma página mostra como foi a semana em todas as atividades, uma linha para cada ("5 de 7 dias", "2 de 3 dias programados · 1 extra", "3 de 3 na semana ✓", "4 dias com registro · 96 páginas"), com a meta que valia na época. As setas mudam de semana; a semana atual conta só até hoje.
+- **Total do mês na página da atividade**: em atividades de contagem ou quantidade, abaixo do calendário aparece o total do mês exibido e a média nos dias com registro ("38,5 km no mês · média de 4,3 km em 9 dias").
+
 ### Modificado
 
 - **Cancelar volta para onde você estava**: ao cancelar uma atividade nova ou uma edição, você volta para a tela de onde veio, no mesmo dia da Hoje, no mesmo mês do calendário e no mesmo ponto da página. Antes, cancelar uma atividade nova levava sempre para Atividades. Em navegadores antigos continua assim.
