@@ -824,10 +824,26 @@ document.addEventListener(
       painel.innerHTML = painelOriginal;
       htmx.process(painel);
     }
-    if (!seletor.open) painelOriginal = null;
+    if (!seletor.open) {
+      painelOriginal = null;
+      limparAvisoAno();
+    }
   },
   true,
 );
+
+// A região viva só anuncia se o texto muda: vazia, o mesmo ano é lido de novo.
+function limparAvisoAno() {
+  const aviso = document.getElementById("seletor-ano-aviso");
+  if (aviso) aviso.textContent = "";
+}
+
+// A resposta do ‹ ano › que chega com o seletor já fechado é descartada.
+document.addEventListener("htmx:beforeSwap", (evento) => {
+  const alvo = evento.detail.target;
+  if (!alvo || alvo.id !== "seletor-mes-painel") return;
+  if (!document.getElementById("seletor-mes").open) evento.detail.shouldSwap = false;
+});
 
 document.addEventListener("htmx:oobAfterSwap", (evento) => {
   if (evento.detail.target && evento.detail.target.id === "seletor-mes-painel") painelOriginal = null;
@@ -845,6 +861,7 @@ document.addEventListener("htmx:afterSettle", (evento) => {
   } else {
     const ano = document.getElementById("seletor-ano");
     if (ano) ano.focus();
+    limparAvisoAno();
   }
 });
 
