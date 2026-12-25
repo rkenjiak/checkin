@@ -262,6 +262,7 @@ navegador do PC.
 - X por semana: semana cumprida ganha ✓ na linha.
 - **Dado** `?mes=2026-11`, **então** mostra novembro; não há "próximo" além do mês atual; o anterior não tem limite (inclusive antes da criação). Mês inválido ou futuro → 404.
 - **Dado** uma atividade arquivada, **então** abre somente leitura.
+- **Ir direto a um mês** (#142): o título do mês abre um seletor com `‹ ano ›` e os 12 meses (links; futuros sem link; o exibido e o atual marcados). O mesmo mês do ano anterior fica a 3 toques (título, `‹`, mês). Sem JS, o `‹ ano ›` é a página com `?seletor=AAAA` (de 2000 ao ano de hoje; fora disso → 404), que abre o seletor nesse ano sem mudar o mês exibido. Fora do mês atual, "Ir para dezembro" ("Ir para dezembro de 2026" se o mês exibido é de outro ano) volta a ele em um toque. Cada mês escolhido é uma entrada no histórico, como o `‹ mês ›`; vale também na arquivada.
 
 - **Linha do mês exibido** (Contagem e Quantidade, #144): "38,5 km no mês · média de 4,3 km em 9 dias", na unidade cadastrada. Média = total ÷ dias com registro (dia sem registro fica fora, RN-03), a partir de 2 dias; arredondada meio para cima a inteiro a partir de 100 ("média de 1.833 ml"), a uma casa abaixo de 100 ("4,3 km") e a duas se uma casa der 0 ("0,04"); com 1 dia, só o total; sem registro no mês, a linha some. Acompanha o `‹ mês ›` e é recalculada depois de um check-in ou de uma correção.
 

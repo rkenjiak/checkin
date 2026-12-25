@@ -194,6 +194,21 @@ func TestParseMes(t *testing.T) {
 	}
 }
 
+// O ?seletor= vai de 2000 ao ano de hoje (#142).
+func TestParseAnoSeletor(t *testing.T) {
+	hoje := dez(16)
+	for s, quer := range map[string]int{"2026": 2026, "2025": 2025, "2000": 2000} {
+		if got, err := ParseAnoSeletor(s, hoje); err != nil || got != quer {
+			t.Errorf("ParseAnoSeletor(%q) = %d, %v; quer %d", s, got, err, quer)
+		}
+	}
+	for _, s := range []string{"2027", "1999", "26", "", "2026-12", "abcd", "+2026"} {
+		if _, err := ParseAnoSeletor(s, hoje); !errors.Is(err, ErrMesInvalido) {
+			t.Errorf("ParseAnoSeletor(%q): erro = %v, quer ErrMesInvalido", s, err)
+		}
+	}
+}
+
 func TestMontarHistorico_Numeros(t *testing.T) {
 	hoje := dez(16)
 	agua := Atividade{ID: 1, Tipo: TipoQuantidade, Unidade: "ml", ModoMeta: MetaDiaria, AlvoDia: 2000_00}

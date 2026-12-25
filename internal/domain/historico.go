@@ -222,6 +222,17 @@ func ParseMes(s string, hoje Data) (Data, error) {
 	return mes, nil
 }
 
+// ParseAnoSeletor lê o ?seletor=AAAA da página da atividade: o ano em que o
+// seletor de mês abre (sem JS, o ‹ ano › dele é um link). De 2000 ao ano
+// de hoje; fora disso ou fora do formato → ErrMesInvalido.
+func ParseAnoSeletor(s string, hoje Data) (int, error) {
+	t, err := time.Parse("2006", s)
+	if err != nil || t.Year() < DataMinimaCheckin.Ano() || t.Year() > hoje.Ano() {
+		return 0, fmt.Errorf("%w: ano %q", ErrMesInvalido, s)
+	}
+	return t.Year(), nil
+}
+
 // Historico é a página da atividade (RF-11): o card do dia de hoje (o
 // mesmo controle da Hoje, com a sequência), os números e o calendário do
 // mês exibido.

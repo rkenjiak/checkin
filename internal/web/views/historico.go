@@ -17,11 +17,18 @@ import (
 // números por OOB. O título do mês (idTituloMes, aria-live) e a <section>
 // ficam no DOM: só o texto do título muda, e o leitor de tela o anuncia.
 const (
-	IDCalendario         = "calendario-corpo"
-	idTituloMes          = "calendario-mes"
-	idNavAnterior        = "nav-mes-anterior"
-	idNavProximo         = "nav-mes-proximo"
-	idNumeros            = "numeros-atividade"
+	IDCalendario  = "calendario-corpo"
+	idTituloMes   = "calendario-mes"
+	idNavAnterior = "nav-mes-anterior"
+	idNavProximo  = "nav-mes-proximo"
+	idNumeros     = "numeros-atividade"
+	// Seletor de mês (#142): o <details>, o <summary> (o título; recebe o
+	// foco quando o seletor fecha ou a seta usada some), o painel (‹ ano › e
+	// os meses; IDPainelMes é o HX-Target do ‹ ano ›) e o "Ir para".
+	idSeletorMes         = "seletor-mes"
+	idAbrirSeletor       = "abrir-seletor-mes"
+	IDPainelMes          = "seletor-mes-painel"
+	idIrMesAtual         = "ir-mes-atual"
 	idBlocoHoje          = "hoje-atividade"
 	EventoCheckinGravado = "checkin-gravado"
 )
@@ -32,6 +39,9 @@ type OpAtividade struct {
 	Anteriores []domain.VersaoMeta // versões anteriores da meta, da mais antiga à mais recente
 	Historico  domain.Historico
 	Hoje       domain.Data
+	// AnoSeletor: o seletor de mês abre neste ano (?seletor=AAAA, o ‹ ano ›
+	// sem JS); 0, fechado no ano do mês exibido.
+	AnoSeletor int
 }
 
 // URLMes é a página da atividade no mês de mes.
@@ -283,12 +293,12 @@ func (o OpAtividade) legenda() (itens []itemLegenda, semana bool) {
 	return itens, o.Historico.Calendario.ColunaSemana
 }
 
-// atributosMes: ‹ mês › troca só o calendário (htmx) e põe o mês na URL;
+// atributosMes: ‹ mês ›, os meses do seletor e o "Ir para" trocam só o
+// calendário (htmx) e põem o mês na URL (uma entrada no histórico);
 // sem JS, o link carrega a página do mês.
 func atributosMes(id int64, mes domain.Data, idLink string) templ.Attributes {
 	u := URLMes(id, mes)
-	return templ.Attributes{
-		"id":          idLink,
+	attrs := templ.Attributes{
 		"hx-get":      u,
 		"hx-target":   "#" + IDCalendario,
 		"hx-swap":     "outerHTML",
@@ -296,6 +306,110 @@ func atributosMes(id int64, mes domain.Data, idLink string) templ.Attributes {
 		// O app.js leva o foco ao título se esta seta sumir (limite).
 		"data-nav-mes": "",
 	}
+	if idLink != "" {
+		attrs["id"] = idLink
+	}
+	return attrs
+}
+
+// anoMinimo: o calendário vai de 2000-01 (domain.DataMinimaCheckin) ao mês
+// de hoje.
+var anoMinimo = domain.DataMinimaCheckin.Ano()
+
+// anoSeletor é o ano que o painel do seletor mostra.
+func (o OpAtividade) anoSeletor() int {
+	if o.AnoSeletor != 0 {
+		return o.AnoSeletor
+	}
+	return o.Historico.Calendario.Mes.Ano()
+}
+
+// urlSeletor: a página no mês exibido com o seletor aberto no ano.
+func (o OpAtividade) urlSeletor(ano int) string {
+	return fmt.Sprintf("%s&seletor=%04d", URLMes(o.Atividade.ID, o.Historico.Calendario.Mes), ano)
+}
+
+// atributosAno: o ‹ ano › troca só o painel, sem entrar no histórico.
+func (o OpAtividade) atributosAno(ano int, idLink string) templ.Attributes {
+	return templ.Attributes{
+		"id":        idLink,
+		"hx-get":    o.urlSeletor(ano),
+		"hx-target": "#" + IDPainelMes,
+		"hx-swap":   "innerHTML",
+		// O app.js devolve o foco a este id (ou ao ano, se ele some).
+		"data-nav-ano": "",
+	}
+}
+
+// mesSeletor é um mês do painel do seletor.
+type mesSeletor struct {
+	Mes     domain.Data
+	Link    bool // até o mês de hoje (o ano começa em 2000: nada antes de 2000-01)
+	Exibido bool
+	Atual   bool
+}
+
+// mesesSeletor: os 12 meses do ano do painel.
+func (o OpAtividade) mesesSeletor() []mesSeletor {
+	ano := o.anoSeletor()
+	atual := domain.InicioMes(o.Hoje)
+	out := make([]mesSeletor, 0, 12)
+	for m := time.January; m <= time.December; m++ {
+		mes := domain.NovaData(ano, m, 1)
+		out = append(out, mesSeletor{
+			Mes:     mes,
+			Link:    !mes.Depois(atual) && !mes.Antes(domain.DataMinimaCheckin),
+			Exibido: mes == o.Historico.Calendario.Mes,
+			Atual:   mes == atual,
+		})
+	}
+	return out
+}
+
+// curto: "dez".
+func (m mesSeletor) curto() string { return nomesMes[m.Mes.Mes()-1][:3] }
+
+// rotulo: "dezembro 2026", com ", mês exibido" e ", mês atual"; futuro diz
+// "indisponível".
+func (m mesSeletor) rotulo() string {
+	s := nomeMes(m.Mes)
+	if m.Exibido {
+		s += ", mês exibido"
+	}
+	if m.Atual {
+		s += ", mês atual"
+	}
+	if !m.Link {
+		s += ", indisponível"
+	}
+	return s
+}
+
+func (m mesSeletor) atributos(id int64) templ.Attributes {
+	attrs := atributosMes(id, m.Mes, "")
+	if m.Exibido {
+		attrs["aria-current"] = "true"
+	}
+	if m.Atual {
+		attrs["data-atual"] = ""
+	}
+	return attrs
+}
+
+// textoIrMesAtual: "Ir para dezembro"; "Ir para dezembro de 2026" se o mês
+// exibido é de outro ano (senão "dezembro" seria o do ano exibido); vazio
+// no mês atual.
+func (o OpAtividade) textoIrMesAtual() string {
+	atual := domain.InicioMes(o.Hoje)
+	exibido := o.Historico.Calendario.Mes
+	if exibido == atual {
+		return ""
+	}
+	s := "Ir para " + nomesMes[atual.Mes()-1]
+	if exibido.Ano() != atual.Ano() {
+		s += fmt.Sprintf(" de %d", atual.Ano())
+	}
+	return s
 }
 
 // atributosCalendario: um check-in feito na página (bloco Hoje ou Desfazer)

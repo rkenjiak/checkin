@@ -62,6 +62,7 @@ Os problemas reais estavam fora do alcance do axe e foram corrigidos:
 | 5 | Chaves MCP, Admin, Arquivadas | Mesmo padrão: texto ao lado de botão virava uma coluna de letras com texto grande | 1.4.4 | `basis-48` no texto (`basis-40` na lista de chaves MCP, para o botão ficar ao lado em 390 px no tamanho normal; o botão desce de linha com texto grande) |
 | 6 | Criar/editar atividade, Hoje vazia, chaves MCP | Modelos, "Como você registra?" e validade da chave com o texto saindo da caixa com texto grande | 1.4.4 | Colunas com largura mínima em rem (`auto-fit`), mantendo o máximo de colunas de antes |
 | 7 | Conta, títulos | Palavra maior que a linha ("Administração", "dezembro") vazava com texto 200 % | 1.4.4 | `overflow-wrap: break-word` no `<body>` (só age quando a palavra não cabe) |
+| 8 | Página da atividade | Título do mês passava 27 px da largura em 320 px com texto a 200 % (`scrollWidth` 347; em setembro, 443) | 1.4.10 | Título quebra a linha (`min-w-0`); sem largura para `‹ título ›`, o título vai para uma linha própria (container query). Depois: `scrollWidth` 320 em todos os meses (#142) |
 
 Depois das correções: nenhuma página com rolagem horizontal, nenhum texto
 vazando ou sobreposto nos quatro cenários de zoom/texto grande, e o foco por Tab
@@ -77,6 +78,15 @@ check-in (troca htmx), o aviso é anunciado na região `role="status"` ("Academi
 card, Esc e [Salvar] na folha devolvem o foco ao gatilho (também ao dia do
 calendário, trocado por OOB), desconectar uma chave leva o foco ao título
 "Conexões ativas (n de 5)" e criar uma leva ao título "Conexão criada".
+
+Seletor de mês do calendário (#142): o título é um `<summary>` ("dezembro 2026,
+escolher mês e ano", recolhido/expandido) com o `<h2>` `aria-live` dentro, que
+anuncia o mês novo. Os meses do painel têm rótulo completo ("março 2026, mês
+exibido", "dezembro 2026, mês atual"; futuros: "…, indisponível", sem link).
+Escolher um mês, o "Ir para dezembro" (que some ao chegar) ou a seta que some no
+limite levam o foco ao título; o `‹ ano ›` mantém o foco na seta, ou no ano se
+ela some (2000 ou o ano de hoje). Esc fecha o painel e devolve o foco ao título.
+Setas e PageUp/PageDown nos dias continuam como antes.
 
 ### Mantidos de propósito (moderados)
 
@@ -138,3 +148,4 @@ nos temas claro e escuro, e anotar no PR o aparelho e a versão do sistema.
    sobreposto, nenhuma rolagem para o lado (o calendário pode ficar justo).
 3. No PC, zoom do navegador em 200 % e em 400 % (equivale a 320 px): mesma
    checagem.
+

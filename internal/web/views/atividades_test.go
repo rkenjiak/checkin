@@ -300,7 +300,7 @@ func TestCalendario(t *testing.T) {
 		`<span class="dia" data-estado="futuro"><span class="dia-numero">17</span></span>`,
 		`href="/atividades/2?mes=2026-11"`, `hx-get="/atividades/2?mes=2026-11"`, `hx-push-url="true"`,
 		`hx-target="#calendario-corpo"`, `hx-trigger="checkin-gravado from:body"`,
-		`<h2 id="calendario-mes" class="titulo-mes" tabindex="-1" aria-live="polite" aria-atomic="true">dezembro 2026</h2>`,
+		`<h2 id="calendario-mes" class="titulo-mes" aria-live="polite" aria-atomic="true">dezembro 2026</h2>`,
 		"<table",
 		// Cabeçalho: o leitor de tela ouve o nome do dia, não a letra (CI-27).
 		`<th scope="col"><abbr title="segunda-feira" aria-hidden="true">S</abbr><span class="sr-only">segunda-feira</span></th>`,
@@ -311,6 +311,56 @@ func TestCalendario(t *testing.T) {
 	// Mês passado: tem "próximo".
 	op.Historico = domain.MontarHistorico(a, nil, r, domain.NovaData(2026, 11, 1), dia16)
 	contemTodos(t, renderizar(t, Calendario(op)), `href="/atividades/2?mes=2026-12"`, "Próximo mês, dezembro 2026")
+}
+
+// Seletor de mês e "Ir para" (#142). Hoje = 16/12/2026.
+func TestCalendario_SeletorDeMes(t *testing.T) {
+	a := domain.Atividade{ID: 2, Nome: "Academia", Tipo: domain.TipoSimNao, ModoMeta: domain.MetaDiaria}
+	dia16 := domain.NovaData(2026, 12, 16)
+	op := func(mes domain.Data, anoSeletor int) OpAtividade {
+		return OpAtividade{Atividade: a, Hoje: dia16, AnoSeletor: anoSeletor,
+			Historico: domain.MontarHistorico(a, nil, nil, mes, dia16)}
+	}
+
+	// Mês atual: o seletor fechado no ano exibido, sem "Ir para"; dezembro
+	// é o exibido e o atual; sem "Próximo ano" (2027 é futuro).
+	html := renderizar(t, Calendario(op(domain.NovaData(2026, 12, 1), 0)))
+	contemTodos(t, html, `<details id="seletor-mes" class="seletor-mes">`,
+		`<summary id="abrir-seletor-mes" class="seletor-mes-titulo">`, ", escolher mês e ano",
+		`href="/atividades/2?mes=2026-12&amp;seletor=2025"`, `aria-label="Ano anterior, 2025"`,
+		`aria-label="dezembro 2026, mês exibido, mês atual" aria-current="true" data-atual`,
+		`href="/atividades/2?mes=2026-01"`, `<div id="ir-mes-atual" class="ir-mes-atual"></div>`)
+	naoContemNenhum(t, html, "Ir para", "Próximo ano", "<details id=\"seletor-mes\" class=\"seletor-mes\" open")
+
+	// Mês passado do mesmo ano: "Ir para dezembro" (sem o ano), que leva ao mês
+	// atual com htmx e entra no histórico.
+	html = renderizar(t, Calendario(op(domain.NovaData(2026, 3, 1), 0)))
+	contemTodos(t, html, `aria-label="março 2026, mês exibido" aria-current="true"`,
+		`aria-label="dezembro 2026, mês atual" data-atual`,
+		`<a href="/atividades/2?mes=2026-12" class="botao botao-fantasma" data-nav-mes="" hx-get="/atividades/2?mes=2026-12" hx-push-url="true"`,
+		">Ir para dezembro</a>")
+
+	// Outro ano: "Ir para dezembro de 2026". Seletor aberto em 2025 (sem JS):
+	// os 12 meses com link, nenhum exibido, os dois ‹ ano ›.
+	html = renderizar(t, Calendario(op(domain.NovaData(2024, 12, 1), 2025)))
+	contemTodos(t, html, ">Ir para dezembro de 2026</a>", `<details id="seletor-mes" class="seletor-mes" open>`,
+		`href="/atividades/2?mes=2024-12&amp;seletor=2024"`, `href="/atividades/2?mes=2024-12&amp;seletor=2026"`,
+		`href="/atividades/2?mes=2025-01"`, `href="/atividades/2?mes=2025-12"`, `aria-label="Meses de 2025"`)
+	naoContemNenhum(t, html, `aria-current="true"`)
+
+	// Limites: 2000 sem "Ano anterior"; meses futuros sem link.
+	html = renderizar(t, PainelMes(op(domain.NovaData(2000, 1, 1), 0)))
+	contemTodos(t, html, `href="/atividades/2?mes=2000-01"`, "Próximo ano, 2001")
+	naoContemNenhum(t, html, "Ano anterior", "mes=1999")
+	futuro := renderizar(t, PainelMes(op(domain.NovaData(2026, 12, 1), 0)))
+	if n := strings.Count(futuro, "data-futuro"); n != 0 {
+		t.Errorf("dezembro de 2026 é o mês de hoje: %d meses futuros no painel, quero 0", n)
+	}
+	hojeNov := OpAtividade{Atividade: a, Hoje: domain.NovaData(2026, 11, 5),
+		Historico: domain.MontarHistorico(a, nil, nil, domain.NovaData(2026, 11, 1), domain.NovaData(2026, 11, 5))}
+	html = renderizar(t, PainelMes(hojeNov))
+	contemTodos(t, html, `<span class="seletor-mes-item" data-futuro><span aria-hidden="true">dez</span> <span class="sr-only">dezembro 2026, indisponível</span>`)
+	naoContemNenhum(t, html, "mes=2026-12")
 }
 
 func TestCalendario_SemanaCumpridaEExtra(t *testing.T) {
