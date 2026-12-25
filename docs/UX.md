@@ -801,7 +801,8 @@ atualizada. O Chrome guarda páginas no bfcache mesmo com `Cache-Control: no-sto
   correção de dia, atividade, conta); em `pageshow` com `persisted`, o `app.js`
   compara com a contagem que a página já mostrava.
 - Conta no envio, para valer também quando a pessoa volta antes da resposta. Um
-  envio recusado causa no máximo uma recarga a mais.
+  envio recusado causa no máximo uma recarga a mais; um que falhou por falta de
+  rede não conta, e voltar mostra a tela guardada, e não a `/offline`.
 - Nova e Editar com algo alterado e não salvo não recarregam: o que foi digitado
   se perderia.
 - Se o dia virou, vale a §5.5 (vai para a Hoje).

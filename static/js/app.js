@@ -534,7 +534,9 @@ document.addEventListener("visibilitychange", conferirViradaDoDia);
 // as gravações enviadas por esta aba, e cada página guarda a contagem que já
 // mostra; ao voltar do bfcache com outra contagem, recarrega. Conta no envio,
 // e não na resposta: quem volta com o pedido em voo cancela a resposta, mas o
-// servidor pode já ter gravado. Um envio recusado custa só uma recarga a mais.
+// servidor pode já ter gravado. Um envio recusado custa só uma recarga a mais;
+// um que falhou por falta de rede é descontado, senão voltar trocaria a tela
+// guardada pela /offline.
 // A página recarregada não vem do bfcache, então não há recarga em série. Sem
 // sessionStorage a contagem é sempre 0 e nada recarrega.
 const CHAVE_GRAVACOES = "checkin:gravacoes";
@@ -547,9 +549,9 @@ function contarGravacoes() {
   }
 }
 
-function registrarGravacao() {
+function somarGravacoes(n) {
   try {
-    window.sessionStorage.setItem(CHAVE_GRAVACOES, String(contarGravacoes() + 1));
+    window.sessionStorage.setItem(CHAVE_GRAVACOES, String(contarGravacoes() + n));
   } catch {
     // Bloqueado ou cheio: a página segue como se não houvesse gravação.
   }
@@ -559,19 +561,28 @@ let gravacoesNaTela = contarGravacoes();
 
 // Formulário comum, sem htmx (ex.: criar chave de conexão).
 window.addEventListener("submit", (evento) => {
-  if (!evento.defaultPrevented && evento.target.method === "post") registrarGravacao();
+  if (!evento.defaultPrevented && evento.target.method === "post") somarGravacoes(1);
 });
 
-// Pedidos do htmx. Sem HX-Redirect, a resposta já deixou esta página em dia;
-// com ele, ou sem resposta, ela ficou velha. O load é o do próprio xhr, que
-// chega mesmo se quem pediu já saiu do DOM (ex.: folha fechada com o pedido
-// em voo).
+// Pedidos do htmx. Sem HX-Redirect, a resposta já deixou esta página em dia,
+// se não há outra em voo; com ele, ou sem resposta, ela ficou velha. Os
+// eventos são os do próprio xhr, que chegam mesmo se quem pediu já saiu do DOM
+// (ex.: folha fechada com o pedido em voo).
+let gravacoesEmVoo = 0;
+
 document.addEventListener("htmx:beforeSend", (evento) => {
   const { xhr, requestConfig } = evento.detail;
   if (requestConfig.verb === "get") return;
-  registrarGravacao();
-  xhr.addEventListener("load", () => {
-    if (!xhr.getResponseHeader("HX-Redirect")) gravacoesNaTela = contarGravacoes();
+  somarGravacoes(1);
+  gravacoesEmVoo++;
+  const concluir = () => {
+    gravacoesEmVoo--;
+    if (gravacoesEmVoo === 0 && !xhr.getResponseHeader("HX-Redirect")) gravacoesNaTela = contarGravacoes();
+  };
+  xhr.addEventListener("load", concluir);
+  xhr.addEventListener("error", () => {
+    somarGravacoes(-1);
+    concluir();
   });
 });
 
