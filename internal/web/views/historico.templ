@@ -49,7 +49,10 @@ templ PaginaAtividade(p Pagina, o OpAtividade) {
 				<div class="lg:col-start-1 lg:row-span-2 lg:row-start-1">
 					@Calendario(o)
 				</div>
-				@metasAtividade(o)
+				<div class="space-y-4 lg:col-start-2 lg:row-start-2">
+					@acessoSemanas(o, false)
+					@metasAtividadeLista(o)
+				</div>
 			</div>
 		</div>
 	}
@@ -118,10 +121,11 @@ templ numerosAtividade(o OpAtividade, oob bool) {
 	</section>
 }
 
-// metasAtividade: "Meta: … desde 02/11" e as anteriores ("até 01/11: 3x por
-// semana"), da mais recente para a mais antiga.
-templ metasAtividade(o OpAtividade) {
-	<div class="space-y-1 text-sm text-texto-secundario lg:col-start-2 lg:row-start-2">
+// metasAtividadeLista: "Meta: … desde 02/11" e as anteriores ("até 01/11:
+// 3x por semana"), da mais recente para a mais antiga. Também no fim de
+// /semanas.
+templ metasAtividadeLista(o OpAtividade) {
+	<div class="space-y-1 text-sm text-texto-secundario">
 		<p class="font-medium text-texto">{ o.textoMeta() }</p>
 		if anteriores := o.metasAnteriores(); len(anteriores) > 0 {
 			<ul aria-label="Metas anteriores" class="space-y-0.5">
@@ -135,21 +139,85 @@ templ metasAtividade(o OpAtividade) {
 
 // Calendario é o calendário do mês: as setas e o título (estáveis; o ‹ mês ›
 // com htmx troca o conteúdo deles por OOB) e o corpo (tabela e legenda),
-// trocado pelo ‹ mês › e recarregado depois de um check-in na página.
+// trocado pelo ‹ mês › e recarregado depois de um check-in na página. O
+// título abre o seletor de mês (#142, <details>: funciona sem JS) e, fora do
+// mês atual, "Ir para {mês atual}" fica abaixo das setas (#142).
 templ Calendario(o OpAtividade) {
-	{{ c := o.Historico.Calendario }}
 	<section id="calendario" class="calendario" aria-labelledby={ idTituloMes }>
 		<div class="calendario-nav">
 			<span id={ idNavAnterior } class="contents">
-				@setaMes(o, c.Anterior, false)
+				@setaMes(o, o.Historico.Calendario.Anterior, false)
 			</span>
-			<h2 id={ idTituloMes } class="titulo-mes" tabindex="-1" aria-live="polite" aria-atomic="true">{ nomeMes(c.Mes) }</h2>
+			<details id={ idSeletorMes } class="seletor-mes" open?={ o.AnoSeletor != 0 }>
+				<summary id={ idAbrirSeletor } class="seletor-mes-titulo">
+					<h2 id={ idTituloMes } class="titulo-mes" aria-live="polite" aria-atomic="true">{ nomeMes(o.Historico.Calendario.Mes) }</h2>
+					<span class="sr-only">, escolher mês e ano</span>
+					@IconeChevronDown("seletor-mes-icone size-4 shrink-0")
+				</summary>
+				// O ano novo do ‹ ano › é anunciado aqui (app.js): esta região fica
+				// fora do painel, que é trocado a cada ano.
+				<span id="seletor-ano-aviso" class="sr-only" aria-live="polite"></span>
+				<div id={ IDPainelMes } class="seletor-mes-painel">
+					@painelMes(o)
+				</div>
+			</details>
 			<span id={ idNavProximo } class="contents">
-				@setaMes(o, c.Proximo, true)
+				@setaMes(o, o.Historico.Calendario.Proximo, true)
 			</span>
+		</div>
+		<div id={ idIrMesAtual } class="ir-mes-atual">
+			@irMesAtual(o)
 		</div>
 		@corpoCalendario(o, false)
 	</section>
+}
+
+// painelMes: ‹ ano › e os 12 meses do ano (links; futuros sem link). O
+// ‹ ano › troca só o painel (htmx) e, sem JS, é a página com ?seletor=AAAA,
+// que abre o seletor nesse ano; não entra no histórico com htmx.
+templ painelMes(o OpAtividade) {
+	{{ ano := o.anoSeletor() }}
+	<div class="seletor-mes-ano">
+		if ano > anoMinimo {
+			<a href={ templ.SafeURL(o.urlSeletor(ano - 1)) } class="botao botao-fantasma seletor-ano-seta" aria-label={ fmt.Sprintf("Ano anterior, %d", ano-1) } { o.atributosAno(ano-1, "ano-anterior")... }>
+				@IconeChevronLeft("size-5")
+			</a>
+		} else {
+			<span class="seletor-ano-seta" aria-hidden="true"></span>
+		}
+		<p id="seletor-ano" class="font-semibold tabular-nums" tabindex="-1">{ fmt.Sprint(ano) }</p>
+		if ano < o.Hoje.Ano() {
+			<a href={ templ.SafeURL(o.urlSeletor(ano + 1)) } class="botao botao-fantasma seletor-ano-seta" aria-label={ fmt.Sprintf("Próximo ano, %d", ano+1) } { o.atributosAno(ano+1, "ano-proximo")... }>
+				@IconeChevronRight("size-5")
+			</a>
+		} else {
+			<span class="seletor-ano-seta" aria-hidden="true"></span>
+		}
+	</div>
+	<ul class="seletor-mes-meses" aria-label={ fmt.Sprintf("Meses de %d", ano) }>
+		for _, m := range o.mesesSeletor() {
+			<li>
+				if m.Link {
+					<a href={ templ.SafeURL(URLMes(o.Atividade.ID, m.Mes)) } class="seletor-mes-item" aria-label={ m.rotulo() } { m.atributos(o.Atividade.ID)... }>{ m.curto() }</a>
+				} else {
+					<span class="seletor-mes-item" data-futuro>
+						<span aria-hidden="true">{ m.curto() }</span>
+						<span class="sr-only">{ m.rotulo() }</span>
+					</span>
+				}
+			</li>
+		}
+	</ul>
+}
+
+// irMesAtual: "Ir para dezembro" (com o ano, se o mês exibido é de outro
+// ano); nada no mês atual.
+templ irMesAtual(o OpAtividade) {
+	if t := o.textoIrMesAtual(); t != "" {
+		<a href={ templ.SafeURL(URLMes(o.Atividade.ID, domain.InicioMes(o.Hoje))) } class="botao botao-fantasma" { atributosMes(o.Atividade.ID, domain.InicioMes(o.Hoje), "")... }>
+			{ t }
+		</a>
+	}
 }
 
 // setaMes é ‹ ou ›; sem mês vizinho (limites), um espaço do mesmo tamanho.
@@ -221,6 +289,9 @@ templ corpoCalendario(o OpAtividade, oob bool) {
 			</tbody>
 		</table>
 		@legendaCalendario(o)
+		if t := o.textoMes(); t != "" {
+			<p class="text-sm text-texto-secundario tabular-nums">{ t }</p>
+		}
 	</div>
 }
 
@@ -299,16 +370,28 @@ templ legendaCalendario(o OpAtividade) {
 	</ul>
 }
 
+// PainelMes é a resposta htmx do ‹ ano › do seletor: só o painel.
+templ PainelMes(o OpAtividade) {
+	@painelMes(o)
+}
+
 // RespostaCalendario é a resposta htmx do ‹ mês › (o corpo do calendário e,
-// por OOB, o texto do título e as setas) ou da recarga depois de um check-in
+// por OOB, o texto do título, as setas, o painel do seletor e o "Ir para") ou da recarga depois de um check-in
 // na página (recarga: o corpo e os números por OOB; o mês não muda).
 templ RespostaCalendario(o OpAtividade, recarga bool) {
 	{{ c := o.Historico.Calendario }}
 	@corpoCalendario(o, false)
 	if recarga {
 		@numerosAtividade(o, true)
+		@acessoSemanas(o, true)
 	} else {
 		<span id={ idTituloMes } hx-swap-oob="innerHTML">{ nomeMes(c.Mes) }</span>
+		<div id={ IDPainelMes } hx-swap-oob="innerHTML">
+			@painelMes(o)
+		</div>
+		<div id={ idIrMesAtual } hx-swap-oob="innerHTML">
+			@irMesAtual(o)
+		</div>
 		<span id={ idNavAnterior } hx-swap-oob="innerHTML">
 			@setaMes(o, c.Anterior, false)
 		</span>

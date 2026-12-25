@@ -222,6 +222,17 @@ func ParseMes(s string, hoje Data) (Data, error) {
 	return mes, nil
 }
 
+// ParseAnoSeletor lê o ?seletor=AAAA da página da atividade: o ano em que o
+// seletor de mês abre (sem JS, o ‹ ano › dele é um link). De 2000 ao ano
+// de hoje; fora disso ou fora do formato → ErrMesInvalido.
+func ParseAnoSeletor(s string, hoje Data) (int, error) {
+	t, err := time.Parse("2006", s)
+	if err != nil || t.Year() < DataMinimaCheckin.Ano() || t.Year() > hoje.Ano() {
+		return 0, fmt.Errorf("%w: ano %q", ErrMesInvalido, s)
+	}
+	return t.Year(), nil
+}
+
 // Historico é a página da atividade (RF-11): o card do dia de hoje (o
 // mesmo controle da Hoje, com a sequência), os números e o calendário do
 // mês exibido.
@@ -231,6 +242,12 @@ type Historico struct {
 	// meta, RN-21); CumpridosNoMes, os que cumpriram o alvo do dia (DiaFeito).
 	DiasNoMes, CumpridosNoMes int
 	Calendario                Calendario
+	// Mes é o total e os dias com registro do mês exibido (a linha do mês,
+	// Contagem e Quantidade, #144).
+	Mes ResumoMes
+	// Semanas são as últimas semanas (#147): a linha de acesso da página e
+	// a página /semanas, do mesmo histórico (nenhuma consulta a mais).
+	Semanas UltimasSemanas
 }
 
 // MontarHistorico calcula a página da atividade a, com todo o histórico de
@@ -243,7 +260,8 @@ func MontarHistorico(a Atividade, anteriores []VersaoMeta, r Registros, mes, hoj
 	metaEm := MetaDaEpoca(a, anteriores)
 	c := novoCard(a, metaEm, r, hoje, hoje)
 	c.Sequencia = AvaliarSequencia(a, metaEm, r, hoje)
-	h := Historico{Hoje: c, Calendario: MontarCalendario(metaEm, r, mes, hoje)}
+	h := Historico{Hoje: c, Calendario: MontarCalendario(metaEm, r, mes, hoje), Mes: ResumirMes(r, mes, hoje),
+		Semanas: MontarUltimasSemanas(a, metaEm, r, hoje)}
 	inicio := InicioAvaliacao(Data{}, r)
 	for d := InicioMes(hoje); !d.Depois(hoje); d = d.SomarDias(1) {
 		if r[d] > 0 {

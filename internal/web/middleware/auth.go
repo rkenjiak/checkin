@@ -38,8 +38,12 @@ func RequerUsuario(sessoes *auth.Sessoes, acesso *auth.Acesso, usuarioLocal *dom
 	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			// Página autenticada nunca fica em cache (HTTP, bfcache, proxies):
-			// sair ou perder o acesso não pode deixar dados para trás.
+			// Página autenticada nunca fica em cache HTTP nem em proxies: sair
+			// ou perder o acesso não pode deixar dados para trás. no-store não
+			// garante que ela fique fora do bfcache: o Chrome pode restaurá-la
+			// ao voltar (e a descarta se os cookies mudam). Por isso Sair manda
+			// Clear-Site-Data, e o app.js recarrega a página restaurada depois
+			// de uma gravação (docs/UX.md §5.8).
 			w.Header().Set("Cache-Control", "no-store")
 			if usuarioLocal != nil {
 				u := *usuarioLocal

@@ -575,8 +575,12 @@
   /* Faixa de status sob o cabeçalho (UX §6): "Atividade arquivada · Desarquivar". */
   .faixa {
     @apply flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-aviso-borda
-      bg-aviso-suave py-1 pr-1 pl-4 text-sm font-medium text-aviso-texto;
+      bg-aviso-suave py-1 pr-1 text-sm font-medium text-aviso-texto;
+    /* Em px, não em rem: com texto a 200 % em 320 px, [Desarquivar] cabe na
+       faixa (vazava 28 px). */
+    padding-left: 16px;
   }
+  .faixa .botao { padding-inline: 12px; }
 
   /* Hoje fora de hoje (RF-12): a faixa "Editando seg, 15 dez" fica presa no
      topo ao rolar, abaixo da safe area. */
@@ -683,8 +687,50 @@
      cartão no PC, com células de 64 px que mostram o total. */
   .calendario { @apply space-y-3 lg:rounded-2xl lg:border lg:border-borda lg:bg-superficie lg:p-5 lg:shadow-cartao; }
   .calendario-nav { @apply flex items-center justify-between gap-2; }
-  /* O título recebe o foco (tabindex=-1) quando a seta usada some no limite. */
-  .titulo-mes { @apply rounded-lg px-2 text-lg font-semibold; }
+  /* Seletor de mês (#142): o título é o <summary> e abre o painel por cima
+     do calendário (fechado ou aberto, não muda a altura da página). O
+     título quebra a linha em vez de vazar com texto a 200 % em 320 px. */
+  .titulo-mes { @apply text-lg font-semibold break-words; }
+  .seletor-mes { @apply relative min-w-0 grow; }
+  .seletor-mes-titulo {
+    @apply mx-auto flex min-h-11 w-fit max-w-full cursor-pointer items-center justify-center gap-1 rounded-lg px-2
+      text-center hover:bg-marca-suave;
+  }
+  .seletor-mes-icone { @apply text-texto-secundario transition-transform duration-150; }
+  .seletor-mes[open] .seletor-mes-icone { @apply rotate-180; }
+  .seletor-mes-painel {
+    @apply absolute top-full left-1/2 z-20 mt-1 w-[min(18rem,calc(100vw-2rem))] -translate-x-1/2 space-y-2 rounded-2xl
+      border border-borda bg-superficie p-2 shadow-cartao;
+  }
+  /* ‹ ano ›: colunas das setas fixas em 44 px (o espaço vazio no limite não
+     desloca o ano; com texto grande, a linha cabe em 320 px). */
+  .seletor-mes-ano { @apply grid grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-1; }
+  .seletor-ano-seta { @apply w-full min-w-0 px-0; }
+  .seletor-mes-ano p { @apply rounded-lg text-center text-lg; }
+  .seletor-mes-meses { @apply grid grid-cols-3 gap-1; }
+  .seletor-mes-item {
+    @apply flex min-h-11 min-w-0 items-center justify-center rounded-lg border-2 border-transparent px-0 font-medium
+      text-texto;
+  }
+  a.seletor-mes-item { @apply text-marca-texto hover:bg-marca-suave; }
+  .seletor-mes-item[data-futuro] { @apply text-texto-suave; }
+  .seletor-mes-item[data-atual] { @apply border-borda-forte; }
+  .seletor-mes-item[aria-current="true"] { @apply border-marca bg-marca-suave font-semibold; }
+  /* "Ir para {mês atual}": abaixo das setas (elas não se movem); vazio no
+     mês atual, sem ocupar espaço. */
+  .ir-mes-atual { @apply flex justify-center; }
+  .ir-mes-atual:empty { @apply hidden; }
+  .ir-mes-atual .botao { @apply text-center; }
+  /* Pouca largura para ‹ título › numa linha (texto a 200 % em 320 px): o
+     título vai para uma linha só dele, e as setas ficam abaixo, nas pontas. */
+  .calendario { container-type: inline-size; }
+  @container (max-width: 15rem) {
+    .calendario-nav { @apply flex-wrap; }
+    .seletor-mes { @apply order-first basis-full; }
+    /* Altura de duas linhas de título: as setas abaixo ficam no mesmo lugar
+       com "maio 2026" (uma linha) e "setembro 2026" (duas). */
+    .seletor-mes-titulo { @apply min-h-[3.5rem]; }
+  }
   .calendario-tabela { @apply w-full table-fixed border-separate border-spacing-0.5 lg:border-spacing-1.5; }
   .calendario-tabela th { @apply pb-1 text-xs font-semibold text-texto-secundario; }
   .calendario-tabela abbr { @apply no-underline; }
@@ -712,6 +758,39 @@
   .dia[data-estado="futuro"]         { @apply font-normal text-texto-suave; }
   .dia[aria-current="date"],
   .dia[data-legenda-hoje]                  { box-shadow: 0 0 0 2px var(--cor-superficie), 0 0 0 4px var(--cor-marca); }
+
+  /* Últimas semanas (#147). Linha de acesso na página da atividade: o
+     contêiner fica sempre no DOM (OOB) e, vazio, não ocupa espaço. */
+  .acesso-semanas:empty { @apply hidden; }
+  /* Recuo, vão e chevron em px: com texto a 200 % em 320 px, "semanas" e
+     "programados" não se partem. */
+  .acesso-linha { @apply w-full justify-between gap-[8px] px-[16px] py-3; }
+  .acesso-linha-texto { @apply min-w-0 flex-1 break-words; }
+  /* Cartão da página: regularidade, barras e os dois blocos. */
+  /* Respiro lateral em px, não em rem: com texto a 200 % em 320 px, nenhuma
+     palavra se parte ("programados"). */
+  .semanas { @apply flex flex-col gap-4 px-[12px] lg:px-5; }
+  /* Barras: o número visível em cada uma e a altura por data-dias, 1 rem por
+     dia (sem style=, a CSP proíbe). Com menos de 8, ocupam a largura toda. */
+  .barras {
+    @apply grid list-none auto-cols-[minmax(0,1fr)] grid-flow-col gap-1 border-b border-borda-forte p-0
+      text-sm font-semibold tabular-nums;
+  }
+  .barras li { @apply flex min-w-0 flex-col items-center justify-end gap-0.5; }
+  .barra { @apply block h-0 w-full max-w-10 rounded-t bg-destaque; }
+  .barra[data-dias="1"] { @apply h-4; }
+  .barra[data-dias="2"] { @apply h-8; }
+  .barra[data-dias="3"] { @apply h-12; }
+  .barra[data-dias="4"] { @apply h-16; }
+  .barra[data-dias="5"] { @apply h-20; }
+  .barra[data-dias="6"] { @apply h-24; }
+  .barra[data-dias="7"] { @apply h-28; }
+  .barras-datas { @apply mt-1 flex justify-between gap-2 text-xs text-texto-secundario; }
+  .blocos { @apply grid gap-3; }
+  .blocos dt { @apply text-sm text-texto-secundario; }
+  .blocos dd { @apply font-medium tabular-nums; }
+  .blocos-parte { @apply inline-block; }
+  .blocos-sep { @apply whitespace-pre text-texto-suave; }
 
   .legenda { @apply flex flex-wrap gap-x-4 gap-y-2 text-sm text-texto-secundario; }
   .legenda-item { @apply inline-flex items-center gap-2; }

@@ -28,6 +28,7 @@
 /atividades                      Atividades (lista, alfabética)
   /nova?modelo=agua              criar (modelos pré-preenchem)
   /arquivadas                    arquivadas
+  /resumo?semana=AAAA-MM-DD      Resumo da semana (qualquer dia da semana)
   /{id}?mes=AAAA-MM              detalhe + calendário
   /{id}/editar                   editar + zona de perigo (arquivar, excluir)
   /{id}/excluir                  confirmação
@@ -57,6 +58,9 @@
   (Lucide `circle-check`, `list`, `circle-user`).
 - A barra **some** em formulários e páginas de confirmação; o topo mostra
   "✕ Cancelar" ou "← Voltar".
+- Nova e Editar não ficam no histórico: depois de cancelar, salvar, arquivar ou
+  excluir, o voltar do aparelho não reabre o formulário. Cancelar volta para a
+  tela de onde a pessoa veio (§5.8).
 
 ### 2.3 PC (≥ 768 px): coluna única, navegação no topo
 
@@ -286,9 +290,82 @@ botão que submeteu). Rótulos vêm da atividade, nunca de um mapa por unidade.
   mantém as cores dos estados.
 - 3 números: **Sequência**, **Recorde** (Sem meta: **Dias no mês**), **Cumpridos no mês**.
 - Calendário com `‹ mês ›` (htmx troca só o calendário e faz `hx-push-url`).
+- **Seletor de mês** (#142): o título ("dezembro 2026 ⌄") é o `<summary>` de um
+  `<details>`: abre, por cima do calendário (a altura da página não muda), um
+  painel com `‹ ano ›` e os meses em 3 colunas ("jan" … "dez", alvos de 44 px).
+  Meses futuros ficam sem link e apagados; o exibido tem fundo da marca, o atual
+  borda forte. Escolher um mês é como o `‹ mês ›` (htmx, `hx-push-url`): o painel
+  fecha e o foco fica no título. O `‹ ano ›` troca só o painel (htmx, sem
+  entrada no histórico); sem JS, é a página com `?seletor=AAAA`. Esc fecha e
+  leva o foco ao título (menos com a folha aberta por cima); tocar fora fecha.
+  Tocar no mês já exibido só fecha (sem nova entrada no histórico). Fechar sem
+  escolher volta o painel ao ano do mês exibido.
+- **"Ir para dezembro"** (#142): fora do mês atual, um botão fantasma abaixo das
+  setas (+56 px; as setas não se movem) volta ao mês atual; com o ano ("Ir para
+  dezembro de 2026") quando o mês exibido é de outro ano. Some no mês atual.
+- Sem largura para `‹ título ›` numa linha (texto a 200 % em 320 px), o título
+  fica numa linha só dele e as setas abaixo, nas pontas.
+- Contagem e Quantidade: abaixo da legenda, a **linha do mês exibido**: "38,5 km
+  no mês · média de 4,3 km em 9 dias" (média = total ÷ dias com registro, a
+  partir de 2 dias; a partir de 100, inteira, "média de 1.833 ml"; abaixo, uma
+  casa; se uma casa der 0, duas; com 1 dia, só o total; sem registro no mês,
+  nada). Faz parte do corpo do calendário: muda com o `‹ mês ›` e depois de um
+  check-in ou de uma correção de dia (#144, #146).
 - Legenda com os mesmos ícones das células; "Meta: 3x por semana desde 02/11";
   metas anteriores, se houver ("até 01/11: 2x por semana").
 - Arquivada: faixa "Atividade arquivada · [Desarquivar]", sem controles.
+- **Linha "Últimas semanas"** (#147): no celular abaixo da legenda (e da linha
+  do mês); no PC na coluna da direita, acima de "Meta:". Linha clicável numa
+  lista, como as do Resumo da semana: "Últimas 8 semanas" (o número real, de 4
+  a 8) e, em texto secundário, "Meta cumprida em 38 de 56 dias" ou, sem
+  regularidade, "24 dias nas últimas 4 semanas"; `›` centralizado. Com o modo
+  trocado no período, a regularidade diz as semanas que cobre: "Meta cumprida em
+  30 de 35 dias (últimas 5 semanas)" (X por semana já diz). Menos de 4
+  semanas completas: nada. Sem registro nas últimas 4 semanas: só "Sem
+  registros nas últimas 4 semanas.", sem link (arquivada: nada). O contêiner
+  `#acesso-semanas` fica sempre na página (vazio não ocupa espaço) e é trocado
+  por OOB ao corrigir um dia.
+
+### 3.4.1 Últimas semanas (`/atividades/{id}/semanas`)
+
+Igual no celular e no PC (coluna estreita, `max-w-xl`), somente leitura.
+
+```
+‹ Beber água
+
+Últimas 8 semanas
+Beber água
+┌──────────────────────────────────────┐
+│ Meta cumprida em 38 de 56 dias       │
+│ Dias com registro por semana         │
+│  7   5   4   6   5   6   6   7       │
+│  █   ▅   ▄   ▆   ▅   ▆   ▆   █       │
+│ 26 out                       20 dez  │
+│ Últimas 4 semanas                    │
+│ 24 dias · 44.400 ml · média 1.850 ml │
+│ 4 semanas anteriores                 │
+│ 22 dias · 35.200 ml · média 1.600 ml │
+│ Variar alguns dias entre períodos é  │
+│ normal.                              │
+└──────────────────────────────────────┘
+Meta: 1.500 ml por dia desde 01/10
+```
+
+- `h1` igual ao título da linha; subtítulo só com o nome (a meta atual pode não
+  ser a daquelas semanas). `<title>`: "Últimas 8 semanas · Beber água · CheckIn".
+- Começando (menos de 4 semanas): só "As últimas semanas aparecem aqui depois de
+  4 semanas completas."; parada: só "Sem registros nas últimas 4 semanas."; o
+  título fica "Últimas semanas".
+- Com menos de 8 semanas, as barras ocupam a largura toda; sem "4 semanas
+  anteriores" nem a frase final.
+- **"‹ {nome}"**: `href` fixo para `/atividades/{id}` (sem JS, o mês atual). Com
+  JS, se a tela anterior é a mesma atividade em qualquer mês, volta para ela
+  (`telaAnterior`/`voltarPara`, §5.8), sem entrada nova no histórico; senão,
+  segue o link. `/semanas` é uma tela (`TELAS`).
+- Arquivada: faixa "Atividade arquivada · [Desarquivar]". **Desarquivar** volta
+  para a própria `/semanas` (`voltar=semanas`), já sem a faixa; com JS, a
+  entrada é trocada, sem duplicar.
+- No fim, a meta atual e as anteriores, como na página da atividade.
 
 **Celular**
 
@@ -303,7 +380,7 @@ botão que submeteu). Rótulos vêm da atividade, nunca de um mapa por unidade.
 │ │ ♨ 3      │ 8        │ 11         │ │
 │ │ semanas  │ recorde  │ no mês     │ │
 │ └──────────┴──────────┴────────────┘ │
-│  ‹        dezembro 2026         ›    │
+│  ‹       dezembro 2026 ⌄        ›    │
 │  S    T    Q    Q    S    S    D   ✓ │
 │ [1✓]  2  [3✓]  4  [5✓]  6    7    ✓ │
 │ [8✓]  9   10 [11✓][12✓] 13  14    ✓ │
@@ -463,9 +540,73 @@ PC: a mesma página em `max-w-xl`, sem prévia ao vivo.
 ```
 
 - Ordem alfabética; sem modo ordenar no MVP (Q5).
+- Acima da lista, o link **Resumo da semana** (§3.7.1), sem uma quarta aba.
 - **Arquivadas**: "Corrida · arquivada em 02/12" + [Desarquivar] + "Excluir…".
 - PC: tabela Nome · Como registra · Meta · Sequência · [Editar].
 - Vazios: "Você ainda não acompanha nada." + [Nova atividade]; "Nada arquivado."
+
+### 3.7.1 Resumo da semana (`/atividades/resumo`)
+
+Uma página de leitura (#144): a semana de segunda a domingo (RN-02) e uma linha
+de texto por atividade, cada uma levando à página dela (no mês do último dia
+contado). Abre na semana atual.
+
+```
+┌──────────────────────────────────────┐
+│ ← Atividades                         │
+│ Resumo da semana                     │
+│  ‹      14 a 20 de dezembro      ›   │
+│ ┌──────────────────────────────────┐ │
+│ │ Academia                       › │ │
+│ │ 3 de 3 na semana ✓               │ │
+│ │ Beber água                     › │ │
+│ │ 5 de 7 dias · 12.450 ml          │ │
+│ │ Inglês                         › │ │
+│ │ 2 de 3 dias programados · 1 extra│ │
+│ │ Leitura                        › │ │
+│ │ 4 dias com registro · 96 páginas │ │
+│ └──────────────────────────────────┘ │
+└──────────────────────────────────────┘
+```
+
+- `?semana=AAAA-MM-DD`: qualquer dia da semana (as setas usam a segunda). Dia
+  inválido, depois de hoje ou antes de 2000 → 404. `‹ ›` são links simples
+  (sem JS); não há "próxima" além da semana atual. Fora do ano de hoje, o título
+  leva o ano; a semana da virada, os dois.
+- O link em Atividades aparece com qualquer atividade, ativa ou arquivada.
+  "Nenhuma atividade ainda." só para quem não tem nenhuma; com arquivadas e
+  nada na semana, "Nenhum registro nesta semana.".
+- Atividades: todas as ativas e, depois delas, as arquivadas com registro na
+  semana, marcadas "(arquivada)".
+- Texto pelo modo da meta **da época** (RN-14, RN-15: o da meta vigente em
+  min(domingo, hoje)), nunca o modo atual:
+
+| Modo | Texto |
+|---|---|
+| Diária | "5 de 7 dias" |
+| Dias fixos | "2 de 3 dias programados" e, se houver, "· 1 extra" |
+| X por semana | "2 de 3 na semana"; cumprida, "3 de 3 na semana ✓" |
+| Sem meta | "4 dias com registro" |
+
+- Diária e Dias fixos contam só dias **exigidos** (os da meta de cada dia);
+  dias antes do primeiro registro (RN-19) não contam. Na troca de Sem meta para
+  outro modo no meio da semana, os dias de Sem meta não entram (o calendário os
+  pinta como feitos). O mesmo vale para dias de X por semana na troca para
+  Diária ou Dias fixos: nenhum dia de Sem meta ou de X por semana é exigido
+  sozinho. Na troca para Sem meta ou X por semana, a semana inteira conta no
+  modo novo. São as únicas diferenças entre os dois. Sem dia exigido mas com
+  registro, a linha mostra os dias com registro, como em Sem meta, sem repetir
+  os extras.
+- **Semana atual**: "Semana atual, até hoje." abaixo do título; Diária e Dias
+  fixos dizem "até agora" ("2 de 3 dias até agora"), Sem meta também ("2 dias
+  com registro até agora") e X por semana "nesta semana".
+  Dias depois de hoje não contam, e hoje exigido ainda não cumprido também não
+  (não é dia perdido); feito, conta.
+- Contagem e Quantidade: "· 12.450 ml", o total da semana na unidade cadastrada.
+- Sem registro desde o início: "Sem registros na semana". Mensagens neutras:
+  "Nenhuma atividade ainda." e "Nenhum registro nesta semana.".
+- Sem porcentagem, nota, gráfico, vermelho ou comparação com a semana anterior
+  (P2, P4, #146).
 
 ### 3.8 Excluir (`/atividades/{id}/excluir`)
 
@@ -483,6 +624,11 @@ PC: a mesma página em `max-w-xl`, sem prévia ao vivo.
 ```
 
 Folha com htmx; página sem JS. Nada de `hx-confirm`/`window.confirm`.
+
+Depois de excluir a partir de Editar, volta para a tela de onde a atividade foi
+aberta (a Hoje, no dia em que estava, ou Atividades), com o aviso "Atividade
+excluída." (§5.8). Sem essa tela, a partir de Arquivadas ou sem JS: Atividades,
+com o mesmo aviso.
 
 ### 3.9 Conta (`/conta`)
 
@@ -700,6 +846,8 @@ Tudo sob CSP `'self'`: nada de `style=""`, `<script>` inline, `hx-on`, filtros e
   filho `role="alert"`.
 - O servidor manda o aviso por OOB, com o form de Desfazer dentro
   (`acao=definir&feito=0` em sim/não; `acao=subtrair&valor=X` nos outros).
+- Sem JS, ou quando a gravação leva a outra página, o aviso vem do servidor com
+  `?aviso=`; quando ela volta para uma tela do histórico, o `app.js` o insere (§5.8).
 - `app.js`: some em 5 s (3 s sem ação; erro não some), pausa em `:hover`/`:focus-within`,
   um por vez.
 - Posição: celular acima da barra inferior (`56px + safe-area + 8px`), largura
@@ -767,6 +915,83 @@ inferior (celular) e para as abas do topo (PC).
 - `prefers-reduced-motion`: sem fade; a marca continua imediata e o traço fica parado.
 - Sem JS: só o `:active`. Sem View Transitions: a página troca de uma vez.
 
+### 5.8 Voltar do navegador
+
+Vale para o gesto ou botão do aparelho e para o botão do navegador.
+
+**O formulário de atividade (Nova e Editar) ocupa uma entrada só do histórico e
+a cede para a tela seguinte.** Com a Navigation API, sair dele volta para a tela
+anterior (`navigation.traverseTo`), quando ela serve; senão, o `app.js` troca a
+entrada pelo destino fixo (`location.replace`).
+
+| Ação no formulário | Volta para a tela anterior | Destino fixo |
+|---|---|---|
+| ✕ Cancelar (`data-cancelar`) | Sempre que há uma: mesmo dia da Hoje, mesmo mês do calendário, mesma rolagem | Atividades (Nova) ou a página da atividade (Editar) |
+| Criar atividade | Se ela é a Hoje de hoje (`/`) | Hoje |
+| Salvar, Arquivar | Se ela é a página da atividade, em qualquer mês | A página da atividade |
+| Excluir de vez | Sempre que há uma, pulando a página da atividade excluída | Atividades |
+| Sessão expirada (401) | Nunca | `/entrar` |
+| Atividade já arquivada (409) | Como Salvar | A página da atividade |
+| Modelo pronto, "Criar do zero" | Nunca | O formulário preenchido ou vazio |
+
+- **Tela anterior**: a entrada mais próxima, para trás em `navigation.entries()`,
+  que é uma tela do app: Hoje, Atividades, Arquivadas, página de atividade, Conta,
+  Assistentes, Novidades ou Administração. Formulários, confirmações, `/entrar`,
+  `/offline` e as páginas de atividades excluídas são pulados. A lista só tem
+  entradas do próprio app: Cancelar nunca sai dele.
+- **Mesma tela** (Criar, Salvar, Arquivar): mesmo caminho e mesma query, sem
+  contar `mes`, `seletor` e `aviso`. Quem salva a partir de um mês anterior continua nele.
+  `/?data=…` **não** é a mesma tela que `/`: criar a partir de um dia passado leva
+  à Hoje de hoje, onde a atividade nova aparece.
+- **Dados novos**: a tela vem da rede ou, restaurada do bfcache, recarrega uma vez
+  (abaixo).
+- **Aviso**: a tela a que se volta não tem o `?aviso=` do servidor. O texto está em
+  `data-aviso-destino` no formulário; o `app.js` o guarda no `localStorage` com a
+  chave da entrada e o insere em `#avisos` depois da carga, para o leitor de tela
+  anunciar. Só aparece nessa entrada, uma vez: outra aba não o mostra nem apaga.
+  Se a pessoa foi para outro lugar, é descartado; com a aba fechada, vence em 5
+  minutos.
+- **Se a volta falha** (entrada que sumiu, carregamento interrompido), vale o
+  destino fixo, com o `?aviso=`; menos se a pessoa já foi para outro lugar ou
+  tocou de novo.
+- **Atividade excluída com páginas mais antigas no histórico** (visitada mais de uma
+  vez, ou excluída por Arquivadas): ao chegar a uma delas pelo voltar ou avançar, o
+  `app.js` segue para a tela anterior a ela, em vez de mostrar o 404. Por isso o
+  avançar não passa dela. O `localStorage` guarda os endereços das últimas 50.
+- **Sem a Navigation API** (Safari antes do 26.2, Firefox antes do 147, Chrome antes
+  do 102): sempre o destino fixo. A tela de destino pode aparecer repetida ao
+  voltar, e depois de excluir ainda se pode chegar a um 404.
+- Excluir a partir de Arquivadas não passa pelo formulário: vai para Atividades,
+  com uma entrada nova.
+- O avançar do navegador ainda pode levar ao formulário.
+- Os modelos do primeiro uso, na Hoje, são links comuns: o voltar retorna à Hoje.
+- Ctrl/Cmd/Shift/Alt+clique, botão do meio e clique com `preventDefault` seguem
+  o comportamento do navegador.
+- O botão de enviar fica desabilitado do toque até a página trocar (ou até a
+  resposta, se ela não levar a outra página, como no 422).
+- Erro de validação (422) troca só o formulário: nada muda no histórico.
+- Sem JS: links comuns e POST → 303, com uma entrada por passo.
+
+**Uma tela restaurada do bfcache recarrega se algo foi gravado depois que ela
+saiu da tela.** Ex.: Hoje → atividade → check-in → voltar mostra a Hoje já
+atualizada. O Chrome e o Firefox guardam páginas no bfcache
+mesmo com `Cache-Control: no-store`.
+
+- O `localStorage` guarda um id sorteado da última gravação enviada (check-in,
+  desfazer, correção de dia, atividade, conta); em `pageshow` com `persisted`, o
+  `app.js` compara com o id que a página já mostrava. Não é `sessionStorage`: no
+  Firefox, a página restaurada não vê o que as seguintes gravaram nele.
+- Vale também para gravações feitas em outra aba do mesmo navegador, mas só ao
+  voltar: uma página aberta não se atualiza sozinha.
+- Marca no envio, para valer também quando a pessoa volta antes da resposta. Um
+  envio recusado causa no máximo uma recarga a mais; um que falhou por falta de
+  rede é desfeito, e voltar mostra a tela guardada, e não a `/offline`.
+- Nova e Editar com algo alterado e não salvo não recarregam: o que foi digitado
+  se perderia.
+- Se o dia virou, vale a §5.5 (vai para a Hoje).
+- Sem `localStorage`, a página aparece como o navegador a guardou, e o formulário
+  sempre sai pelo destino fixo depois de gravar.
+
 ## 6. Componentes e estados
 
 Estados comuns: **padrão · hover** (só `@media (hover:hover)`) **· foco visível**
@@ -784,7 +1009,7 @@ Estados comuns: **padrão · hover** (só `@media (hover:hover)`) **· foco vis�
 | Barra de progresso | contínua (`<progress aria-hidden>`); segmentada (X por semana) | vazia · parcial · feita (verde) |
 | Selo de sequência | dias / semanas / seguidos | ativo · em risco (neutro) · recorde · oculto (0) |
 | Calendário + célula | 44 px (celular), 64 px com total (PC) | feito · parcial · não cumprido · extra · não programado · futuro · hoje · semana cumprida ([IDENTIDADE_VISUAL.md](IDENTIDADE_VISUAL.md#8-estados-do-calendário)) |
-| Navegação de mês | ‹ mês/ano › | próximo desabilitado no mês atual; título `aria-live` |
+| Navegação de mês | ‹ mês/ano ›; o título abre o seletor de mês (`<details>`: `‹ ano ›` + 12 meses); "Ir para {mês atual}" | próximo desabilitado no mês atual; título `aria-live`; seletor fechado · aberto; mês futuro sem link; exibido e atual marcados; "Ir para" só fora do mês atual |
 | Folha / modal | folha (celular), modal (PC) | abrindo · aberta · erro |
 | Aviso (toast) | info, sucesso com Desfazer, erro com Tentar de novo | entrando · visível · pausado · saindo |
 | Faixa de status | offline; editando dia passado; arquivada | fixa sob o cabeçalho |

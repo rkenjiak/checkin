@@ -264,12 +264,38 @@ func atributosDia(attrs templ.Attributes, d time.Weekday) templ.Attributes {
 
 func (f FormAtividade) novo() bool { return f.ID == 0 }
 
-// atributosAtalho marcam o cartão do modelo que preencheu o formulário.
+// atributosSubstituir marcam os links do formulário de atividade que, com JS,
+// trocam a entrada atual do histórico em vez de empilhar outra
+// (docs/UX.md §5.8).
+func atributosSubstituir() templ.Attributes {
+	return templ.Attributes{"data-substituir": true}
+}
+
+// atributosCancelar são os do ✕ Cancelar do formulário: com a Navigation API,
+// o app.js volta para a tela anterior; senão, troca a entrada pelo href.
+func atributosCancelar() templ.Attributes {
+	attrs := atributosSubstituir()
+	attrs["data-cancelar"] = true
+	return attrs
+}
+
+// Avisos que uma gravação pede com ?aviso= no redirecionamento. Vão também em
+// data-aviso-destino no formulário: quando o app.js volta para uma tela que já
+// está no histórico, em vez de abrir o destino, é ele que mostra o texto
+// (docs/UX.md §5.8).
+const (
+	MensagemMetaNova = "A nova meta vale a partir de hoje."
+	MensagemExcluida = "Atividade excluída."
+)
+
+// atributosAtalho são os do cartão de modelo dentro do formulário: marcam o
+// que o preencheu e não deixam rastro no histórico.
 func (f FormAtividade) atributosAtalho(m AtalhoModelo) templ.Attributes {
+	attrs := atributosSubstituir()
 	if m.Slug == f.Modelo {
-		return templ.Attributes{"aria-current": "true"}
+		attrs["aria-current"] = "true"
 	}
-	return templ.Attributes{}
+	return attrs
 }
 
 func (f FormAtividade) prefixoID() string {

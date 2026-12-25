@@ -118,7 +118,8 @@ func (h *Handlers) ArquivarAtividade(w http.ResponseWriter, r *http.Request) {
 
 // DesarquivarAtividade: POST /atividades/{id}/desarquivar (faixa da página
 // da atividade e Arquivadas). Com voltar=arquivadas, volta para a lista de
-// arquivadas; senão, para a página da atividade.
+// arquivadas; com voltar=semanas, para Últimas semanas; senão, para a
+// página da atividade.
 func (h *Handlers) DesarquivarAtividade(w http.ResponseWriter, r *http.Request) {
 	id, ok := idDoCaminho(r)
 	if !ok {
@@ -131,8 +132,12 @@ func (h *Handlers) DesarquivarAtividade(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	destino := views.URLAtividade(a.ID)
-	if r.PostFormValue("voltar") == views.VoltarArquivadas {
+	switch r.PostFormValue("voltar") {
+	case views.VoltarArquivadas:
 		destino = views.URLArquivadas
+	case views.VoltarSemanas:
+		// Da página Últimas semanas (#147): continua nela, sem a faixa.
+		destino = views.URLSemanas(a.ID)
 	}
 	redirecionar(w, r, destino)
 }
@@ -189,6 +194,8 @@ func (h *Handlers) CriarAtividade(w http.ResponseWriter, r *http.Request) {
 // e recorde, RN-19, RN-20). Com htmx e HX-Target: calendario-corpo (‹ mês ›), só
 // o calendário; na recarga depois de um check-in na página (o próprio
 // calendário dispara: HX-Trigger: calendario-corpo), os números também (OOB).
+// ?seletor=AAAA (2000 ao ano de hoje; fora disso → 404) abre o seletor de
+// mês nesse ano; com HX-Target: seletor-mes-painel, só o painel (#142).
 func (h *Handlers) VerAtividade(w http.ResponseWriter, r *http.Request) {
 	hoje := h.hoje()
 	a, ok := h.obterAtividade(w, r)
@@ -204,6 +211,25 @@ func (h *Handlers) VerAtividade(w http.ResponseWriter, r *http.Request) {
 		}
 		mes = m
 	}
+	anoSeletor := 0
+	if q := r.URL.Query(); q.Has("seletor") {
+		// O ‹ ano › do seletor de mês (#142): sem JS, a página com o seletor
+		// aberto no ano; com htmx, só o painel.
+		ano, err := domain.ParseAnoSeletor(q.Get("seletor"), hoje)
+		if err != nil {
+			h.naoEncontrado(w, r)
+			return
+		}
+		anoSeletor = ano
+	}
+	w.Header().Add("Vary", "HX-Target")
+	w.Header().Add("Vary", "HX-Trigger")
+	if ehHTMX(r) && r.Header.Get("HX-Target") == views.IDPainelMes && anoSeletor != 0 {
+		// O painel só precisa do mês exibido e de hoje: sem ler o histórico.
+		h.render(w, r, http.StatusOK, views.PainelMes(views.OpAtividade{Atividade: a, Hoje: hoje, AnoSeletor: anoSeletor,
+			Historico: domain.Historico{Calendario: domain.Calendario{Mes: mes}}}))
+		return
+	}
 	hist, err := h.app.LerHistoricoAtividade(r.Context(), usuario(r).ID, a)
 	if err != nil {
 		h.erroInterno(w, r, err)
@@ -214,9 +240,8 @@ func (h *Handlers) VerAtividade(w http.ResponseWriter, r *http.Request) {
 		Anteriores: hist.Anteriores,
 		Historico:  domain.MontarHistorico(a, hist.Anteriores, hist.Registros, mes, hoje),
 		Hoje:       hoje,
+		AnoSeletor: anoSeletor,
 	}
-	w.Header().Add("Vary", "HX-Target")
-	w.Header().Add("Vary", "HX-Trigger")
 	if ehHTMX(r) && r.Header.Get("HX-Target") == views.IDCalendario {
 		h.render(w, r, http.StatusOK, views.RespostaCalendario(op, r.Header.Get("HX-Trigger") == views.IDCalendario))
 		return
@@ -227,6 +252,31 @@ func (h *Handlers) VerAtividade(w http.ResponseWriter, r *http.Request) {
 		p.Aviso = views.OpAviso{Tipo: views.AvisoSucesso, Mensagem: views.MensagemSequenciaRecuperada(s)}
 	}
 	h.render(w, r, http.StatusOK, views.PaginaAtividade(p, op))
+}
+
+// VerSemanas: GET /atividades/{id}/semanas — Últimas semanas da atividade
+// (#147), ativa ou arquivada (somente leitura). As mesmas três consultas da
+// página da atividade; 200 em todas as situações (começando e parada com a
+// frase), 404 para atividade inexistente ou de outro usuário.
+func (h *Handlers) VerSemanas(w http.ResponseWriter, r *http.Request) {
+	hoje := h.hoje()
+	a, ok := h.obterAtividade(w, r)
+	if !ok {
+		return
+	}
+	hist, err := h.app.LerHistoricoAtividade(r.Context(), usuario(r).ID, a)
+	if err != nil {
+		h.erroInterno(w, r, err)
+		return
+	}
+	metaEm := domain.MetaDaEpoca(a, hist.Anteriores)
+	op := views.OpAtividade{
+		Atividade:  a,
+		Anteriores: hist.Anteriores,
+		Historico:  domain.Historico{Semanas: domain.MontarUltimasSemanas(a, metaEm, hist.Registros, hoje)},
+		Hoje:       hoje,
+	}
+	h.render(w, r, http.StatusOK, views.PaginaSemanas(h.pagina(r, views.TituloPaginaSemanas(op)), op))
 }
 
 // EditarAtividade: GET /atividades/{id}/editar

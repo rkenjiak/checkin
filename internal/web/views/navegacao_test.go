@@ -2,6 +2,7 @@ package views
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -99,6 +100,124 @@ func TestNavegacao_FormularioSemBarraInferior(t *testing.T) {
 	}
 	lista := renderizar(t, PaginaAtividades(p, nil, 0))
 	contemTodos(t, lista, `class="barra-inferior"`, "data-barra-inferior")
+}
+
+var (
+	reFormPagina = regexp.MustCompile(`<div\b[^>]*\sdata-form-pagina[\s>]`)
+	reSubstituir = regexp.MustCompile(`<a href="([^"]*)"[^>]*\sdata-substituir[\s>]`)
+	reCancelar   = regexp.MustCompile(`<a href="([^"]*)"[^>]*\sdata-cancelar[\s>]`)
+	reModelo     = regexp.MustCompile(`<a href="/atividades/nova\?modelo=`)
+	reFormAcao   = regexp.MustCompile(`<form\b[^>]*\saction="([^"]*)"[^>]*>`)
+)
+
+// O formulário de atividade não deixa rastro no histórico (UX §5.8): o app.js
+// lê data-form-pagina na página e data-substituir nos links que saem dela ou
+// trocam o modelo, que continuam com href para funcionar sem JS. Só o Cancelar
+// leva data-cancelar: volta para a tela anterior, e os modelos não.
+func TestHistorico_MarcacoesDoFormulario(t *testing.T) {
+	p := Pagina{Usuario: usuarioTeste(), Aba: AbaAtividades}
+	modelos := []AtalhoModelo{{Slug: "a", Nome: "Água"}, {Slug: "b", Nome: "Ler"}}
+	nova, comModelo := FormVazio(), FormVazio()
+	nova.Atalhos, comModelo.Atalhos = modelos, modelos
+	comModelo.Modelo = "a"
+	casos := []struct {
+		nome  string
+		form  FormAtividade
+		links []string // hrefs com data-substituir, na ordem da tela
+	}{
+		{"nova", nova, []string{"/atividades", "/atividades/nova?modelo=a", "/atividades/nova?modelo=b"}},
+		{"nova com modelo", comModelo, []string{"/atividades", "/atividades/nova?modelo=a", "/atividades/nova?modelo=b", "/atividades/nova"}},
+		{"editar", FormAtividade{ID: 3, Nome: "X"}, []string{"/atividades/3"}},
+	}
+	for _, c := range casos {
+		t.Run(c.nome, func(t *testing.T) {
+			html := renderizar(t, PaginaFormAtividade(p, c.form))
+			if n := len(reFormPagina.FindAllString(html, -1)); n != 1 {
+				t.Errorf("%d elementos com data-form-pagina, quero 1", n)
+			}
+			var links []string
+			for _, m := range reSubstituir.FindAllStringSubmatch(html, -1) {
+				links = append(links, m[1])
+			}
+			if !slices.Equal(links, c.links) {
+				t.Errorf("data-substituir em %q, quero %q", links, c.links)
+			}
+			// O Cancelar é o primeiro link do formulário.
+			if m := reCancelar.FindAllStringSubmatch(html, -1); len(m) != 1 || m[0][1] != c.links[0] {
+				t.Errorf("data-cancelar em %q, quero só %q", m, c.links[0])
+			}
+		})
+	}
+}
+
+// Salvar e Arquivar ignoram o segundo toque: o botão fica desabilitado com o
+// pedido em voo e, no redirecionamento, até a página trocar.
+func TestHistorico_EnvioUnico(t *testing.T) {
+	p := Pagina{Usuario: usuarioTeste(), Aba: AbaAtividades}
+	html := renderizar(t, PaginaFormAtividade(p, FormVazio())) +
+		renderizar(t, PaginaFormAtividade(p, FormAtividade{ID: 3, Nome: "X"}))
+	vistos := map[string]bool{}
+	for _, m := range reFormAcao.FindAllStringSubmatch(html, -1) {
+		vistos[m[1]] = true
+		contemTodos(t, m[0], `hx-sync="this:drop"`, `hx-disabled-elt="find button`)
+	}
+	for _, acao := range []string{"/atividades/nova", "/atividades/3/editar", "/atividades/3/arquivar"} {
+		if !vistos[acao] {
+			t.Errorf("falta o formulário de %s", acao)
+		}
+	}
+}
+
+// Ao voltar para uma tela que já está no histórico, o app.js mostra o aviso
+// que o destino mostraria com ?aviso=, e só pula a página da atividade depois
+// de excluir: Salvar e Arquivar não levam data-exclui.
+func TestHistorico_AvisoEExclusao(t *testing.T) {
+	p := Pagina{Usuario: usuarioTeste(), Aba: AbaAtividades}
+	nova := renderizar(t, PaginaFormAtividade(p, FormVazio()))
+	naoContemNenhum(t, nova, "data-aviso-destino", "data-exclui")
+
+	editar := renderizar(t, PaginaFormAtividade(p, FormAtividade{ID: 3, Nome: "X"}))
+	naoContemNenhum(t, editar, "data-exclui")
+	for _, m := range reFormAcao.FindAllStringSubmatch(editar, -1) {
+		switch m[1] {
+		case "/atividades/3/editar":
+			contemTodos(t, m[0], `data-aviso-destino="`+MensagemMetaNova+`"`)
+		case "/atividades/3/arquivar":
+			naoContemNenhum(t, m[0], "data-aviso-destino")
+		default:
+			t.Errorf("formulário inesperado em Editar: %s", m[1])
+		}
+	}
+
+	folha := renderizar(t, FolhaExclusao(ConfirmarExclusao{Atividade: domain.Atividade{ID: 3, Nome: "X"}}))
+	m := reFormAcao.FindStringSubmatch(folha)
+	if m == nil {
+		t.Fatal("folha de exclusão sem formulário")
+	}
+	contemTodos(t, m[0], `action="/atividades/3/excluir"`, `data-exclui="/atividades/3"`,
+		`data-aviso-destino="`+MensagemExcluida+`"`)
+}
+
+// Fora do formulário, os links empilham no histórico como qualquer outro: no
+// primeiro uso da Hoje, o voltar a partir do modelo retorna à Hoje.
+func TestHistorico_SemMarcacoesForaDoFormulario(t *testing.T) {
+	p := Pagina{Usuario: usuarioTeste(), Aba: AbaHoje}
+	dia := domain.NovaData(2026, 12, 16)
+	modelos := []AtalhoModelo{{Slug: "a", Nome: "Água"}, {Slug: "b", Nome: "Ler"}}
+	hoje := renderizar(t, PaginaHoje(p, domain.MontarHoje(nil, nil, nil, dia, dia), dia, OpHoje{Modelos: modelos}))
+	if n := len(reModelo.FindAllString(hoje, -1)); n != len(modelos) {
+		t.Errorf("primeiro uso com %d modelos, quero %d", n, len(modelos))
+	}
+	contemTodos(t, hoje, "Criar do zero")
+	for nome, html := range map[string]string{
+		"primeiro uso": hoje,
+		"atividades":   renderizar(t, PaginaAtividades(p, []domain.Atividade{{ID: 3, Nome: "X"}}, 1)),
+		"arquivadas":   renderizar(t, PaginaArquivadas(p, []domain.Atividade{{ID: 3, Nome: "X"}})),
+	} {
+		t.Run(nome, func(t *testing.T) {
+			naoContemNenhum(t, html, "data-substituir", "data-cancelar", "data-form-pagina")
+		})
+	}
 }
 
 func TestPaginaHoje(t *testing.T) {

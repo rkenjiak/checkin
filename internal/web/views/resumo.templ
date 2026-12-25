@@ -1,0 +1,67 @@
+package views
+
+// PaginaResumo é o "Resumo da semana" (/atividades/resumo?semana=AAAA-MM-DD,
+// #144, docs/UX.md §3.7.1): ‹ semana › (links simples, sem JS) e uma linha
+// por atividade, cada uma levando à página dela. Só leitura.
+templ PaginaResumo(p Pagina, o OpResumo) {
+	@Base(p) {
+		<div class="space-y-6">
+			@Botao(OpBotao{Variante: BotaoFantasma, Href: URLAtividades, Classe: "-ml-2 px-2"}) {
+				@IconeChevronLeft("size-5")
+				Atividades
+			}
+			<h1 class="text-2xl font-semibold">Resumo da semana</h1>
+			// Sem espaço para o título entre as setas (texto grande em tela
+			// estreita), ele vai para uma linha só dele, acima delas.
+			<div class="@container">
+			<nav class="calendario-nav flex-wrap" aria-label="Semanas">
+				if u := o.anterior(); u != "" {
+					<a href={ templ.SafeURL(u) } class="botao botao-fantasma shrink-0 px-0" aria-label="Semana anterior">
+						@IconeChevronLeft("size-5")
+					</a>
+				} else {
+					<span class="size-11 shrink-0" aria-hidden="true"></span>
+				}
+				<h2 class="titulo-mes min-w-0 flex-1 text-center text-balance break-words @max-[17rem]:order-first @max-[17rem]:basis-full">{ tituloSemana(o.Resumo.Segunda, o.Hoje) }</h2>
+				if u := o.proximo(); u != "" {
+					<a href={ templ.SafeURL(u) } class="botao botao-fantasma shrink-0 px-0" aria-label="Próxima semana">
+						@IconeChevronRight("size-5")
+					</a>
+				} else {
+					<span class="size-11 shrink-0" aria-hidden="true"></span>
+				}
+			</nav>
+			</div>
+			if o.emAndamento() {
+				<p class="-mt-4 text-center text-sm text-texto-secundario">Semana atual, até hoje.</p>
+			}
+			if len(o.Resumo.Atividades) == 0 && !o.TemArquivadas {
+				@EstadoVazio(OpEstadoVazio{Icone: IconeList("size-6"), Titulo: "Nenhuma atividade ainda."})
+			} else if !o.Resumo.TemRegistro() {
+				@EstadoVazio(OpEstadoVazio{Icone: IconeList("size-6"), Titulo: "Nenhum registro nesta semana."})
+			} else {
+				<ul class="divide-y divide-borda overflow-hidden rounded-2xl border border-borda bg-superficie shadow-cartao">
+					for _, l := range o.Resumo.Atividades {
+						<li data-cor={ string(l.Atividade.Cor) }>
+							<a
+								href={ templ.SafeURL(o.urlAtividadeNaSemana(l.Atividade)) }
+								class="alvo w-full justify-between gap-3 px-5 py-3 hover:bg-superficie-sutil"
+							>
+								<span class="min-w-0">
+									<span class="block font-medium break-words">
+										{ l.Atividade.Nome }
+										if l.Atividade.Arquivada() {
+											<span class="ml-1 text-sm font-normal text-texto-secundario">(arquivada)</span>
+										}
+									</span>
+									<span class="block text-sm text-texto-secundario tabular-nums break-words">{ textoSemana(l.Atividade, l.Resumo) }</span>
+								</span>
+								@IconeChevronRight("size-5 shrink-0 text-texto-suave")
+							</a>
+						</li>
+					}
+				</ul>
+			}
+		</div>
+	}
+}
