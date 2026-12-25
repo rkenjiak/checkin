@@ -14,11 +14,12 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ## [Não lançado]
 
+## [1.3.0] - 2026-12-25
+
 ### Adicionado
 
 - **Resumo da semana**: em Atividades, uma página mostra como foi a semana em todas as atividades, uma linha para cada ("5 de 7 dias", "2 de 3 dias programados · 1 extra", "3 de 3 na semana ✓", "4 dias com registro · 96 páginas"), com a meta que valia na época. As setas mudam de semana; a semana atual conta só até hoje.
 - **Total do mês na página da atividade**: em atividades de contagem ou quantidade, abaixo do calendário aparece o total do mês exibido e a média nos dias com registro ("38,5 km no mês · média de 4,3 km em 9 dias").
-
 - **Últimas semanas da atividade**: na página da atividade, depois de 4 semanas completas de registros, uma linha leva a uma página com os dias com registro em cada uma das últimas 8 semanas (em barras, com o número em cada uma), quantas vezes a meta foi cumprida ("Meta cumprida em 38 de 56 dias") e, em contagem e quantidade, o total e a média das últimas 4 semanas e das 4 anteriores. Só números para comparar: o app não diz se melhorou ou piorou.
 - **Ir direto a um mês no calendário**: na página da atividade, toque no nome do mês para escolher outro mês ou ano (o mesmo mês do ano passado fica a 3 toques). Fora do mês atual, "Ir para dezembro" volta para ele em um toque. O voltar do aparelho passa pelos meses que você viu.
 
@@ -31,7 +32,6 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 - **[Desarquivar] cabe na faixa com texto grande**: com o texto do sistema em 200 % numa tela de 320 px, o botão saía da faixa "Atividade arquivada".
 - **Nome do mês no calendário com texto grande**: em telas estreitas com texto ampliado, o nome do mês não sai mais da tela nem cria rolagem para o lado.
-
 - **Voltar não reabre mais o formulário**: depois de cancelar, salvar, arquivar ou excluir uma atividade, o voltar do aparelho ou do navegador não mostra de novo o formulário que você acabou de deixar. Experimentar vários modelos prontos também não acumula telas para voltar.
 - **Voltar não repete telas**: depois de salvar ou arquivar, a mesma tela não aparece duas vezes ao voltar, e depois de excluir você não chega mais à página da atividade que não existe. Em navegadores antigos isso ainda pode acontecer.
 - **Voltar mostra os dados atualizados**: ao registrar na página de uma atividade e voltar para a Hoje, ela já aparece com o registro novo.
@@ -187,7 +187,8 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 - Banco Turso/libSQL remoto (`TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`); o SQLite em arquivo continua para dev e Docker/VPS. Como o Turso por HTTP não guarda sessão, não há transações interativas: as do goose vão num lote atômico e a criação de atividade com limite é um comando SQL só.
 - Deploy na Vercel como Container: só `main` (produção) e `develop` (preview) fazem deploy. Na produção o app recusa subir sem Turso; no preview sem Turso usa um SQLite descartável e roda sem login. A `BASE_URL` e o commit vêm do ambiente da Vercel.
 
-[Não lançado]: https://github.com/rkenjiak/checkin/compare/v1.2.0...develop
+[Não lançado]: https://github.com/rkenjiak/checkin/compare/v1.3.0...develop
+[1.3.0]: https://github.com/rkenjiak/checkin/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/rkenjiak/checkin/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/rkenjiak/checkin/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/rkenjiak/checkin/compare/v0.7.1...v1.0.0
