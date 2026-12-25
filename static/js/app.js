@@ -530,60 +530,95 @@ document.addEventListener("visibilitychange", conferirViradaDoDia);
 
 // Gravações e bfcache (docs/UX.md §5.8). O navegador pode restaurar uma
 // página congelada, com dados de antes de uma gravação feita em outra tela
-// (o Chrome faz isso até com Cache-Control: no-store). O sessionStorage conta
-// as gravações enviadas por esta aba, e cada página guarda a contagem que já
-// mostra; ao voltar do bfcache com outra contagem, recarrega. Conta no envio,
-// e não na resposta: quem volta com o pedido em voo cancela a resposta, mas o
-// servidor pode já ter gravado. Um envio recusado custa só uma recarga a mais;
-// um que falhou por falta de rede é descontado, senão voltar trocaria a tela
-// guardada pela /offline.
+// (o Chrome e o Firefox fazem isso até com Cache-Control: no-store). O
+// localStorage guarda um id sorteado da última gravação enviada, e cada página
+// guarda o que já mostra; ao voltar do bfcache com outro id, recarrega. É
+// localStorage, e não sessionStorage, porque no Firefox a página restaurada não
+// vê o que as seguintes gravaram no sessionStorage. Por isso vale também a
+// gravação de outra aba. É id, e não contagem: com o desconto abaixo, uma
+// contagem poderia voltar a um número já visto e esconder a gravação de outra
+// aba.
+//
+// Marca no envio, e não na resposta: quem volta com o pedido em voo cancela a
+// resposta, mas o servidor pode já ter gravado. Um envio recusado custa só uma
+// recarga a mais; um que falhou por falta de rede é desfeito, senão voltar
+// trocaria a tela guardada pela /offline.
 // A página recarregada não vem do bfcache, então não há recarga em série. Sem
-// sessionStorage a contagem é sempre 0 e nada recarrega.
-const CHAVE_GRAVACOES = "checkin:gravacoes";
+// localStorage o id é sempre "" e nada recarrega.
+const CHAVE_GRAVACAO = "checkin:gravacao";
 
-function contarGravacoes() {
+function lerLocal(chave) {
   try {
-    return Number(window.sessionStorage.getItem(CHAVE_GRAVACOES)) || 0;
+    return window.localStorage.getItem(chave) || "";
   } catch {
-    return 0;
+    return "";
   }
 }
 
-function somarGravacoes(n) {
+// Devolve false se não deu para guardar (bloqueado ou cheio).
+function guardarLocal(chave, valor) {
   try {
-    window.sessionStorage.setItem(CHAVE_GRAVACOES, String(contarGravacoes() + n));
+    window.localStorage.setItem(chave, valor);
+    return true;
   } catch {
-    // Bloqueado ou cheio: a página segue como se não houvesse gravação.
+    return false;
   }
 }
 
-let gravacoesNaTela = contarGravacoes();
+// Uma lista em JSON; vazia se não há ou se não dá para ler.
+function lerListaLocal(chave) {
+  try {
+    const lista = JSON.parse(lerLocal(chave));
+    return Array.isArray(lista) ? lista : [];
+  } catch {
+    return [];
+  }
+}
+
+function marcarGravacao() {
+  const id = `${Date.now()}-${Math.random()}`;
+  guardarLocal(CHAVE_GRAVACAO, id);
+  return id;
+}
+
+let gravacaoNaTela = lerLocal(CHAVE_GRAVACAO);
 
 // Formulário comum, sem htmx (ex.: criar chave de conexão).
 window.addEventListener("submit", (evento) => {
-  if (!evento.defaultPrevented && evento.target.method === "post") somarGravacoes(1);
+  if (!evento.defaultPrevented && evento.target.method === "post") marcarGravacao();
 });
 
 // Pedidos do htmx. Sem HX-Redirect, a resposta já deixou esta página em dia,
-// se não há outra em voo; com ele, ou sem resposta, ela ficou velha. Os
+// se não há outra em voo nem gravação de outra aba no meio; com ele, ou sem
+// resposta, ela ficou velha. Pedidos simultâneos formam um lote: só se todos
+// falharem por rede, e ninguém gravou depois, volta o id de antes dele. Os
 // eventos são os do próprio xhr, que chegam mesmo se quem pediu já saiu do DOM
 // (ex.: folha fechada com o pedido em voo).
 let gravacoesEmVoo = 0;
+let ultimaGravacao = ""; // a última marcada por esta página
+let antesDoLote = "";
+let loteFalhou = false;
 
 document.addEventListener("htmx:beforeSend", (evento) => {
   const { xhr, requestConfig } = evento.detail;
   if (requestConfig.verb === "get") return;
-  somarGravacoes(1);
+  const atual = lerLocal(CHAVE_GRAVACAO);
+  if (gravacoesEmVoo === 0) loteFalhou = true;
+  if (gravacoesEmVoo === 0 || atual !== ultimaGravacao) antesDoLote = atual;
+  ultimaGravacao = marcarGravacao();
   gravacoesEmVoo++;
-  const concluir = () => {
+  const concluir = (falhou) => {
     gravacoesEmVoo--;
-    if (gravacoesEmVoo === 0 && !xhr.getResponseHeader("HX-Redirect")) gravacoesNaTela = contarGravacoes();
+    if (!falhou) loteFalhou = false;
+    if (gravacoesEmVoo > 0) return;
+    if (loteFalhou) {
+      if (lerLocal(CHAVE_GRAVACAO) === ultimaGravacao) guardarLocal(CHAVE_GRAVACAO, antesDoLote);
+    } else if (antesDoLote === gravacaoNaTela && !xhr.getResponseHeader("HX-Redirect")) {
+      gravacaoNaTela = ultimaGravacao;
+    }
   };
-  xhr.addEventListener("load", concluir);
-  xhr.addEventListener("error", () => {
-    somarGravacoes(-1);
-    concluir();
-  });
+  xhr.addEventListener("load", () => concluir(false));
+  xhr.addEventListener("error", () => concluir(true));
 });
 
 // Algo alterado e não salvo em Nova ou Editar.
@@ -598,7 +633,7 @@ function temRascunho() {
 // A recarga não apaga o que foi digitado no formulário de atividade. Devolve
 // true se está recarregando.
 function recarregarSeVelha() {
-  if (gravacoesNaTela === contarGravacoes() || temRascunho()) return false;
+  if (gravacaoNaTela === lerLocal(CHAVE_GRAVACAO) || temRascunho()) return false;
   window.location.reload();
   return true;
 }
@@ -929,31 +964,22 @@ window.addEventListener("pageshow", (evento) => {
 
 // As telas do app para onde dá para voltar. O resto fica de fora: formulários,
 // confirmações, folhas abertas como página, /entrar, /offline. Tela nova do
-// app entra aqui (static/historico_test.go).
+// app entra aqui (internal/web/historico_test.go cobra).
 const TELAS = /^\/(atividades(\/arquivadas|\/[0-9]+)?|conta(\/assistentes)?|novidades|admin)?$/;
 
-// Caminhos das atividades excluídas nesta aba ("/atividades/7"): as páginas
-// delas que sobraram no histórico dariam 404. Os ids não são reaproveitados.
+// Caminhos das últimas atividades excluídas neste navegador ("/atividades/7"):
+// as páginas delas que sobraram no histórico dariam 404. Os ids não são
+// reaproveitados.
 const CHAVE_EXCLUIDAS = "checkin:excluidas";
-
-function lerExcluidas() {
-  try {
-    return JSON.parse(window.sessionStorage.getItem(CHAVE_EXCLUIDAS)) || [];
-  } catch {
-    return [];
-  }
-}
+const MAX_EXCLUIDAS = 50;
 
 function marcarExcluida(caminho) {
-  try {
-    window.sessionStorage.setItem(CHAVE_EXCLUIDAS, JSON.stringify([...lerExcluidas(), caminho]));
-  } catch {
-    // Sem sessionStorage, voltar ainda pode chegar à página dela (404).
-  }
+  const outras = lerListaLocal(CHAVE_EXCLUIDAS).filter((excluida) => excluida !== caminho);
+  guardarLocal(CHAVE_EXCLUIDAS, JSON.stringify([...outras, caminho].slice(-MAX_EXCLUIDAS)));
 }
 
 function ehExcluida(caminho) {
-  return lerExcluidas().some((excluida) => caminho === excluida || caminho.startsWith(excluida + "/"));
+  return lerListaLocal(CHAVE_EXCLUIDAS).some((excluida) => caminho === excluida || caminho.startsWith(excluida + "/"));
 }
 
 // A entrada mais próxima, para trás, que é uma tela do app; null se não há ou
@@ -989,62 +1015,69 @@ function mesmaTela(a, b) {
 
 // Volta até a entrada. Se não der (a entrada sumiu, a navegação foi
 // interrompida), troca a página pelo destino fixo, para ninguém ficar preso no
-// formulário; menos se a pessoa já está indo para outro lugar.
+// formulário; menos se outra navegação já começou: a pessoa foi para outro
+// lugar, usou o gesto de voltar ou tocou de novo (vale a última volta).
+let ultimaVolta = null;
+
 function voltarPara(entrada, destino) {
+  const volta = {};
+  ultimaVolta = volta;
+  let propria = true; // o próximo navigate para a entrada é o desta chamada
   let outraNavegacao = false;
   const observar = (evento) => {
-    if (evento.navigationType !== "traverse" || evento.destination.key !== entrada.key) outraNavegacao = true;
+    if (propria && evento.navigationType === "traverse" && evento.destination.key === entrada.key) propria = false;
+    else outraNavegacao = true;
   };
   window.navigation.addEventListener("navigate", observar);
   const { committed, finished } = window.navigation.traverseTo(entrada.key);
   committed.catch(() => {}); // a mesma falha chega em finished
   finished
     .catch(() => {
-      if (outraNavegacao) return;
-      esquecerAviso();
+      if (outraNavegacao || volta !== ultimaVolta) return;
+      retirarAviso(entrada.key);
       window.location.replace(destino);
     })
     .finally(() => window.navigation.removeEventListener("navigate", observar));
 }
 
-// Aviso para a tela a que se volta: ela já está no histórico, sem o ?aviso= do
-// servidor na URL. Vai com a chave da entrada, para só aparecer nela; quem
-// chega a outra tela o descarta. Devolve false se não deu para guardar.
-const CHAVE_AVISO = "checkin:aviso";
+// Avisos para as telas a que se volta: elas já estão no histórico, sem o
+// ?aviso= do servidor na URL. Cada um vai com a chave da entrada, que é única
+// entre as abas: só aparece nela, e outra aba não o mostra nem apaga. O que não
+// chega a aparecer (a pessoa foi para outro lugar) vence em 5 min. Só o texto
+// fixo do aviso, sem dado da pessoa.
+const CHAVE_AVISOS = "checkin:avisos";
+const VALIDADE_AVISO_MS = 5 * 60 * 1000;
 
-function guardarAviso(entrada, mensagem) {
-  try {
-    window.sessionStorage.setItem(CHAVE_AVISO, JSON.stringify({ entrada: entrada.key, mensagem }));
-    return true;
-  } catch {
-    return false;
-  }
+function lerAvisos() {
+  const agora = Date.now();
+  return lerListaLocal(CHAVE_AVISOS).filter(({ em }) => em <= agora && agora - em < VALIDADE_AVISO_MS);
 }
 
-function esquecerAviso() {
-  try {
-    window.sessionStorage.removeItem(CHAVE_AVISO);
-  } catch {
-    // Sem sessionStorage não há aviso guardado.
+function guardarAviso(entrada, mensagem) {
+  const outros = lerAvisos().filter((aviso) => aviso.entrada !== entrada);
+  return guardarLocal(CHAVE_AVISOS, JSON.stringify([...outros, { entrada, mensagem, em: Date.now() }]));
+}
+
+// Tira da lista, e devolve, o aviso da entrada; tira também os vencidos.
+function retirarAviso(entrada) {
+  if (!lerLocal(CHAVE_AVISOS)) return undefined;
+  const avisos = lerAvisos();
+  const restantes = avisos.filter((aviso) => aviso.entrada !== entrada);
+  if (restantes.length > 0) {
+    guardarLocal(CHAVE_AVISOS, JSON.stringify(restantes));
+  } else {
+    window.localStorage.removeItem(CHAVE_AVISOS);
   }
+  return avisos.find((aviso) => aviso.entrada === entrada);
 }
 
 // Inserido depois da carga, o leitor de tela o anuncia. A /offline não o
 // mostra nem descarta: quando a rede volta, ela recarrega a tela pedida.
 function mostrarAvisoGuardado() {
-  if (document.body.hasAttribute("data-offline")) return;
-  let aviso = null;
-  try {
-    aviso = JSON.parse(window.sessionStorage.getItem(CHAVE_AVISO));
-  } catch {
-    return;
-  }
-  if (!aviso) return;
-  esquecerAviso();
   const atual = window.navigation && window.navigation.currentEntry;
-  if (atual && atual.key === aviso.entrada && TELAS.test(window.location.pathname)) {
-    mostrarAviso(aviso.mensagem, "sucesso");
-  }
+  if (!atual || document.body.hasAttribute("data-offline")) return;
+  const aviso = retirarAviso(atual.key);
+  if (aviso && TELAS.test(window.location.pathname)) mostrarAviso(aviso.mensagem, "sucesso");
 }
 
 // O voltar (ou o avançar) chegou à página de uma atividade excluída, que
@@ -1086,29 +1119,37 @@ window.addEventListener("click", (evento) => {
 // Volta para a tela anterior em vez de trocar a entrada se ela já é o destino
 // (senão ficaria repetida) ou se a atividade foi excluída (data-exclui é o
 // caminho dela): aí, a tela de onde ela foi aberta. A tela aparece em dia: vem
-// da rede ou, restaurada do bfcache, recarrega pela contagem de gravações. O
+// da rede ou, restaurada do bfcache, recarrega pelo id da última gravação. O
 // ?aviso= do destino vira o data-aviso-destino do formulário, guardado para
-// ela. Sem sessionStorage, nem recarga nem aviso: troca a entrada.
+// ela. Se este envio não ficou marcado (sem localStorage), ela não recarregaria:
+// troca a entrada.
 function substituirNoRedirect(evento) {
   const { xhr, elt } = evento.detail;
   const destino = xhr.getResponseHeader("HX-Redirect");
   if (!destino) return;
   evento.preventDefault();
   evento.detail.keepIndicators = true;
-  const excluida = xhr.status === 200 ? elt.dataset.exclui : "";
-  if (excluida) marcarExcluida(excluida);
+  const excluiu = xhr.status === 200 && elt.dataset.exclui;
   const tela = telaAnterior();
-  const serve = tela && (excluida || mesmaTela(tela.url, destino));
+  const serve = tela && (excluiu || mesmaTela(tela.url, destino));
+  const marcada = lerLocal(CHAVE_GRAVACAO) !== gravacaoNaTela;
   const mensagem = new URL(destino, window.location.href).searchParams.has("aviso") ? elt.dataset.avisoDestino : "";
-  if (serve && contarGravacoes() > 0 && (!mensagem || guardarAviso(tela, mensagem))) voltarPara(tela, destino);
+  if (serve && marcada && (!mensagem || guardarAviso(tela.key, mensagem))) voltarPara(tela, destino);
   else window.location.replace(destino);
 }
 
+// Exclusão que deu certo, em Editar ou em Arquivadas.
+function anotarExclusao(evento) {
+  if (evento.detail.xhr.status === 200) marcarExcluida(evento.detail.elt.dataset.exclui);
+}
+
 // No próprio elemento, e não no document: com a folha de exclusão fechada
-// durante o pedido, o formulário dela sai do DOM e o evento não borbulha.
+// durante o pedido, o formulário dela sai do DOM e o evento não borbulha. A
+// exclusão é anotada antes: a busca da tela anterior já pula a página dela.
 document.addEventListener("htmx:beforeRequest", (evento) => {
-  if (!document.querySelector("[data-form-pagina]")) return;
-  evento.detail.elt.addEventListener("htmx:beforeOnLoad", substituirNoRedirect);
+  const { elt } = evento.detail;
+  if (elt.dataset.exclui) elt.addEventListener("htmx:beforeOnLoad", anotarExclusao);
+  if (document.querySelector("[data-form-pagina]")) elt.addEventListener("htmx:beforeOnLoad", substituirNoRedirect);
 });
 
 // PWA (docs/UX.md §8 e §3.11). O service worker (/sw.js, na raiz) só guarda

@@ -808,14 +808,17 @@ entrada pelo destino fixo (`location.replace`).
 - **Dados novos**: a tela vem da rede ou, restaurada do bfcache, recarrega uma vez
   (abaixo).
 - **Aviso**: a tela a que se volta não tem o `?aviso=` do servidor. O texto está em
-  `data-aviso-destino` no formulário; o `app.js` o guarda no `sessionStorage` com a
+  `data-aviso-destino` no formulário; o `app.js` o guarda no `localStorage` com a
   chave da entrada e o insere em `#avisos` depois da carga, para o leitor de tela
-  anunciar. Só aparece nessa entrada, uma vez; quem chega a outra tela o descarta.
+  anunciar. Só aparece nessa entrada, uma vez: outra aba não o mostra nem apaga.
+  Se a pessoa foi para outro lugar, vence em 5 minutos.
 - **Se a volta falha** (entrada que sumiu, carregamento interrompido), vale o
-  destino fixo, com o `?aviso=`; menos se a pessoa já foi para outro lugar.
+  destino fixo, com o `?aviso=`; menos se a pessoa já foi para outro lugar ou
+  tocou de novo.
 - **Atividade excluída com páginas mais antigas no histórico** (visitada mais de uma
-  vez): ao chegar a uma delas pelo voltar ou avançar, o `app.js` segue para a tela
-  anterior a ela, em vez de mostrar o 404.
+  vez, ou excluída por Arquivadas): ao chegar a uma delas pelo voltar ou avançar, o
+  `app.js` segue para a tela anterior a ela, em vez de mostrar o 404. Por isso o
+  avançar não passa dela. O `localStorage` guarda os endereços das últimas 50.
 - **Sem a Navigation API** (Safari antes do 26.2, Firefox antes do 147, Chrome antes
   do 102): sempre o destino fixo. A tela de destino pode aparecer repetida ao
   voltar, e depois de excluir ainda se pode chegar a um 404.
@@ -832,18 +835,23 @@ entrada pelo destino fixo (`location.replace`).
 
 **Uma tela restaurada do bfcache recarrega se algo foi gravado depois que ela
 saiu da tela.** Ex.: Hoje → atividade → check-in → voltar mostra a Hoje já
-atualizada. O Chrome guarda páginas no bfcache mesmo com `Cache-Control: no-store`.
+atualizada. O Chrome e o Firefox guardam páginas no bfcache
+mesmo com `Cache-Control: no-store`.
 
-- O `sessionStorage` conta as gravações enviadas pela aba (check-in, desfazer,
-  correção de dia, atividade, conta); em `pageshow` com `persisted`, o `app.js`
-  compara com a contagem que a página já mostrava.
-- Conta no envio, para valer também quando a pessoa volta antes da resposta. Um
+- O `localStorage` guarda um id sorteado da última gravação enviada (check-in,
+  desfazer, correção de dia, atividade, conta); em `pageshow` com `persisted`, o
+  `app.js` compara com o id que a página já mostrava. Não é `sessionStorage`: no
+  Firefox, a página restaurada não vê o que as seguintes gravaram nele.
+- Vale também para gravações feitas em outra aba do mesmo navegador, mas só ao
+  voltar: uma página aberta não se atualiza sozinha.
+- Marca no envio, para valer também quando a pessoa volta antes da resposta. Um
   envio recusado causa no máximo uma recarga a mais; um que falhou por falta de
-  rede não conta, e voltar mostra a tela guardada, e não a `/offline`.
+  rede é desfeito, e voltar mostra a tela guardada, e não a `/offline`.
 - Nova e Editar com algo alterado e não salvo não recarregam: o que foi digitado
   se perderia.
 - Se o dia virou, vale a §5.5 (vai para a Hoje).
-- Sem `sessionStorage`, a página aparece como o navegador a guardou.
+- Sem `localStorage`, a página aparece como o navegador a guardou, e o formulário
+  sempre sai pelo destino fixo depois de gravar.
 
 ## 6. Componentes e estados
 
