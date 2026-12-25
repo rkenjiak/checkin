@@ -762,7 +762,9 @@
   /* Últimas semanas (#147). Linha de acesso na página da atividade: o
      contêiner fica sempre no DOM (OOB) e, vazio, não ocupa espaço. */
   .acesso-semanas:empty { @apply hidden; }
-  .acesso-linha { @apply w-full justify-between gap-2 px-4 py-3; }
+  /* Recuo, vão e chevron em px: com texto a 200 % em 320 px, "semanas" e
+     "programados" não se partem. */
+  .acesso-linha { @apply w-full justify-between gap-[8px] px-[16px] py-3; }
   .acesso-linha-texto { @apply min-w-0 flex-1 break-words; }
   /* Cartão da página: regularidade, barras e os dois blocos. */
   /* Respiro lateral em px, não em rem: com texto a 200 % em 320 px, nenhuma

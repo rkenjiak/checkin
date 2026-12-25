@@ -53,6 +53,19 @@ func TestTextoRegularidade(t *testing.T) {
 			t.Errorf("%v: %q; quero %q", modo, got, quero)
 		}
 	}
+	// Modo trocado no período: menos semanas que as barras.
+	for modo, quero := range map[domain.ModoMeta]string{
+		domain.MetaDiaria:    "Meta cumprida em 30 de 35 dias (últimas 5 semanas)",
+		domain.MetaDiasFixos: "Meta cumprida em 30 de 35 dias programados (últimas 5 semanas)",
+		domain.MetaSemanal:   "Meta cumprida em 30 de 35 semanas",
+	} {
+		o := OpAtividade{Historico: domain.Historico{Semanas: domain.UltimasSemanas{
+			Semanas:      make([]domain.SemanaRegistros, 8),
+			Regularidade: &domain.Regularidade{Modo: modo, Semanas: 5, Feitos: 30, Exigidos: 35}}}}
+		if got := o.textoRegularidade(); got != quero {
+			t.Errorf("%v: %q; quero %q", modo, got, quero)
+		}
+	}
 	if got := (OpAtividade{}).textoRegularidade(); got != "" {
 		t.Errorf("sem regularidade: %q", got)
 	}

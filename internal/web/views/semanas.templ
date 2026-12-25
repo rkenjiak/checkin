@@ -23,7 +23,7 @@ templ acessoSemanas(o OpAtividade, oob bool) {
 							<span class="block font-medium">{ o.tituloSemanas() }</span>
 							<span class="block text-sm text-texto-secundario tabular-nums">{ o.segundaLinhaAcesso() }</span>
 						</span>
-						@IconeChevronRight("size-5 shrink-0 text-texto-suave")
+						@IconeChevronRight("size-[20px] shrink-0 text-texto-suave")
 					</a>
 				</li>
 			</ul>
@@ -43,8 +43,8 @@ templ PaginaSemanas(p Pagina, o OpAtividade) {
 	@Base(p) {
 		{{ a := o.Atividade }}
 		{{ u := o.semanas() }}
-		<div class="space-y-6" data-cor={ string(a.Cor) }>
-			@Botao(OpBotao{Variante: BotaoFantasma, Href: templ.SafeURL(URLAtividade(a.ID)), Classe: "-ml-2 px-2", Atributos: templ.Attributes{"data-voltar-atividade": ""}}) {
+		<div class="mx-auto max-w-xl space-y-6" data-cor={ string(a.Cor) }>
+			@Botao(OpBotao{Variante: BotaoFantasma, Href: templ.SafeURL(URLAtividade(a.ID)), Classe: "-ml-2 max-w-full px-2", Atributos: templ.Attributes{"data-voltar-atividade": ""}}) {
 				@IconeChevronLeft("size-5 shrink-0")
 				<span class="min-w-0 break-words">{ a.Nome }</span>
 			}
@@ -58,9 +58,13 @@ templ PaginaSemanas(p Pagina, o OpAtividade) {
 				<p class="mt-1 text-texto-secundario break-words">{ a.Nome }</p>
 			</div>
 			if !u.Disponivel() {
-				<p>As últimas semanas aparecem aqui depois de 4 semanas completas.</p>
+				@Cartao("semanas") {
+					<p>As últimas semanas aparecem aqui depois de 4 semanas completas.</p>
+				}
 			} else if u.Parada() {
-				<p>Sem registros nas últimas 4 semanas.</p>
+				@Cartao("semanas") {
+					<p>Sem registros nas últimas 4 semanas.</p>
+				}
 			} else {
 				@Cartao("semanas") {
 					if t := o.textoRegularidade(); t != "" {

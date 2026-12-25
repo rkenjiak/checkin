@@ -279,3 +279,19 @@ func diaDaSemana(ini, fim Data, w time.Weekday) []Data {
 	}
 	return ds
 }
+
+// Modo trocado antes do primeiro registro: os dias sem registro nenhum ainda
+// não contam (o calendário os mostra neutros), e a regularidade cobre as
+// mesmas semanas das barras.
+func TestUltimasSemanas_ModoTrocadoAntesDoPrimeiroRegistro(t *testing.T) {
+	a := ativ(rsDiaria)
+	a.SequenciaDesde, a.MetaDesde = out(2), out(2)
+	r := registros(ValorFeito, periodoDias(nov(16), dez(20))...)
+	u := MontarUltimasSemanas(a, metaTrocada(rsSemanal, rsDiaria, out(2)), r, usHoje)
+	if len(u.Semanas) != 5 {
+		t.Fatalf("barras = %v; quero 5", diasPorSemana(u))
+	}
+	if g := u.Regularidade; g == nil || g.Semanas != 5 || g.Feitos != 35 || g.Exigidos != 35 {
+		t.Errorf("regularidade = %+v; quero 35 de 35 em 5 semanas", g)
+	}
+}

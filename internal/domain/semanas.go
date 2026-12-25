@@ -9,7 +9,7 @@ package domain
 // Duas janelas, que não se misturam:
 //
 //   - a da regularidade começa no início da avaliação (RN-19: recomeça na
-//     troca de modo, como a sequência);
+//     troca de modo, como a sequência), mas nunca antes do primeiro registro;
 //   - a das barras e dos blocos começa no primeiro dia com registro: trocar
 //     a meta ou o modo não as reinicia.
 //
@@ -102,7 +102,8 @@ func janelaSemanas(inicio, hoje Data) (primeira Data, n int) {
 // histórico de registros (r) e a meta da época (metaEm).
 func MontarUltimasSemanas(a Atividade, metaEm MetaNoDia, r Registros, hoje Data) UltimasSemanas {
 	var u UltimasSemanas
-	primeira, n := janelaSemanas(InicioAvaliacao(Data{}, r), hoje)
+	primeiroRegistro := InicioAvaliacao(Data{}, r)
+	primeira, n := janelaSemanas(primeiroRegistro, hoje)
 	if n < SemanasBloco {
 		return u
 	}
@@ -124,18 +125,23 @@ func MontarUltimasSemanas(a Atividade, metaEm MetaNoDia, r Registros, hoje Data)
 	if n == MaxSemanas && blocos[0].Dias > 0 && blocos[1].Dias > 0 {
 		u.Anterior, u.TemAnterior = blocos[1], true
 	}
-	u.Regularidade = regularidade(a, metaEm, r, hoje)
+	u.Regularidade = regularidade(a, metaEm, r, primeiroRegistro, hoje)
 	return u
 }
 
 // regularidade avalia, com AvaliarPeriodos, as últimas até 8 semanas
-// completas desde o início da avaliação (RN-19). Nil em Sem meta ou com
+// completas desde o início da avaliação (RN-19) ou, se o modo foi trocado
+// antes dele, desde o primeiro registro: antes disso nada era exigido. Nil em Sem meta ou com
 // menos de 4 semanas.
-func regularidade(a Atividade, metaEm MetaNoDia, r Registros, hoje Data) *Regularidade {
+func regularidade(a Atividade, metaEm MetaNoDia, r Registros, primeiroRegistro, hoje Data) *Regularidade {
 	if a.ModoMeta == MetaSemMeta {
 		return nil
 	}
-	primeira, n := janelaSemanas(InicioAvaliacao(a.SequenciaDesde, r), hoje)
+	inicio := InicioAvaliacao(a.SequenciaDesde, r)
+	if inicio.Antes(primeiroRegistro) {
+		inicio = primeiroRegistro
+	}
+	primeira, n := janelaSemanas(inicio, hoje)
 	if n < SemanasBloco {
 		return nil
 	}

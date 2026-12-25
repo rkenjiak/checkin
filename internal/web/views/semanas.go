@@ -35,7 +35,9 @@ func (o OpAtividade) tituloSemanas() string {
 }
 
 // textoRegularidade: "Meta cumprida em 38 de 56 dias" (Diária), "… dias
-// programados" (Dias fixos), "… semanas" (X por semana); "" sem
+// programados" (Dias fixos), "… semanas" (X por semana). Com o modo trocado
+// no período, ela cobre menos semanas que o título e diz quantas: "… de 35
+// dias (últimas 5 semanas)"; X por semana já diz. "" sem
 // regularidade (Sem meta, modo trocado há menos de 4 semanas).
 func (o OpAtividade) textoRegularidade() string {
 	g := o.semanas().Regularidade
@@ -49,7 +51,11 @@ func (o OpAtividade) textoRegularidade() string {
 	case domain.MetaSemanal:
 		unidade = plural(g.Exigidos, "semana", "semanas")
 	}
-	return fmt.Sprintf("Meta cumprida em %d de %d %s", g.Feitos, g.Exigidos, unidade)
+	t := fmt.Sprintf("Meta cumprida em %d de %d %s", g.Feitos, g.Exigidos, unidade)
+	if g.Modo != domain.MetaSemanal && g.Semanas < len(o.semanas().Semanas) {
+		t += fmt.Sprintf(" (últimas %d semanas)", g.Semanas)
+	}
+	return t
 }
 
 // textoDias: "24 dias" / "1 dia".

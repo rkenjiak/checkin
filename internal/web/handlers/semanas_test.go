@@ -205,3 +205,28 @@ func TestSemanas_Desarquivar(t *testing.T) {
 	esperarRedirect(t, a.req("POST", "/atividades/"+itoa(at.ID)+"/desarquivar", form, opcoes{htmx: true}), true, urlSemanas(at))
 	naoContem(t, esperarStatus(t, a.req("GET", urlSemanas(at), nil, opcoes{}), http.StatusOK), "Atividade arquivada")
 }
+
+// Contagem: dias, total e média na unidade cadastrada.
+func TestSemanas_Contagem(t *testing.T) {
+	a, u := novoApp(t, true)
+	at := a.criarCom(u, domain.EntradaAtividade{Nome: "Copos", Tipo: "CONTAGEM", Unidade: "copos", ModoMeta: "DIARIA", AlvoDia: "8"})
+	a.totalEm(u, at, 8_00, dias(out01, dez13)...)
+	corpo := esperarStatus(t, a.req("GET", urlSemanas(at), nil, opcoes{}), http.StatusOK)
+	contem(t, corpo, "28 dias</span>", "224 copos</span>", "média 8 copos</span>", "Meta cumprida em 56 de 56 dias")
+}
+
+// A recarga do calendário (depois de um check-in) leva a linha por OOB; a
+// troca de mês, não: a linha não depende do mês exibido.
+func TestSemanas_OOBNaRecargaDoCalendario(t *testing.T) {
+	a, u := novoApp(t, true)
+	at := a.diaria(u, "Academia")
+	a.marcar(u, at, dias(out01, dez13)...)
+	pedir := func(gatilho string) string {
+		return esperarStatus(t, a.req("GET", urlPagina(at), nil, opcoes{htmx: true,
+			cabec: map[string]string{"HX-Target": "calendario-corpo", "HX-Trigger": gatilho}}), http.StatusOK)
+	}
+	corpo := pedir("calendario-corpo")
+	contem(t, corpo, `<div id="acesso-semanas" class="acesso-semanas" hx-swap-oob="true">`)
+	contem(t, acessoDe(t, corpo), "Meta cumprida em 56 de 56 dias")
+	naoContem(t, pedir("mes-anterior"), "acesso-semanas")
+}

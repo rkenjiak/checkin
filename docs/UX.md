@@ -318,7 +318,9 @@ botão que submeteu). Rótulos vêm da atividade, nunca de um mapa por unidade.
   do mês); no PC na coluna da direita, acima de "Meta:". Linha clicável numa
   lista, como as do Resumo da semana: "Últimas 8 semanas" (o número real, de 4
   a 8) e, em texto secundário, "Meta cumprida em 38 de 56 dias" ou, sem
-  regularidade, "24 dias nas últimas 4 semanas"; `›` centralizado. Menos de 4
+  regularidade, "24 dias nas últimas 4 semanas"; `›` centralizado. Com o modo
+  trocado no período, a regularidade diz as semanas que cobre: "Meta cumprida em
+  30 de 35 dias (últimas 5 semanas)" (X por semana já diz). Menos de 4
   semanas completas: nada. Sem registro nas últimas 4 semanas: só "Sem
   registros nas últimas 4 semanas.", sem link (arquivada: nada). O contêiner
   `#acesso-semanas` fica sempre na página (vazio não ocupa espaço) e é trocado
