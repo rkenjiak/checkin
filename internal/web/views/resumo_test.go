@@ -2,6 +2,7 @@ package views
 
 import (
 	"testing"
+	"time"
 
 	"checkin/internal/domain"
 )
@@ -33,5 +34,21 @@ func TestTextoSemana_SemExigidoComRegistro(t *testing.T) {
 	semNada := domain.ResumoSemana{Meta: diaria, Iniciada: true}
 	if got := textoSemana(agua, semNada); got != "Nenhum dia exigido na semana" {
 		t.Errorf("sem registro = %q", got)
+	}
+}
+
+// Só um dia extra e nenhum programado até hoje (Dias fixos sáb/dom, sexta): o
+// extra já está nos dias com registro e não é contado de novo.
+func TestTextoSemana_ExtraSemDiaExigidoNaoContaDuasVezes(t *testing.T) {
+	d := func(n int) domain.Data { return domain.NovaData(2026, 12, n) }
+	fds := domain.Meta{Modo: domain.MetaDiasFixos, AlvoDia: domain.ValorFeito, DiasSemana: domain.BitDia(time.Saturday) | domain.BitDia(time.Sunday)}
+	a := domain.Atividade{Tipo: domain.TipoSimNao}
+	r := domain.Registros{d(23): domain.ValorFeito}
+	s := domain.ResumirSemana(domain.MetaUnica(fds), r, d(1), d(21), d(25))
+	if s.Exigidos != 0 || s.Extras != 1 {
+		t.Fatalf("resumo = %+v; quero 0 exigidos e 1 extra", s)
+	}
+	if got, quero := textoSemana(a, s), "1 dia com registro até agora"; got != quero {
+		t.Errorf("texto = %q; quero %q", got, quero)
 	}
 }

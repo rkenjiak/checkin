@@ -137,7 +137,8 @@ func textoSemana(a domain.Atividade, s domain.ResumoSemana) string {
 	if s.Cumprida {
 		t += " ✓"
 	}
-	if s.Extras > 0 {
+	// Sem dia exigido, os dias com registro já incluem os extras.
+	if s.Extras > 0 && s.Exigidos > 0 {
 		t += " · " + contagem(s.Extras, "extra", "extras")
 	}
 	if a.Tipo != domain.TipoSimNao && s.Total > 0 {

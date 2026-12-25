@@ -528,7 +528,8 @@ contado). Abre na semana atual.
   Diária ou Dias fixos: nenhum dia de Sem meta ou de X por semana é exigido
   sozinho. Na troca para Sem meta ou X por semana, a semana inteira conta no
   modo novo. São as únicas diferenças entre os dois. Sem dia exigido mas com
-  registro, a linha mostra os dias com registro, como em Sem meta.
+  registro, a linha mostra os dias com registro, como em Sem meta, sem repetir
+  os extras.
 - **Semana atual**: "Semana atual, até hoje." abaixo do título; Diária e Dias
   fixos dizem "até agora" ("2 de 3 dias até agora"), Sem meta também ("2 dias
   com registro até agora") e X por semana "nesta semana".
