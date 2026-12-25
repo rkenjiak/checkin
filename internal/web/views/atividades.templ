@@ -128,7 +128,7 @@ templ zonaPerigo(form FormAtividade) {
 			Excluir apaga a atividade e todo o histórico, de vez.
 		</p>
 		<div class="flex flex-wrap items-center justify-between gap-3">
-			<form method="post" action={ templ.SafeURL(urlArquivar(form.ID)) } hx-post={ urlArquivar(form.ID) } hx-swap="none">
+			<form method="post" action={ templ.SafeURL(urlArquivar(form.ID)) } hx-post={ urlArquivar(form.ID) } hx-swap="none" hx-sync="this:drop" hx-disabled-elt="find button">
 				@Botao(OpBotao{Variante: BotaoSecundario}) {
 					@IconeArchive("size-5")
 					Arquivar
@@ -140,12 +140,14 @@ templ zonaPerigo(form FormAtividade) {
 }
 
 // PaginaFormAtividade é a página de criar (/atividades/nova) ou editar
-// (/atividades/{id}/editar) uma atividade (docs/UX.md §3.6).
+// (/atividades/{id}/editar) uma atividade (docs/UX.md §3.6). data-form-pagina
+// e data-substituir dizem ao app.js para não deixar o formulário no histórico
+// do navegador (§5.8).
 templ PaginaFormAtividade(p Pagina, form FormAtividade) {
 	@Base(semBarra(p)) {
-		<div class="mx-auto max-w-xl">
+		<div class="mx-auto max-w-xl" data-form-pagina>
 			<div class="mb-4 flex flex-col items-start gap-1">
-				@Botao(OpBotao{Variante: BotaoFantasma, Href: templ.SafeURL(form.voltar()), Classe: "-ml-2 px-2"}) {
+				@Botao(OpBotao{Variante: BotaoFantasma, Href: templ.SafeURL(form.voltar()), Classe: "-ml-2 px-2", Atributos: atributosSubstituir()}) {
 					@IconeX("size-5")
 					Cancelar
 				}
@@ -183,7 +185,8 @@ templ CartaoModelo(m AtalhoModelo, atributos templ.Attributes) {
 }
 
 // atalhosModelos são os cartões de modelo pronto (RF-05, UX §3.6): links
-// comuns (funcionam sem JS) que só pré-preenchem o formulário abaixo.
+// comuns (funcionam sem JS) que só pré-preenchem o formulário abaixo. Com JS,
+// trocam a entrada do histórico em vez de empilhar uma por modelo.
 templ atalhosModelos(form FormAtividade) {
 	<section class="mb-8" aria-labelledby="modelos-titulo">
 		<h2 id="modelos-titulo" class="rotulo">Comece de um modelo</h2>
@@ -195,7 +198,7 @@ templ atalhosModelos(form FormAtividade) {
 			}
 		</ul>
 		if form.Modelo != "" {
-			@Botao(OpBotao{Variante: BotaoFantasma, Href: "/atividades/nova", Classe: "mt-2 -ml-2 px-2"}) {
+			@Botao(OpBotao{Variante: BotaoFantasma, Href: "/atividades/nova", Classe: "mt-2 -ml-2 px-2", Atributos: atributosSubstituir()}) {
 				@IconePencil("size-5")
 				Criar do zero
 			}
@@ -219,6 +222,8 @@ templ FormularioAtividade(form FormAtividade) {
 		hx-post={ form.acao() }
 		hx-target="this"
 		hx-swap="outerHTML"
+		hx-sync="this:drop"
+		hx-disabled-elt="find button[type=submit]"
 		class="form-atividade space-y-6"
 		novalidate
 	>

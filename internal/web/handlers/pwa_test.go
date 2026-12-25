@@ -165,8 +165,8 @@ func TestPWA_FaixaConexaoNoLayout(t *testing.T) {
 	contem(t, corpo, `<div id="faixa-conexao" role="status" class="faixa-conexao"></div>`)
 }
 
-// Página autenticada sai com no-store (nem cache HTTP nem bfcache guardam
-// dados do usuário), inclusive a recusa de sessão; a pública, não.
+// Página autenticada sai com no-store (o cache HTTP não guarda dados do
+// usuário), inclusive a recusa de sessão; a pública, não.
 func TestPWA_AutenticadaSemCache(t *testing.T) {
 	a, u := novoApp(t, false)
 	for _, caminho := range []string{"/", "/atividades", "/conta", "/conta/assistentes"} {

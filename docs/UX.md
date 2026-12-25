@@ -57,6 +57,8 @@
   (Lucide `circle-check`, `list`, `circle-user`).
 - A barra **some** em formulários e páginas de confirmação; o topo mostra
   "✕ Cancelar" ou "← Voltar".
+- Nova e Editar não ficam no histórico: depois de cancelar, salvar, arquivar ou
+  excluir, o voltar do aparelho não reabre o formulário (§5.8).
 
 ### 2.3 PC (≥ 768 px): coluna única, navegação no topo
 
@@ -766,6 +768,45 @@ inferior (celular) e para as abas do topo (PC).
 - Durante os 150 ms do fade o navegador não entrega toques à página.
 - `prefers-reduced-motion`: sem fade; a marca continua imediata e o traço fica parado.
 - Sem JS: só o `:active`. Sem View Transitions: a página troca de uma vez.
+
+### 5.8 Voltar do navegador
+
+Vale para o gesto ou botão do aparelho e para o botão do navegador.
+
+**O formulário de atividade (Nova e Editar) ocupa uma entrada só do histórico e
+a cede para a tela seguinte.**
+
+| Ação no formulário | Vai para | Como |
+|---|---|---|
+| ✕ Cancelar | Atividades (Nova) ou a página da atividade (Editar) | link com `data-substituir`: o `app.js` usa `location.replace` |
+| Modelo pronto, "Criar do zero" | O formulário preenchido ou vazio | igual |
+| Salvar, Arquivar, Excluir de vez | O destino do `HX-Redirect` | em `htmx:beforeOnLoad`, o `app.js` troca a navegação do htmx por `location.replace` |
+| Sessão expirada (401), atividade já arquivada (409) | `/entrar` ou a página da atividade | igual ao salvar |
+
+- Os modelos do primeiro uso, na Hoje, são links comuns: o voltar retorna à Hoje.
+- Ctrl/Cmd/Shift/Alt+clique, botão do meio e clique com `preventDefault` seguem
+  o comportamento do navegador.
+- O botão de enviar fica desabilitado do toque até a página trocar (ou até a
+  resposta, se ela não levar a outra página, como no 422).
+- Erro de validação (422) troca só o formulário: nada muda no histórico.
+- Sem JS: links comuns e POST → 303, com uma entrada por passo.
+- Limitações: a tela de destino pode aparecer repetida ao voltar, e depois de
+  excluir ainda se pode chegar à página da atividade excluída (404).
+
+**Uma tela restaurada do bfcache recarrega se algo foi gravado depois que ela
+saiu da tela.** Ex.: Hoje → atividade → check-in → voltar mostra a Hoje já
+atualizada. O Chrome guarda páginas no bfcache mesmo com `Cache-Control: no-store`.
+
+- O `sessionStorage` conta as gravações enviadas pela aba (check-in, desfazer,
+  correção de dia, atividade, conta); em `pageshow` com `persisted`, o `app.js`
+  compara com a contagem que a página já mostrava.
+- Conta no envio, para valer também quando a pessoa volta antes da resposta. Um
+  envio recusado causa no máximo uma recarga a mais; um que falhou por falta de
+  rede não conta, e voltar mostra a tela guardada, e não a `/offline`.
+- Nova e Editar com algo alterado e não salvo não recarregam: o que foi digitado
+  se perderia.
+- Se o dia virou, vale a §5.5 (vai para a Hoje).
+- Sem `sessionStorage`, a página aparece como o navegador a guardou.
 
 ## 6. Componentes e estados
 

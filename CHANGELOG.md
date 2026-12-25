@@ -14,6 +14,11 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ## [Não lançado]
 
+### Corrigido
+
+- **Voltar não reabre mais o formulário**: depois de cancelar, salvar, arquivar ou excluir uma atividade, o voltar do aparelho ou do navegador não mostra de novo o formulário que você acabou de deixar. Experimentar vários modelos prontos também não acumula telas para voltar.
+- **Voltar mostra os dados atualizados**: ao registrar na página de uma atividade e voltar para a Hoje, ela já aparece com o registro novo.
+
 ## [1.2.0] - 2026-12-23
 
 ### Adicionado

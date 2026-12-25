@@ -264,12 +264,21 @@ func atributosDia(attrs templ.Attributes, d time.Weekday) templ.Attributes {
 
 func (f FormAtividade) novo() bool { return f.ID == 0 }
 
-// atributosAtalho marcam o cartão do modelo que preencheu o formulário.
+// atributosSubstituir marcam os links do formulário de atividade que, com JS,
+// trocam a entrada atual do histórico em vez de empilhar outra
+// (docs/UX.md §5.8).
+func atributosSubstituir() templ.Attributes {
+	return templ.Attributes{"data-substituir": true}
+}
+
+// atributosAtalho são os do cartão de modelo dentro do formulário: marcam o
+// que o preencheu e não deixam rastro no histórico.
 func (f FormAtividade) atributosAtalho(m AtalhoModelo) templ.Attributes {
+	attrs := atributosSubstituir()
 	if m.Slug == f.Modelo {
-		return templ.Attributes{"aria-current": "true"}
+		attrs["aria-current"] = "true"
 	}
-	return templ.Attributes{}
+	return attrs
 }
 
 func (f FormAtividade) prefixoID() string {
