@@ -263,6 +263,8 @@ navegador do PC.
 - **Dado** `?mes=2026-11`, **então** mostra novembro; não há "próximo" além do mês atual; o anterior não tem limite (inclusive antes da criação). Mês inválido ou futuro → 404.
 - **Dado** uma atividade arquivada, **então** abre somente leitura.
 
+- **Linha do mês exibido** (Contagem e Quantidade, #144): "38,5 km no mês · média de 4,3 km em 9 dias", na unidade cadastrada. Média = total ÷ dias com registro (dia sem registro fica fora, RN-03), a partir de 2 dias; arredondada meio para cima a inteiro a partir de 100 ("média de 1.833 ml"), a uma casa abaixo de 100 ("4,3 km") e a duas se uma casa der 0 ("0,04"); com 1 dia, só o total; sem registro no mês, a linha some. Acompanha o `‹ mês ›` e é recalculada depois de um check-in ou de uma correção.
+
 ### RF-12 Correção retroativa
 
 - **Editor de dia** `/atividades/{id}/dias/{AAAA-MM-DD}` (folha com htmx; página sem JS): **define o total do dia**. Sim/não: interruptor; Contagem: `[−] n [+]`; Quantidade: campo "Total do dia" + valores rápidos (somam no campo) + "Zerar dia".
@@ -317,6 +319,22 @@ Formato completo em [ARQUITETURA.md](ARQUITETURA.md#baixar-meus-dados).
 - **Dado** qualquer parâmetro no pedido, **então** saem só os dados de quem está na sessão. Uma chave de assistente não dá acesso ao arquivo.
 - **Dado** um erro ao gerar, **então** aparece uma página de erro com a volta para a Conta; nunca um arquivo pela metade.
 - Tabela ou coluna nova no banco exige decidir se ela entra no arquivo (um teste cobra).
+
+### RF-18 Resumo da semana (#144, depois da 1.2.0)
+
+- `/atividades/resumo?semana=AAAA-MM-DD` (qualquer dia da semana; sem parâmetro, a atual), com link na página Atividades. Dia inválido, futuro ou antes de 2000 → 404. `‹ ›` sem JS; nada além da semana atual.
+- Uma linha por atividade: todas as ativas e as arquivadas com registro na semana (marcadas como arquivadas), cada uma com link para a página dela.
+- Texto pelo modo da meta vigente em min(domingo, hoje) (RN-15), mesmo em semana antiga depois de uma troca de modo:
+  - Diária: dias exigidos cumpridos de dias exigidos ("5 de 7 dias");
+  - Dias fixos: dias programados cumpridos ("2 de 3 dias programados"), mais os extras;
+  - X por semana: dias cumpridos de X ("3 de 3 na semana ✓");
+  - Sem meta: dias com registro.
+- Cada dia com a meta dele (RN-14). Em Diária e Dias fixos, só dias exigidos contam: dia de Sem meta ou de X por semana na semana da troca não entra, embora o calendário o mostre como feito. Na troca para Sem meta ou X por semana, a semana inteira conta no modo novo. Sem dia exigido mas com registro, mostra os dias com registro, como Sem meta. Dia antes do primeiro registro (RN-19) não é exigido.
+- **Semana atual**: conta até hoje ("até agora"); hoje exigido e ainda não cumprido não entra no total (não é perdido); cumprido, entra.
+- Contagem e Quantidade: total da semana na unidade cadastrada, sem converter (RF-09).
+- O link aparece com qualquer atividade, ativa ou arquivada. Sem nenhuma atividade: "Nenhuma atividade ainda."; sem registro na semana: "Nenhum registro nesta semana.".
+- Sem atividade ou sem registro na semana: mensagem neutra. Sem porcentagem, nota, gráfico, vermelho, cobrança nem comparação com a semana anterior (P2, P4, #146).
+- Uma consulta, que lê só os registros da semana e o primeiro registro de cada atividade (RNF-04).
 
 ## 8. Regras de negócio
 

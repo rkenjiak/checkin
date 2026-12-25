@@ -221,6 +221,9 @@ templ corpoCalendario(o OpAtividade, oob bool) {
 			</tbody>
 		</table>
 		@legendaCalendario(o)
+		if t := o.textoMes(); t != "" {
+			<p class="text-sm text-texto-secundario tabular-nums">{ t }</p>
+		}
 	</div>
 }
 

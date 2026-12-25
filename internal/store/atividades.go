@@ -214,6 +214,50 @@ func (s *Store) ListarArquivadasComRegistro(ctx context.Context, usuarioID int64
 	return atividades, anteriores, registros, nil
 }
 
+// AtividadeNaSemana é uma linha de ListarResumoSemana.
+type AtividadeNaSemana struct {
+	Atividade  domain.Atividade
+	Anteriores []domain.VersaoMeta
+	// Registros são só os do intervalo pedido.
+	Registros domain.Registros
+	// PrimeiroRegistro é o primeiro dia com registro de todo o histórico
+	// (RN-19); zero = nenhum.
+	PrimeiroRegistro domain.Data
+}
+
+// ListarResumoSemana devolve as atividades ativas e as arquivadas com
+// registro entre inicio e fim (ativas primeiro, cada grupo em ordem
+// alfabética), com as versões anteriores da meta, os registros só do
+// intervalo e o primeiro dia com registro de cada uma, numa consulta só
+// (RNF-04): o resumo da semana (#144) não lê o histórico inteiro.
+func (s *Store) ListarResumoSemana(ctx context.Context, usuarioID int64, inicio, fim domain.Data) ([]AtividadeNaSemana, error) {
+	linhas, err := s.q.ListarResumoSemana(ctx, db.ListarResumoSemanaParams{
+		UsuarioID: usuarioID, Inicio: inicio.String(), Fim: fim.String(),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("listar resumo da semana: %w", err)
+	}
+	out := make([]AtividadeNaSemana, len(linhas))
+	for i, l := range linhas {
+		o := &out[i]
+		if o.Atividade, err = paraAtividade(l.Atividade); err != nil {
+			return nil, err
+		}
+		if o.Anteriores, err = lerMetasJSON(l.Atividade.ID, l.MetasAnteriores); err != nil {
+			return nil, err
+		}
+		if o.Registros, err = lerRegistrosJSON(l.Atividade.ID, l.Checkins); err != nil {
+			return nil, err
+		}
+		if l.PrimeiroRegistro != "" {
+			if o.PrimeiroRegistro, err = domain.ParseData(l.PrimeiroRegistro); err != nil {
+				return nil, fmt.Errorf("primeiro registro da atividade %d: %w", l.Atividade.ID, err)
+			}
+		}
+	}
+	return out, nil
+}
+
 // lerRegistrosJSON lê a coluna checkins de ListarArquivadasComRegistro:
 // [[data, valor], ...].
 func lerRegistrosJSON(atividadeID int64, s string) (domain.Registros, error) {

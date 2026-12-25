@@ -670,6 +670,99 @@ func (q *Queries) ListarMetasAnteriores(ctx context.Context, arg ListarMetasAnte
 	return items, nil
 }
 
+const listarResumoSemana = `-- name: ListarResumoSemana :many
+SELECT a.id, a.usuario_id, a.nome, a.nome_chave, a.descricao, a.tipo, a.unidade, a.valores_rapidos, a.modo_meta, a.alvo_dia, a.vezes_semana, a.dias_semana, a.meta_desde, a.sequencia_desde, a.arquivada_em, a.criado_em, a.atualizado_em, a.cor,
+       CAST(coalesce((
+           SELECT json_group_array(json_array(m.id, m.desde, m.ate, m.modo_meta, m.alvo_dia, m.vezes_semana, m.dias_semana))
+           FROM metas_anteriores AS m
+           WHERE m.atividade_id = a.id
+       ), '[]') AS TEXT) AS metas_anteriores,
+       CAST(coalesce((
+           SELECT json_group_array(json_array(c.data, c.valor))
+           FROM checkins_dia AS c
+           WHERE c.atividade_id = a.id AND c.valor > 0
+             AND c.data >= CAST(?1 AS TEXT) AND c.data <= CAST(?2 AS TEXT)
+       ), '[]') AS TEXT) AS checkins,
+       CAST(coalesce((
+           SELECT p.data FROM checkins_dia AS p
+           WHERE p.atividade_id = a.id AND p.valor > 0
+           ORDER BY p.data
+           LIMIT 1
+       ), '') AS TEXT) AS primeiro_registro
+FROM atividades AS a
+WHERE a.usuario_id = ?3
+  AND (a.arquivada_em IS NULL OR EXISTS (
+      SELECT 1 FROM checkins_dia AS e
+      WHERE e.atividade_id = a.id AND e.valor > 0
+        AND e.data >= CAST(?1 AS TEXT) AND e.data <= CAST(?2 AS TEXT)))
+ORDER BY a.arquivada_em IS NOT NULL, a.nome_chave, a.id
+`
+
+type ListarResumoSemanaParams struct {
+	Inicio    string
+	Fim       string
+	UsuarioID int64
+}
+
+type ListarResumoSemanaRow struct {
+	Atividade        Atividade
+	MetasAnteriores  string
+	Checkins         string
+	PrimeiroRegistro string
+}
+
+// Resumo da semana (#144): as atividades ativas e as arquivadas com registro
+// (valor > 0) entre inicio e fim, ativas primeiro, cada grupo em ordem
+// alfabetica; com as versoes anteriores da meta (como
+// ListarAtividadesComMetas), os registros SO do intervalo ([[data, valor],
+// ...]) e o primeiro dia com registro (RN-19; ” = nenhum). Uma consulta,
+// sem N+1 (RNF-04), e as linhas lidas nao crescem com os anos de historico:
+// a semana e o primeiro registro saem da chave (atividade_id, data).
+func (q *Queries) ListarResumoSemana(ctx context.Context, arg ListarResumoSemanaParams) ([]ListarResumoSemanaRow, error) {
+	rows, err := q.db.QueryContext(ctx, listarResumoSemana, arg.Inicio, arg.Fim, arg.UsuarioID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListarResumoSemanaRow{}
+	for rows.Next() {
+		var i ListarResumoSemanaRow
+		if err := rows.Scan(
+			&i.Atividade.ID,
+			&i.Atividade.UsuarioID,
+			&i.Atividade.Nome,
+			&i.Atividade.NomeChave,
+			&i.Atividade.Descricao,
+			&i.Atividade.Tipo,
+			&i.Atividade.Unidade,
+			&i.Atividade.ValoresRapidos,
+			&i.Atividade.ModoMeta,
+			&i.Atividade.AlvoDia,
+			&i.Atividade.VezesSemana,
+			&i.Atividade.DiasSemana,
+			&i.Atividade.MetaDesde,
+			&i.Atividade.SequenciaDesde,
+			&i.Atividade.ArquivadaEm,
+			&i.Atividade.CriadoEm,
+			&i.Atividade.AtualizadoEm,
+			&i.Atividade.Cor,
+			&i.MetasAnteriores,
+			&i.Checkins,
+			&i.PrimeiroRegistro,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const nomeArquivado = `-- name: NomeArquivado :one
 SELECT count(*) FROM atividades
 WHERE usuario_id = ?1 AND nome_chave = ?2 AND arquivada_em IS NOT NULL

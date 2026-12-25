@@ -18,6 +18,7 @@ import (
 
 	"github.com/a-h/templ"
 
+	"checkin/internal/app"
 	"checkin/internal/domain"
 )
 
@@ -129,9 +130,14 @@ func paginas() map[string]templ.Component {
 	dadosAdminErro.Form = FormAdminEmail{Email: "invalido", Erro: "Informe um e-mail válido."}
 
 	return map[string]templ.Component{
-		"atividades vazia":           PaginaAtividades(p, nil, 0),
-		"atividades com itens":       PaginaAtividades(p, atividades, 3),
-		"só arquivadas":              PaginaAtividades(p, nil, 1),
+		"atividades vazia":     PaginaAtividades(p, nil, 0),
+		"atividades com itens": PaginaAtividades(p, atividades, 3),
+		"só arquivadas":        PaginaAtividades(p, nil, 1),
+		"resumo da semana": PaginaResumo(p, OpResumo{Hoje: dia16, Resumo: app.ResumoSemana{Segunda: domain.NovaData(2026, 12, 14), Atividades: []app.AtividadeNaSemana{
+			{Atividade: atividades[1], Resumo: domain.ResumoSemana{Meta: domain.Meta{Modo: domain.MetaDiaria}, Iniciada: true, EmAndamento: true, Feitos: 2, Exigidos: 3, DiasComRegistro: 2, Total: 400000}},
+			{Atividade: arquivada, Resumo: domain.ResumoSemana{Meta: domain.Meta{Modo: domain.MetaSemanal}, Iniciada: true, Feitos: 3, Exigidos: 3, Cumprida: true, DiasComRegistro: 3}},
+		}}}),
+		"resumo vazio":               PaginaResumo(p, OpResumo{Hoje: dia16, Resumo: app.ResumoSemana{Segunda: domain.NovaData(2026, 12, 7)}, TemArquivadas: true}),
 		"arquivadas":                 PaginaArquivadas(p, []domain.Atividade{arquivada}),
 		"arquivadas vazia":           PaginaArquivadas(p, nil),
 		"atividade":                  PaginaAtividade(p, opAtividade(atividades[1], dia16)),
