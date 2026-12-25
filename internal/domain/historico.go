@@ -245,6 +245,9 @@ type Historico struct {
 	// Mes é o total e os dias com registro do mês exibido (a linha do mês,
 	// Contagem e Quantidade, #144).
 	Mes ResumoMes
+	// Semanas são as últimas semanas (#147): a linha de acesso da página e
+	// a página /semanas, do mesmo histórico (nenhuma consulta a mais).
+	Semanas UltimasSemanas
 }
 
 // MontarHistorico calcula a página da atividade a, com todo o histórico de
@@ -257,7 +260,8 @@ func MontarHistorico(a Atividade, anteriores []VersaoMeta, r Registros, mes, hoj
 	metaEm := MetaDaEpoca(a, anteriores)
 	c := novoCard(a, metaEm, r, hoje, hoje)
 	c.Sequencia = AvaliarSequencia(a, metaEm, r, hoje)
-	h := Historico{Hoje: c, Calendario: MontarCalendario(metaEm, r, mes, hoje), Mes: ResumirMes(r, mes, hoje)}
+	h := Historico{Hoje: c, Calendario: MontarCalendario(metaEm, r, mes, hoje), Mes: ResumirMes(r, mes, hoje),
+		Semanas: MontarUltimasSemanas(a, metaEm, r, hoje)}
 	inicio := InicioAvaliacao(Data{}, r)
 	for d := InicioMes(hoje); !d.Depois(hoje); d = d.SomarDias(1) {
 		if r[d] > 0 {

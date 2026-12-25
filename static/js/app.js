@@ -1058,7 +1058,7 @@ window.addEventListener("pageshow", (evento) => {
 // As telas do app para onde dá para voltar. O resto fica de fora: formulários,
 // confirmações, folhas abertas como página, /entrar, /offline. Tela nova do
 // app entra aqui (internal/web/historico_test.go cobra).
-const TELAS = /^\/(atividades(\/arquivadas|\/resumo|\/[0-9]+)?|conta(\/assistentes)?|novidades|admin)?$/;
+const TELAS = /^\/(atividades(\/arquivadas|\/resumo|\/[0-9]+(\/semanas)?)?|conta(\/assistentes)?|novidades|admin)?$/;
 
 // Caminhos das últimas atividades excluídas neste navegador ("/atividades/7"):
 // as páginas delas que sobraram no histórico dariam 404. Os ids não são
@@ -1196,6 +1196,20 @@ window.addEventListener("click", (evento) => {
   const tela = link.hasAttribute("data-cancelar") ? telaAnterior() : null;
   if (tela) voltarPara(tela, link.href);
   else window.location.replace(link.href);
+});
+
+// "‹ {nome}" de Últimas semanas ([data-voltar-atividade], #147): o href é a
+// página da atividade no mês atual. Se a tela anterior é a mesma atividade,
+// em qualquer mês (mesmaTela ignora mes e seletor), volta para ela, sem
+// entrada nova no histórico; senão, segue o link. Sem JS, o href.
+window.addEventListener("click", (evento) => {
+  if (evento.defaultPrevented || evento.ctrlKey || evento.metaKey || evento.shiftKey || evento.altKey) return;
+  const link = evento.target.closest && evento.target.closest("a[data-voltar-atividade]");
+  if (!link) return;
+  const tela = telaAnterior();
+  if (!tela || !mesmaTela(tela.url, link.href)) return;
+  evento.preventDefault();
+  voltarPara(tela, link.href);
 });
 
 // HX-Redirect (salvar, arquivar, excluir; também 401 de sessão expirada e 409

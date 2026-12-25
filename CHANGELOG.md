@@ -19,6 +19,7 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 - **Resumo da semana**: em Atividades, uma página mostra como foi a semana em todas as atividades, uma linha para cada ("5 de 7 dias", "2 de 3 dias programados · 1 extra", "3 de 3 na semana ✓", "4 dias com registro · 96 páginas"), com a meta que valia na época. As setas mudam de semana; a semana atual conta só até hoje.
 - **Total do mês na página da atividade**: em atividades de contagem ou quantidade, abaixo do calendário aparece o total do mês exibido e a média nos dias com registro ("38,5 km no mês · média de 4,3 km em 9 dias").
 
+- **Últimas semanas da atividade**: na página da atividade, depois de 4 semanas completas de registros, uma linha leva a uma página com os dias com registro em cada uma das últimas 8 semanas (em barras, com o número em cada uma), quantas vezes a meta foi cumprida ("Meta cumprida em 38 de 56 dias") e, em contagem e quantidade, o total e a média das últimas 4 semanas e das 4 anteriores. Só números para comparar: o app não diz se melhorou ou piorou.
 - **Ir direto a um mês no calendário**: na página da atividade, toque no nome do mês para escolher outro mês ou ano (o mesmo mês do ano passado fica a 3 toques). Fora do mês atual, "Ir para dezembro" volta para ele em um toque. O voltar do aparelho passa pelos meses que você viu.
 
 ### Modificado
@@ -28,6 +29,7 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ### Corrigido
 
+- **[Desarquivar] cabe na faixa com texto grande**: com o texto do sistema em 200 % numa tela de 320 px, o botão saía da faixa "Atividade arquivada".
 - **Nome do mês no calendário com texto grande**: em telas estreitas com texto ampliado, o nome do mês não sai mais da tela nem cria rolagem para o lado.
 
 - **Voltar não reabre mais o formulário**: depois de cancelar, salvar, arquivar ou excluir uma atividade, o voltar do aparelho ou do navegador não mostra de novo o formulário que você acabou de deixar. Experimentar vários modelos prontos também não acumula telas para voltar.

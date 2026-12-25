@@ -1,0 +1,121 @@
+package views
+
+import "fmt"
+
+// AcessoSemanas é a linha de acesso da página da atividade (#147): no
+// celular abaixo da legenda do calendário, no PC na coluna da direita, acima
+// de "Meta:". O contêiner existe sempre (vazio, :empty não ocupa espaço)
+// para o OOB do editor de dia, inclusive quando a linha passa a existir ou
+// some. Começando: nada; parada: só a frase (arquivada e parada: nada).
+templ acessoSemanas(o OpAtividade, oob bool) {
+	<div
+		id={ idAcessoSemanas }
+		class="acesso-semanas"
+		if oob {
+			hx-swap-oob="true"
+		}
+	>
+		if o.semanas().ComDados() {
+			<ul class="divide-y divide-borda overflow-hidden rounded-2xl border border-borda bg-superficie shadow-cartao">
+				<li>
+					<a href={ templ.SafeURL(URLSemanas(o.Atividade.ID)) } class="alvo acesso-linha hover:bg-superficie-sutil">
+						<span class="acesso-linha-texto">
+							<span class="block font-medium">{ o.tituloSemanas() }</span>
+							<span class="block text-sm text-texto-secundario tabular-nums">{ o.segundaLinhaAcesso() }</span>
+						</span>
+						@IconeChevronRight("size-5 shrink-0 text-texto-suave")
+					</a>
+				</li>
+			</ul>
+		} else if o.mostrarParada() {
+			<p class="text-sm text-texto-secundario">Sem registros nas últimas 4 semanas.</p>
+		}
+	</div>
+}
+
+// PaginaSemanas é /atividades/{id}/semanas (#147): "‹ {nome}" (href fixo
+// para a página da atividade; com JS, volta para o mês que a pessoa via,
+// app.js), h1 igual ao título da linha, subtítulo só com o nome (a meta
+// atual pode não ser a daquelas semanas), a faixa de arquivada, um cartão
+// com a regularidade, as barras e os dois blocos, e no fim as metas.
+// Começando ou parada: só a frase. Somente leitura.
+templ PaginaSemanas(p Pagina, o OpAtividade) {
+	@Base(p) {
+		{{ a := o.Atividade }}
+		{{ u := o.semanas() }}
+		<div class="space-y-6" data-cor={ string(a.Cor) }>
+			@Botao(OpBotao{Variante: BotaoFantasma, Href: templ.SafeURL(URLAtividade(a.ID)), Classe: "-ml-2 px-2", Atributos: templ.Attributes{"data-voltar-atividade": ""}}) {
+				@IconeChevronLeft("size-5 shrink-0")
+				<span class="min-w-0 break-words">{ a.Nome }</span>
+			}
+			if a.Arquivada() {
+				@Faixa("Atividade arquivada") {
+					@formDesarquivar(a, VoltarSemanas)
+				}
+			}
+			<div>
+				<h1 class="text-2xl font-semibold">{ o.tituloSemanas() }</h1>
+				<p class="mt-1 text-texto-secundario break-words">{ a.Nome }</p>
+			</div>
+			if !u.Disponivel() {
+				<p>As últimas semanas aparecem aqui depois de 4 semanas completas.</p>
+			} else if u.Parada() {
+				<p>Sem registros nas últimas 4 semanas.</p>
+			} else {
+				@Cartao("semanas") {
+					if t := o.textoRegularidade(); t != "" {
+						<p class="font-medium tabular-nums">{ t }</p>
+					}
+					<div class="grid gap-2">
+						<h2 class="text-sm text-texto-secundario">Dias com registro por semana</h2>
+						<div>
+							<ol class="barras">
+								for _, s := range u.Semanas {
+									<li>
+										<span class="sr-only">{ rotuloSemana(s) }</span>
+										<span aria-hidden="true">{ fmt.Sprint(s.Dias) }</span>
+										<span class="barra" data-dias={ fmt.Sprint(s.Dias) } aria-hidden="true"></span>
+									</li>
+								}
+							</ol>
+							{{ ini, fim := o.datasPontas() }}
+							<p class="barras-datas" aria-hidden="true"><span>{ ini }</span><span>{ fim }</span></p>
+						</div>
+					</div>
+					<dl class="blocos">
+						<div>
+							<dt>Últimas 4 semanas</dt>
+							<dd>
+								@partesBloco(o.partesBloco(u.Recente))
+							</dd>
+						</div>
+						if u.TemAnterior {
+							<div>
+								<dt>4 semanas anteriores</dt>
+								<dd>
+									@partesBloco(o.partesBloco(u.Anterior))
+								</dd>
+							</div>
+						}
+					</dl>
+					if u.TemAnterior {
+						<p class="text-sm text-texto-secundario">Variar alguns dias entre períodos é normal.</p>
+					}
+				}
+			}
+			@metasAtividadeLista(o)
+		</div>
+	}
+}
+
+// partesBloco: "24 dias · 44.400 ml · média 1.850 ml", cada parte sem
+// quebra no meio (com texto a 200 % a linha quebra entre as partes).
+templ partesBloco(partes []string) {
+	for i, s := range partes {
+		if i > 0 {
+			<span class="blocos-sep" aria-hidden="true">{ " · " }</span>
+			<span class="sr-only">, </span>
+		}
+		<span class="blocos-parte">{ s }</span>
+	}
+}

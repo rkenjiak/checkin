@@ -314,6 +314,56 @@ botão que submeteu). Rótulos vêm da atividade, nunca de um mapa por unidade.
 - Legenda com os mesmos ícones das células; "Meta: 3x por semana desde 02/11";
   metas anteriores, se houver ("até 01/11: 2x por semana").
 - Arquivada: faixa "Atividade arquivada · [Desarquivar]", sem controles.
+- **Linha "Últimas semanas"** (#147): no celular abaixo da legenda (e da linha
+  do mês); no PC na coluna da direita, acima de "Meta:". Linha clicável numa
+  lista, como as do Resumo da semana: "Últimas 8 semanas" (o número real, de 4
+  a 8) e, em texto secundário, "Meta cumprida em 38 de 56 dias" ou, sem
+  regularidade, "24 dias nas últimas 4 semanas"; `›` centralizado. Menos de 4
+  semanas completas: nada. Sem registro nas últimas 4 semanas: só "Sem
+  registros nas últimas 4 semanas.", sem link (arquivada: nada). O contêiner
+  `#acesso-semanas` fica sempre na página (vazio não ocupa espaço) e é trocado
+  por OOB ao corrigir um dia.
+
+### 3.4.1 Últimas semanas (`/atividades/{id}/semanas`)
+
+Igual no celular e no PC (coluna estreita, `max-w-xl`), somente leitura.
+
+```
+‹ Beber água
+
+Últimas 8 semanas
+Beber água
+┌──────────────────────────────────────┐
+│ Meta cumprida em 38 de 56 dias       │
+│ Dias com registro por semana         │
+│  7   5   4   6   5   6   6   7       │
+│  █   ▅   ▄   ▆   ▅   ▆   ▆   █       │
+│ 26 out                       20 dez  │
+│ Últimas 4 semanas                    │
+│ 24 dias · 44.400 ml · média 1.850 ml │
+│ 4 semanas anteriores                 │
+│ 22 dias · 35.200 ml · média 1.600 ml │
+│ Variar alguns dias entre períodos é  │
+│ normal.                              │
+└──────────────────────────────────────┘
+Meta: 1.500 ml por dia desde 01/10
+```
+
+- `h1` igual ao título da linha; subtítulo só com o nome (a meta atual pode não
+  ser a daquelas semanas). `<title>`: "Últimas 8 semanas · Beber água · CheckIn".
+- Começando (menos de 4 semanas): só "As últimas semanas aparecem aqui depois de
+  4 semanas completas."; parada: só "Sem registros nas últimas 4 semanas."; o
+  título fica "Últimas semanas".
+- Com menos de 8 semanas, as barras ocupam a largura toda; sem "4 semanas
+  anteriores" nem a frase final.
+- **"‹ {nome}"**: `href` fixo para `/atividades/{id}` (sem JS, o mês atual). Com
+  JS, se a tela anterior é a mesma atividade em qualquer mês, volta para ela
+  (`telaAnterior`/`voltarPara`, §5.8), sem entrada nova no histórico; senão,
+  segue o link. `/semanas` é uma tela (`TELAS`).
+- Arquivada: faixa "Atividade arquivada · [Desarquivar]". **Desarquivar** volta
+  para a própria `/semanas` (`voltar=semanas`), já sem a faixa; com JS, a
+  entrada é trocada, sem duplicar.
+- No fim, a meta atual e as anteriores, como na página da atividade.
 
 **Celular**
 

@@ -33,7 +33,7 @@ navegador do PC.
 | P1 | **Fechar o dia em 3 segundos.** Da abertura do app ao check-in salvo: 1 toque por atividade, sem telas intermediárias. | A tela inicial é a **Hoje**; check-in a 1 toque em todos os tipos (sim/não, +1, 1º valor rápido). |
 | P2 | **Sem culpa.** Constância vale mais que perfeição; um dia perdido não é tratado como fracasso. | Dia não cumprido em cinza neutro com traço (nunca vermelho); período em aberto não quebra a sequência; "Sem meta" não tem sequência; sem textos de cobrança. Vermelho só para erro e exclusão. |
 | P3 | **Flexibilidade.** ✅ O app serve para *qualquer* atividade. | O domínio é genérico: 3 tipos × 4 modos de meta, unidade em texto livre, valores rápidos configuráveis por atividade. Nada no domínio sabe o que é "água" ou "academia"; **modelos prontos só pré-preenchem o formulário**. |
-| P4 | **Simplicidade.** Princípio-guia do projeto ([ARQUITETURA.md](ARQUITETURA.md)). | Uma linha por atividade por dia; cada operação é um comando SQL; tudo funciona sem JavaScript; sem gamificação, sem gráficos. |
+| P4 | **Simplicidade.** Princípio-guia do projeto ([ARQUITETURA.md](ARQUITETURA.md)). | Uma linha por atividade por dia; cada operação é um comando SQL; tudo funciona sem JavaScript; sem gamificação. Gráfico só quando mostra uma evolução difícil de ler em texto: feito no servidor, sem JS, com os mesmos números em texto, sem linha de tendência, porcentagem, nota ou vermelho, e nunca na Hoje. |
 
 ## 3. Usuários e contexto
 
@@ -126,7 +126,8 @@ navegador do PC.
 | Excluir conta pela interface | Continua fora. O administrador apaga pelo banco; a Conta explica como pedir |
 | Seletor manual de tema | Escuro só automático |
 | Notas no check-in; horário de cada registro | O modelo guarda o total do dia (decisão consciente) |
-| Lembretes/notificações, compartilhamento, ranking, gamificação, gráficos | Fora (✅ desde o rascunho) |
+| Lembretes/notificações, compartilhamento, ranking, gamificação | Fora (✅ desde o rascunho) |
+| Gráficos | Só as barras semanais da página Últimas semanas da atividade ([#146](https://github.com/rkenjiak/checkin/issues/146)); outro exige nova decisão |
 | Painel lateral / mestre-detalhe no PC; "Últimos registros" | Sem requisito; coluna única |
 | Pausa planejada ("dia de folga") | Pós-1.0, depois de observar o uso real |
 | MCP: criar/editar/arquivar atividades, lote de check-ins, `stdio`, Resources e Prompts | Pós-1.0 ([MCP.md](MCP.md#7-fora-do-escopo-do-mvp)); excluir atividade e `/admin` nunca entram no MCP |
@@ -265,6 +266,12 @@ navegador do PC.
 - **Ir direto a um mês** (#142): o título do mês abre um seletor com `‹ ano ›` e os 12 meses (links; futuros sem link; o exibido e o atual marcados). O mesmo mês do ano anterior fica a 3 toques (título, `‹`, mês). Sem JS, o `‹ ano ›` é a página com `?seletor=AAAA` (de 2000 ao ano de hoje; fora disso → 404), que abre o seletor nesse ano sem mudar o mês exibido. Fora do mês atual, "Ir para dezembro" ("Ir para dezembro de 2026" se o mês exibido é de outro ano) volta a ele em um toque. Cada mês escolhido é uma entrada no histórico, como o `‹ mês ›`; vale também na arquivada.
 
 - **Linha do mês exibido** (Contagem e Quantidade, #144): "38,5 km no mês · média de 4,3 km em 9 dias", na unidade cadastrada. Média = total ÷ dias com registro (dia sem registro fica fora, RN-03), a partir de 2 dias; arredondada meio para cima a inteiro a partir de 100 ("média de 1.833 ml"), a uma casa abaixo de 100 ("4,3 km") e a duas se uma casa der 0 ("0,04"); com 1 dia, só o total; sem registro no mês, a linha some. Acompanha o `‹ mês ›` e é recalculada depois de um check-in ou de uma correção.
+
+- **Últimas semanas** (#147): uma linha de acesso na página leva a `/atividades/{id}/semanas` (ativa ou arquivada, somente leitura; 200 em todas as situações, 404 para atividade inexistente ou de outro usuário). Só semanas completas, de segunda a domingo; a semana atual nunca entra; a janela começa na primeira segunda-feira igual ou posterior ao início. Semanas vazias contam.
+  - **Regularidade**, com a meta da época, nas últimas até 8 semanas desde o início da avaliação (RN-19: recomeça na troca de modo), a partir de 4 semanas: "Meta cumprida em 44 de 56 dias" (Diária), "em 19 de 24 dias programados" (Dias fixos), "em 6 de 8 semanas" (X por semana); Sem meta não tem.
+  - **Barras**: dias com registro por semana, até 8, desde o primeiro dia com registro, a partir de 4 semanas. **Últimas 4 semanas**: dias com registro e, em Contagem e Quantidade, total e média (total ÷ dias com registro, a partir de 2 dias, na unidade cadastrada). **4 semanas anteriores**: igual, com 8 semanas e registro nos dois blocos. Trocar a meta ou o modo não reinicia barras nem blocos.
+  - Na página da atividade: com 4 semanas ou mais, "Últimas 8 semanas ›" (o número real) e a regularidade ou, sem ela, "24 dias nas últimas 4 semanas"; menos de 4 semanas, nada; sem registro nas últimas 4 semanas, só "Sem registros nas últimas 4 semanas.", sem link (arquivada: nada). Em `/semanas`, começando: "As últimas semanas aparecem aqui depois de 4 semanas completas."; parada: a mesma frase da página.
+  - Nenhum texto, ícone ou cor afirma melhora, piora ou estabilidade; sem porcentagem nem vermelho (P2, P4, #146). Nenhuma consulta a mais na página da atividade: usa o histórico que ela já lê; a linha é atualizada por OOB ao corrigir um dia.
 
 ### RF-12 Correção retroativa
 

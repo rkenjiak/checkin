@@ -28,6 +28,7 @@ var rotasGET = map[string]struct {
 	`"GET /atividades"`:                         {"/atividades", true},
 	`"GET /atividades/arquivadas"`:              {"/atividades/arquivadas", true},
 	`"GET /atividades/{id}"`:                    {"/atividades/12", true},
+	`"GET /atividades/{id}/semanas"`:            {"/atividades/12/semanas", true},
 	`"GET " + views.URLResumo`:                  {"/atividades/resumo", true},
 	`"GET /conta"`:                              {"/conta", true},
 	`"GET /conta/assistentes"`:                  {"/conta/assistentes", true},

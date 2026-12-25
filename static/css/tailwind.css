@@ -575,8 +575,12 @@
   /* Faixa de status sob o cabeçalho (UX §6): "Atividade arquivada · Desarquivar". */
   .faixa {
     @apply flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-aviso-borda
-      bg-aviso-suave py-1 pr-1 pl-4 text-sm font-medium text-aviso-texto;
+      bg-aviso-suave py-1 pr-1 text-sm font-medium text-aviso-texto;
+    /* Em px, não em rem: com texto a 200 % em 320 px, [Desarquivar] cabe na
+       faixa (vazava 28 px). */
+    padding-left: 16px;
   }
+  .faixa .botao { padding-inline: 12px; }
 
   /* Hoje fora de hoje (RF-12): a faixa "Editando seg, 15 dez" fica presa no
      topo ao rolar, abaixo da safe area. */
@@ -754,6 +758,37 @@
   .dia[data-estado="futuro"]         { @apply font-normal text-texto-suave; }
   .dia[aria-current="date"],
   .dia[data-legenda-hoje]                  { box-shadow: 0 0 0 2px var(--cor-superficie), 0 0 0 4px var(--cor-marca); }
+
+  /* Últimas semanas (#147). Linha de acesso na página da atividade: o
+     contêiner fica sempre no DOM (OOB) e, vazio, não ocupa espaço. */
+  .acesso-semanas:empty { @apply hidden; }
+  .acesso-linha { @apply w-full justify-between gap-2 px-4 py-3; }
+  .acesso-linha-texto { @apply min-w-0 flex-1 break-words; }
+  /* Cartão da página: regularidade, barras e os dois blocos. */
+  /* Respiro lateral em px, não em rem: com texto a 200 % em 320 px, nenhuma
+     palavra se parte ("programados"). */
+  .semanas { @apply flex flex-col gap-4 px-[12px] lg:px-5; }
+  /* Barras: o número visível em cada uma e a altura por data-dias, 1 rem por
+     dia (sem style=, a CSP proíbe). Com menos de 8, ocupam a largura toda. */
+  .barras {
+    @apply grid list-none auto-cols-[minmax(0,1fr)] grid-flow-col gap-1 border-b border-borda-forte p-0
+      text-sm font-semibold tabular-nums;
+  }
+  .barras li { @apply flex min-w-0 flex-col items-center justify-end gap-0.5; }
+  .barra { @apply block h-0 w-full max-w-10 rounded-t bg-destaque; }
+  .barra[data-dias="1"] { @apply h-4; }
+  .barra[data-dias="2"] { @apply h-8; }
+  .barra[data-dias="3"] { @apply h-12; }
+  .barra[data-dias="4"] { @apply h-16; }
+  .barra[data-dias="5"] { @apply h-20; }
+  .barra[data-dias="6"] { @apply h-24; }
+  .barra[data-dias="7"] { @apply h-28; }
+  .barras-datas { @apply mt-1 flex justify-between gap-2 text-xs text-texto-secundario; }
+  .blocos { @apply grid gap-3; }
+  .blocos dt { @apply text-sm text-texto-secundario; }
+  .blocos dd { @apply font-medium tabular-nums; }
+  .blocos-parte { @apply inline-block; }
+  .blocos-sep { @apply whitespace-pre text-texto-suave; }
 
   .legenda { @apply flex flex-wrap gap-x-4 gap-y-2 text-sm text-texto-secundario; }
   .legenda-item { @apply inline-flex items-center gap-2; }
