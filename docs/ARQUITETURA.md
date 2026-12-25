@@ -133,6 +133,7 @@ A coluna "Desde" diz em que versão cada rota passa a existir com esse papel.
 | GET/POST | `/atividades/nova` | Formulário de criação (`?modelo=`) / cria | 0.2.0 |
 | GET | `/atividades/arquivadas` | Arquivadas | 0.2.0 |
 | GET | `/atividades/resumo` | Resumo da semana (`?semana=AAAA-MM-DD`, qualquer dia da semana; #144) | 1.3.0 |
+| GET | `/atividades/{id}/semanas` | Últimas semanas da atividade, ativa ou arquivada (só leitura; #147) | 1.3.0 |
 | GET | `/atividades/{id}` | Detalhe; com calendário (`?mes=AAAA-MM`) a partir da 0.5.0 | 0.2.0 |
 | GET/POST | `/atividades/{id}/editar` | Formulário de edição / salva | 0.2.0 |
 | POST | `/atividades/{id}/arquivar`, `/atividades/{id}/desarquivar` | Arquivar / desarquivar | 0.2.0 |
