@@ -58,7 +58,8 @@
 - A barra **some** em formulários e páginas de confirmação; o topo mostra
   "✕ Cancelar" ou "← Voltar".
 - Nova e Editar não ficam no histórico: depois de cancelar, salvar, arquivar ou
-  excluir, o voltar do aparelho não reabre o formulário (§5.8).
+  excluir, o voltar do aparelho não reabre o formulário. Cancelar volta para a
+  tela de onde a pessoa veio (§5.8).
 
 ### 2.3 PC (≥ 768 px): coluna única, navegação no topo
 
@@ -486,6 +487,11 @@ PC: a mesma página em `max-w-xl`, sem prévia ao vivo.
 
 Folha com htmx; página sem JS. Nada de `hx-confirm`/`window.confirm`.
 
+Depois de excluir a partir de Editar, volta para a tela de onde a atividade foi
+aberta (a Hoje, no dia em que estava, ou Atividades), com o aviso "Atividade
+excluída." (§5.8). Sem essa tela, a partir de Arquivadas ou sem JS: Atividades,
+com o mesmo aviso.
+
 ### 3.9 Conta (`/conta`)
 
 ```
@@ -702,6 +708,8 @@ Tudo sob CSP `'self'`: nada de `style=""`, `<script>` inline, `hx-on`, filtros e
   filho `role="alert"`.
 - O servidor manda o aviso por OOB, com o form de Desfazer dentro
   (`acao=definir&feito=0` em sim/não; `acao=subtrair&valor=X` nos outros).
+- Sem JS, ou quando a gravação leva a outra página, o aviso vem do servidor com
+  `?aviso=`; quando ela volta para uma tela do histórico, o `app.js` o insere (§5.8).
 - `app.js`: some em 5 s (3 s sem ação; erro não some), pausa em `:hover`/`:focus-within`,
   um por vez.
 - Posição: celular acima da barra inferior (`56px + safe-area + 8px`), largura
@@ -774,15 +782,46 @@ inferior (celular) e para as abas do topo (PC).
 Vale para o gesto ou botão do aparelho e para o botão do navegador.
 
 **O formulário de atividade (Nova e Editar) ocupa uma entrada só do histórico e
-a cede para a tela seguinte.**
+a cede para a tela seguinte.** Com a Navigation API, sair dele volta para a tela
+anterior (`navigation.traverseTo`), quando ela serve; senão, o `app.js` troca a
+entrada pelo destino fixo (`location.replace`).
 
-| Ação no formulário | Vai para | Como |
+| Ação no formulário | Volta para a tela anterior | Destino fixo |
 |---|---|---|
-| ✕ Cancelar | Atividades (Nova) ou a página da atividade (Editar) | link com `data-substituir`: o `app.js` usa `location.replace` |
-| Modelo pronto, "Criar do zero" | O formulário preenchido ou vazio | igual |
-| Salvar, Arquivar, Excluir de vez | O destino do `HX-Redirect` | em `htmx:beforeOnLoad`, o `app.js` troca a navegação do htmx por `location.replace` |
-| Sessão expirada (401), atividade já arquivada (409) | `/entrar` ou a página da atividade | igual ao salvar |
+| ✕ Cancelar (`data-cancelar`) | Sempre que há uma: mesmo dia da Hoje, mesmo mês do calendário, mesma rolagem | Atividades (Nova) ou a página da atividade (Editar) |
+| Criar atividade | Se ela é a Hoje de hoje (`/`) | Hoje |
+| Salvar, Arquivar | Se ela é a página da atividade, em qualquer mês | A página da atividade |
+| Excluir de vez | Sempre que há uma, pulando a página da atividade excluída | Atividades |
+| Sessão expirada (401) | Nunca | `/entrar` |
+| Atividade já arquivada (409) | Como Salvar | A página da atividade |
+| Modelo pronto, "Criar do zero" | Nunca | O formulário preenchido ou vazio |
 
+- **Tela anterior**: a entrada mais próxima, para trás em `navigation.entries()`,
+  que é uma tela do app: Hoje, Atividades, Arquivadas, página de atividade, Conta,
+  Assistentes, Novidades ou Administração. Formulários, confirmações, `/entrar`,
+  `/offline` e as páginas de atividades excluídas são pulados. A lista só tem
+  entradas do próprio app: Cancelar nunca sai dele.
+- **Mesma tela** (Criar, Salvar, Arquivar): mesmo caminho e mesma query, sem
+  contar `mes` e `aviso`. Quem salva a partir de um mês anterior continua nele.
+  `/?data=…` **não** é a mesma tela que `/`: criar a partir de um dia passado leva
+  à Hoje de hoje, onde a atividade nova aparece.
+- **Dados novos**: a tela vem da rede ou, restaurada do bfcache, recarrega uma vez
+  (abaixo).
+- **Aviso**: a tela a que se volta não tem o `?aviso=` do servidor. O texto está em
+  `data-aviso-destino` no formulário; o `app.js` o guarda no `sessionStorage` com a
+  chave da entrada e o insere em `#avisos` depois da carga, para o leitor de tela
+  anunciar. Só aparece nessa entrada, uma vez; quem chega a outra tela o descarta.
+- **Se a volta falha** (entrada que sumiu, carregamento interrompido), vale o
+  destino fixo, com o `?aviso=`; menos se a pessoa já foi para outro lugar.
+- **Atividade excluída com páginas mais antigas no histórico** (visitada mais de uma
+  vez): ao chegar a uma delas pelo voltar ou avançar, o `app.js` segue para a tela
+  anterior a ela, em vez de mostrar o 404.
+- **Sem a Navigation API** (Safari antes do 26.2, Firefox antes do 147, Chrome antes
+  do 102): sempre o destino fixo. A tela de destino pode aparecer repetida ao
+  voltar, e depois de excluir ainda se pode chegar a um 404.
+- Excluir a partir de Arquivadas não passa pelo formulário: vai para Atividades,
+  com uma entrada nova.
+- O avançar do navegador ainda pode levar ao formulário.
 - Os modelos do primeiro uso, na Hoje, são links comuns: o voltar retorna à Hoje.
 - Ctrl/Cmd/Shift/Alt+clique, botão do meio e clique com `preventDefault` seguem
   o comportamento do navegador.
@@ -790,8 +829,6 @@ a cede para a tela seguinte.**
   resposta, se ela não levar a outra página, como no 422).
 - Erro de validação (422) troca só o formulário: nada muda no histórico.
 - Sem JS: links comuns e POST → 303, com uma entrada por passo.
-- Limitações: a tela de destino pode aparecer repetida ao voltar, e depois de
-  excluir ainda se pode chegar à página da atividade excluída (404).
 
 **Uma tela restaurada do bfcache recarrega se algo foi gravado depois que ela
 saiu da tela.** Ex.: Hoje → atividade → check-in → voltar mostra a Hoje já

@@ -595,14 +595,20 @@ function temRascunho() {
   );
 }
 
-// A recarga não apaga o que foi digitado no formulário de atividade.
+// A recarga não apaga o que foi digitado no formulário de atividade. Devolve
+// true se está recarregando.
 function recarregarSeVelha() {
-  if (gravacoesNaTela !== contarGravacoes() && !temRascunho()) window.location.reload();
+  if (gravacoesNaTela === contarGravacoes() || temRascunho()) return false;
+  window.location.reload();
+  return true;
 }
 
-// Um listener só: se o dia virou, a ida para / não é trocada pela recarga.
+// Um listener só, e no máximo uma navegação: quem está saindo da página não
+// recarrega nem mostra o aviso guardado, que fica para a página que chegar.
 window.addEventListener("pageshow", (evento) => {
-  if (evento.persisted && !conferirViradaDoDia()) recarregarSeVelha();
+  if (pularExcluida(evento)) return;
+  if (evento.persisted && (conferirViradaDoDia() || recarregarSeVelha())) return;
+  mostrarAvisoGuardado();
 });
 
 // Calendário da página da atividade (docs/UX.md §3.4 e §7): roving
@@ -917,17 +923,156 @@ window.addEventListener("pageshow", (evento) => {
 
 // Histórico do formulário de atividade (docs/UX.md §5.8): Nova e Editar
 // ([data-form-pagina]) ocupam uma entrada só e somem dela ao sair, para o
-// voltar do navegador não reabrir um formulário cancelado ou já salvo.
-//
+// voltar do navegador não reabrir um formulário cancelado ou já salvo. Com a
+// Navigation API, sair volta para a tela anterior, quando ela serve; sem a
+// API, ou sem essa tela, a entrada é trocada pelo destino fixo.
+
+// As telas do app para onde dá para voltar. O resto fica de fora: formulários,
+// confirmações, folhas abertas como página, /entrar, /offline. Tela nova do
+// app entra aqui (static/historico_test.go).
+const TELAS = /^\/(atividades(\/arquivadas|\/[0-9]+)?|conta(\/assistentes)?|novidades|admin)?$/;
+
+// Caminhos das atividades excluídas nesta aba ("/atividades/7"): as páginas
+// delas que sobraram no histórico dariam 404. Os ids não são reaproveitados.
+const CHAVE_EXCLUIDAS = "checkin:excluidas";
+
+function lerExcluidas() {
+  try {
+    return JSON.parse(window.sessionStorage.getItem(CHAVE_EXCLUIDAS)) || [];
+  } catch {
+    return [];
+  }
+}
+
+function marcarExcluida(caminho) {
+  try {
+    window.sessionStorage.setItem(CHAVE_EXCLUIDAS, JSON.stringify([...lerExcluidas(), caminho]));
+  } catch {
+    // Sem sessionStorage, voltar ainda pode chegar à página dela (404).
+  }
+}
+
+function ehExcluida(caminho) {
+  return lerExcluidas().some((excluida) => caminho === excluida || caminho.startsWith(excluida + "/"));
+}
+
+// A entrada mais próxima, para trás, que é uma tela do app; null se não há ou
+// sem a Navigation API. entries() só tem entradas da mesma origem.
+function telaAnterior() {
+  const atual = window.navigation && window.navigation.currentEntry;
+  if (!atual) return null;
+  return (
+    window.navigation
+      .entries()
+      .slice(0, atual.index)
+      .findLast((entrada) => {
+        if (!entrada.url) return false;
+        const { pathname } = new URL(entrada.url);
+        return TELAS.test(pathname) && !ehExcluida(pathname);
+      }) || null
+  );
+}
+
+// A mesma tela é o mesmo caminho com a mesma query, fora mes e aviso: a página
+// da atividade mostra o que foi salvo em qualquer mês do calendário. Já
+// /?data=… não é a Hoje de hoje, onde a atividade criada aparece.
+function mesmaTela(a, b) {
+  const normalizar = (endereco) => {
+    const url = new URL(endereco, window.location.href);
+    url.searchParams.delete("mes");
+    url.searchParams.delete("aviso");
+    url.searchParams.sort();
+    return url.pathname + "?" + url.searchParams;
+  };
+  return normalizar(a) === normalizar(b);
+}
+
+// Volta até a entrada. Se não der (a entrada sumiu, a navegação foi
+// interrompida), troca a página pelo destino fixo, para ninguém ficar preso no
+// formulário; menos se a pessoa já está indo para outro lugar.
+function voltarPara(entrada, destino) {
+  let outraNavegacao = false;
+  const observar = (evento) => {
+    if (evento.navigationType !== "traverse" || evento.destination.key !== entrada.key) outraNavegacao = true;
+  };
+  window.navigation.addEventListener("navigate", observar);
+  const { committed, finished } = window.navigation.traverseTo(entrada.key);
+  committed.catch(() => {}); // a mesma falha chega em finished
+  finished
+    .catch(() => {
+      if (outraNavegacao) return;
+      esquecerAviso();
+      window.location.replace(destino);
+    })
+    .finally(() => window.navigation.removeEventListener("navigate", observar));
+}
+
+// Aviso para a tela a que se volta: ela já está no histórico, sem o ?aviso= do
+// servidor na URL. Vai com a chave da entrada, para só aparecer nela; quem
+// chega a outra tela o descarta. Devolve false se não deu para guardar.
+const CHAVE_AVISO = "checkin:aviso";
+
+function guardarAviso(entrada, mensagem) {
+  try {
+    window.sessionStorage.setItem(CHAVE_AVISO, JSON.stringify({ entrada: entrada.key, mensagem }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function esquecerAviso() {
+  try {
+    window.sessionStorage.removeItem(CHAVE_AVISO);
+  } catch {
+    // Sem sessionStorage não há aviso guardado.
+  }
+}
+
+// Inserido depois da carga, o leitor de tela o anuncia. A /offline não o
+// mostra nem descarta: quando a rede volta, ela recarrega a tela pedida.
+function mostrarAvisoGuardado() {
+  if (document.body.hasAttribute("data-offline")) return;
+  let aviso = null;
+  try {
+    aviso = JSON.parse(window.sessionStorage.getItem(CHAVE_AVISO));
+  } catch {
+    return;
+  }
+  if (!aviso) return;
+  esquecerAviso();
+  const atual = window.navigation && window.navigation.currentEntry;
+  if (atual && atual.key === aviso.entrada && TELAS.test(window.location.pathname)) {
+    mostrarAviso(aviso.mensagem, "sucesso");
+  }
+}
+
+// O voltar (ou o avançar) chegou à página de uma atividade excluída, que
+// ficou no histórico de uma visita anterior: segue para a tela antes dela.
+// Devolve true se está saindo da página.
+function pularExcluida(evento) {
+  if (!window.navigation || !ehExcluida(window.location.pathname)) return false;
+  const [carga] = performance.getEntriesByType("navigation");
+  if (!evento.persisted && !(carga && carga.type === "back_forward")) return false;
+  const tela = telaAnterior();
+  if (tela) voltarPara(tela, "/atividades");
+  else window.location.replace("/atividades");
+  return true;
+}
+
 // Links [data-substituir] (Cancelar, modelos, "Criar do zero"): o clique
-// simples troca a entrada em vez de empilhar outra. No window, depois do
-// listener da aba pendente, que ignora clique com preventDefault.
+// simples troca a entrada em vez de empilhar outra. Cancelar ([data-cancelar])
+// volta para a tela anterior, se há uma: o mesmo dia da Hoje, o mesmo mês do
+// calendário. No window, depois do listener da aba pendente, que ignora clique
+// com preventDefault.
 window.addEventListener("click", (evento) => {
   if (evento.defaultPrevented || evento.ctrlKey || evento.metaKey || evento.shiftKey || evento.altKey) return;
   const link = evento.target.closest && evento.target.closest("a[data-substituir]");
   if (!link) return;
   evento.preventDefault();
-  window.location.replace(link.href);
+  const tela = link.hasAttribute("data-cancelar") ? telaAnterior() : null;
+  if (tela) voltarPara(tela, link.href);
+  else window.location.replace(link.href);
 });
 
 // HX-Redirect (salvar, arquivar, excluir; também 401 de sessão expirada e 409
@@ -937,13 +1082,26 @@ window.addEventListener("click", (evento) => {
 // redirecionar: o botão (hx-disabled-elt) segue desabilitado até a página
 // trocar, sem janela para um segundo envio. É um campo interno do htmx
 // 2.0.11: conferir ao atualizar (make atualizar-htmx).
+//
+// Volta para a tela anterior em vez de trocar a entrada se ela já é o destino
+// (senão ficaria repetida) ou se a atividade foi excluída (data-exclui é o
+// caminho dela): aí, a tela de onde ela foi aberta. A tela aparece em dia: vem
+// da rede ou, restaurada do bfcache, recarrega pela contagem de gravações. O
+// ?aviso= do destino vira o data-aviso-destino do formulário, guardado para
+// ela. Sem sessionStorage, nem recarga nem aviso: troca a entrada.
 function substituirNoRedirect(evento) {
-  const { xhr } = evento.detail;
+  const { xhr, elt } = evento.detail;
   const destino = xhr.getResponseHeader("HX-Redirect");
   if (!destino) return;
   evento.preventDefault();
   evento.detail.keepIndicators = true;
-  window.location.replace(destino);
+  const excluida = xhr.status === 200 ? elt.dataset.exclui : "";
+  if (excluida) marcarExcluida(excluida);
+  const tela = telaAnterior();
+  const serve = tela && (excluida || mesmaTela(tela.url, destino));
+  const mensagem = new URL(destino, window.location.href).searchParams.has("aviso") ? elt.dataset.avisoDestino : "";
+  if (serve && contarGravacoes() > 0 && (!mensagem || guardarAviso(tela, mensagem))) voltarPara(tela, destino);
+  else window.location.replace(destino);
 }
 
 // No próprio elemento, e não no document: com a folha de exclusão fechada

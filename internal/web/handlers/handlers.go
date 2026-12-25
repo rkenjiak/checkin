@@ -106,8 +106,8 @@ func usuario(r *http.Request) domain.Usuario {
 // avisos são as mensagens que um redirect pode pedir com ?aviso=<chave>
 // (docs/UX.md §5.1): só chaves conhecidas, nunca texto vindo da URL.
 var avisos = map[string]views.OpAviso{
-	avisoMetaNova:        {Tipo: views.AvisoSucesso, Mensagem: "A nova meta vale a partir de hoje."},
-	avisoExcluida:        {Tipo: views.AvisoSucesso, Mensagem: "Atividade excluída."},
+	avisoMetaNova:        {Tipo: views.AvisoSucesso, Mensagem: views.MensagemMetaNova},
+	avisoExcluida:        {Tipo: views.AvisoSucesso, Mensagem: views.MensagemExcluida},
 	avisoEmailAdicionado: {Tipo: views.AvisoSucesso, Mensagem: "E-mail adicionado."},
 	avisoEmailRemovido:   {Tipo: views.AvisoSucesso, Mensagem: "E-mail removido."},
 	avisoDesconectada:    {Tipo: views.AvisoSucesso, Mensagem: "Conexão desconectada."},

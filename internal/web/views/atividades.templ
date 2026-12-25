@@ -140,14 +140,14 @@ templ zonaPerigo(form FormAtividade) {
 }
 
 // PaginaFormAtividade é a página de criar (/atividades/nova) ou editar
-// (/atividades/{id}/editar) uma atividade (docs/UX.md §3.6). data-form-pagina
-// e data-substituir dizem ao app.js para não deixar o formulário no histórico
-// do navegador (§5.8).
+// (/atividades/{id}/editar) uma atividade (docs/UX.md §3.6). data-form-pagina,
+// data-substituir e data-cancelar dizem ao app.js para não deixar o formulário
+// no histórico do navegador e para onde sair dele (§5.8).
 templ PaginaFormAtividade(p Pagina, form FormAtividade) {
 	@Base(semBarra(p)) {
 		<div class="mx-auto max-w-xl" data-form-pagina>
 			<div class="mb-4 flex flex-col items-start gap-1">
-				@Botao(OpBotao{Variante: BotaoFantasma, Href: templ.SafeURL(form.voltar()), Classe: "-ml-2 px-2", Atributos: atributosSubstituir()}) {
+				@Botao(OpBotao{Variante: BotaoFantasma, Href: templ.SafeURL(form.voltar()), Classe: "-ml-2 px-2", Atributos: atributosCancelar()}) {
 					@IconeX("size-5")
 					Cancelar
 				}
@@ -226,6 +226,9 @@ templ FormularioAtividade(form FormAtividade) {
 		hx-disabled-elt="find button[type=submit]"
 		class="form-atividade space-y-6"
 		novalidate
+		if !form.novo() {
+			data-aviso-destino={ MensagemMetaNova }
+		}
 	>
 		@ErroFormulario(form.Erros[domain.CampoGeral])
 		{{ nome := form.campo("nome", "Nome") }}

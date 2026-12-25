@@ -207,7 +207,7 @@ navegador do PC.
 - Arquivar e Excluir ficam na **zona de perigo** de Editar e em Arquivadas; nunca na lista principal.
 - **Dado** uma atividade ativa, **quando** arquiva, **então** ela sai da Hoje e de Atividades, aparece em Arquivadas (com a data), o histórico continua visível **somente leitura** (faixa "Atividade arquivada · Desarquivar") e não aceita check-in.
 - **Dado** uma arquivada, **quando** desarquiva, **então** volta à Hoje; os dias exigidos em que ficou arquivada contam como não cumpridos.
-- **Dado** uma atividade com 37 dias com registro, **quando** toca Excluir, **então** vê "Excluir “Academia”? Isso apaga 37 dias de registro. Não dá para desfazer." e o botão "Excluir de vez" (sem JS: página de confirmação). **Quando** confirma, **então** apaga a atividade, os registros e as metas anteriores, e volta para Atividades. Sem registros: confirmação simples.
+- **Dado** uma atividade com 37 dias com registro, **quando** toca Excluir, **então** vê "Excluir “Academia”? Isso apaga 37 dias de registro. Não dá para desfazer." e o botão "Excluir de vez" (sem JS: página de confirmação). **Quando** confirma, **então** apaga a atividade, os registros e as metas anteriores, e volta para a tela de onde a atividade foi aberta (a Hoje ou Atividades; sem ela, Atividades), com o aviso "Atividade excluída.". Sem registros: confirmação simples.
 
 ### RF-07 Tela Hoje
 
