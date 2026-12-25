@@ -235,7 +235,7 @@ func TestPaginas_CompativeisComCSP(t *testing.T) {
 // classesAlvo garantem alvo ≥ 44 × 44 px no tailwind.css (min-h-11/size-11+).
 // Checkbox/radio do Marcador e da Opcao não contam: o alvo é o <label> em
 // volta (TestPaginas_InterativosComAlvoMinimo os pula por isso).
-var classesAlvo = []string{"dia", "botao", "chip-rapido", "botao-checkin", "aviso-fechar", "campo", "alvo", "pular-conteudo", "aba-topo", "aba-inferior", "card-hoje-corpo", "folha-fechar", "aviso-acao", "interruptor"}
+var classesAlvo = []string{"dia", "botao", "chip-rapido", "botao-checkin", "aviso-fechar", "campo", "alvo", "pular-conteudo", "aba-topo", "aba-inferior", "card-hoje-corpo", "folha-fechar", "aviso-acao", "interruptor", "seletor-mes-titulo", "seletor-mes-item"}
 
 func TestPaginas_InterativosComAlvoMinimo(t *testing.T) {
 	for nome, c := range paginas() {

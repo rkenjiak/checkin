@@ -69,15 +69,73 @@ func TestPaginaAtividade_CalendarioContratoTeclado(t *testing.T) {
 		`<a href="`+url+`/dias/2026-11-01" class="dia"`, `id="dia-2026-11-01"`, `id="dia-2026-11-30"`,
 		`id="mes-anterior"`, `id="mes-proximo"`, `href="`+url+`?mes=2026-10"`, `href="`+url+`?mes=2026-12"`, "data-nav-mes")
 	if strings.Count(corpo, "tabindex") != 1 {
-		// O único tabindex é o do título do mês (tabindex="-1", foco por script).
+		// O único tabindex é o do ano do seletor de mês (tabindex="-1", foco
+		// por script quando o ‹ ano › usado some).
 		t.Errorf("tabindex no HTML do servidor (sem JS os dias precisam estar no Tab): %d ocorrências", strings.Count(corpo, "tabindex"))
 	}
-	contem(t, corpo, `id="calendario-mes" class="titulo-mes" tabindex="-1"`)
+	contem(t, corpo, `id="seletor-ano" class="font-semibold tabular-nums" tabindex="-1"`, `id="abrir-seletor-mes"`)
 
 	// Hoje (15/12) é o dia que recebe o Tab primeiro: aria-current="date".
 	dez := esperarStatus(t, a.req("GET", url, nil, opcoes{}), http.StatusOK)
 	contem(t, dez, `aria-current="date"`, `id="dia-2026-12-15"`)
 	naoContem(t, dez, `id="dia-2026-12-16"`) // futuro: sem link, fora do Tab
+}
+
+// Seletor de mês e "Ir para" (#142). Hoje = 15/12/2026.
+func TestPaginaAtividade_SeletorDeMes(t *testing.T) {
+	a, u := novoApp(t, true)
+	at := a.diaria(u, "Academia")
+	url := "/atividades/" + itoa(at.ID)
+
+	// Mês atual: sem "Ir para"; mês passado: com ele.
+	naoContem(t, esperarStatus(t, a.req("GET", url, nil, opcoes{}), http.StatusOK), "Ir para")
+	contem(t, esperarStatus(t, a.req("GET", url+"?mes=2026-02", nil, opcoes{}), http.StatusOK), ">Ir para dezembro</a>")
+
+	// Sem JS, o ‹ ano › é a página com o seletor aberto no ano; o mês exibido
+	// continua o do ?mes=. Mesmo mês do ano passado: título, ‹ ano ›, mês.
+	corpo := esperarStatus(t, a.req("GET", url+"?mes=2026-12&seletor=2025", nil, opcoes{}), http.StatusOK)
+	contem(t, corpo, `class="seletor-mes" open`, `aria-label="Meses de 2025"`, `href="`+url+`?mes=2025-12"`,
+		`>dezembro 2026</h2>`)
+	for _, ano := range []string{"2000", "2026"} {
+		esperarStatus(t, a.req("GET", url+"?mes=2026-12&seletor="+ano, nil, opcoes{}), http.StatusOK)
+	}
+	for _, q := range []string{"seletor=2027", "seletor=1999", "seletor=", "seletor=25", "mes=2027-01&seletor=2026"} {
+		esperarStatus(t, a.req("GET", url+"?"+q, nil, opcoes{}), http.StatusNotFound)
+	}
+
+	// ‹ ano › com htmx: só o painel.
+	// Só a leitura da atividade: o painel não usa o histórico.
+	var resPainel *http.Response
+	painel := a.medir("painel do seletor", 1, func() string {
+		resPainel = a.req("GET", url+"?mes=2026-12&seletor=2025", nil, opcoes{htmx: true,
+			cabec: map[string]string{"HX-Target": "seletor-mes-painel", "HX-Trigger": "ano-anterior"}})
+		return esperarStatus(t, resPainel, http.StatusOK)
+	})
+	if v := resPainel.Header.Values("Vary"); !contemValor(v, "HX-Target") || !contemValor(v, "HX-Trigger") {
+		t.Errorf("Vary do painel = %v, quero HX-Target e HX-Trigger", v)
+	}
+	for _, q := range []string{"mes=2026-12&seletor=2027", "mes=2027-01&seletor=2026"} {
+		esperarStatus(t, a.req("GET", url+"?"+q, nil, opcoes{htmx: true,
+			cabec: map[string]string{"HX-Target": "seletor-mes-painel"}}), http.StatusNotFound)
+	}
+	contem(t, painel, `aria-label="Meses de 2025"`, `id="ano-anterior"`, `id="ano-proximo"`)
+	naoContem(t, painel, "<html", `id="calendario-corpo"`, "<details")
+
+	// Escolher um mês com htmx: o corpo e, por OOB, título, setas, painel e
+	// "Ir para".
+	nav := esperarStatus(t, a.req("GET", url+"?mes=2025-12", nil, opcoes{htmx: true,
+		cabec: map[string]string{"HX-Target": "calendario-corpo"}}), http.StatusOK)
+	contem(t, nav, `<span id="calendario-mes" hx-swap-oob="innerHTML">dezembro 2025</span>`,
+		`<div id="seletor-mes-painel" hx-swap-oob="innerHTML">`, `<div id="ir-mes-atual" hx-swap-oob="innerHTML">`,
+		">Ir para dezembro de 2026</a>", `aria-label="dezembro 2025, mês exibido"`)
+	volta := esperarStatus(t, a.req("GET", url+"?mes=2026-12", nil, opcoes{htmx: true,
+		cabec: map[string]string{"HX-Target": "calendario-corpo"}}), http.StatusOK)
+	contem(t, volta, `<div id="ir-mes-atual" hx-swap-oob="innerHTML"></div>`)
+
+	// Arquivada (somente leitura): o seletor e o "Ir para" funcionam.
+	a.arquivar(u, at)
+	contem(t, esperarStatus(t, a.req("GET", url+"?mes=2025-06&seletor=2024", nil, opcoes{}), http.StatusOK),
+		"Atividade arquivada", `href="`+url+`?mes=2024-06"`, ">Ir para dezembro de 2026</a>")
 }
 
 func contemValor(vs []string, quer string) bool {

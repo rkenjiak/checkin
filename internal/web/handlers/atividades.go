@@ -189,6 +189,8 @@ func (h *Handlers) CriarAtividade(w http.ResponseWriter, r *http.Request) {
 // e recorde, RN-19, RN-20). Com htmx e HX-Target: calendario-corpo (‹ mês ›), só
 // o calendário; na recarga depois de um check-in na página (o próprio
 // calendário dispara: HX-Trigger: calendario-corpo), os números também (OOB).
+// ?seletor=AAAA (2000 ao ano de hoje; fora disso → 404) abre o seletor de
+// mês nesse ano; com HX-Target: seletor-mes-painel, só o painel (#142).
 func (h *Handlers) VerAtividade(w http.ResponseWriter, r *http.Request) {
 	hoje := h.hoje()
 	a, ok := h.obterAtividade(w, r)
@@ -204,6 +206,25 @@ func (h *Handlers) VerAtividade(w http.ResponseWriter, r *http.Request) {
 		}
 		mes = m
 	}
+	anoSeletor := 0
+	if q := r.URL.Query(); q.Has("seletor") {
+		// O ‹ ano › do seletor de mês (#142): sem JS, a página com o seletor
+		// aberto no ano; com htmx, só o painel.
+		ano, err := domain.ParseAnoSeletor(q.Get("seletor"), hoje)
+		if err != nil {
+			h.naoEncontrado(w, r)
+			return
+		}
+		anoSeletor = ano
+	}
+	w.Header().Add("Vary", "HX-Target")
+	w.Header().Add("Vary", "HX-Trigger")
+	if ehHTMX(r) && r.Header.Get("HX-Target") == views.IDPainelMes && anoSeletor != 0 {
+		// O painel só precisa do mês exibido e de hoje: sem ler o histórico.
+		h.render(w, r, http.StatusOK, views.PainelMes(views.OpAtividade{Atividade: a, Hoje: hoje, AnoSeletor: anoSeletor,
+			Historico: domain.Historico{Calendario: domain.Calendario{Mes: mes}}}))
+		return
+	}
 	hist, err := h.app.LerHistoricoAtividade(r.Context(), usuario(r).ID, a)
 	if err != nil {
 		h.erroInterno(w, r, err)
@@ -214,9 +235,8 @@ func (h *Handlers) VerAtividade(w http.ResponseWriter, r *http.Request) {
 		Anteriores: hist.Anteriores,
 		Historico:  domain.MontarHistorico(a, hist.Anteriores, hist.Registros, mes, hoje),
 		Hoje:       hoje,
+		AnoSeletor: anoSeletor,
 	}
-	w.Header().Add("Vary", "HX-Target")
-	w.Header().Add("Vary", "HX-Trigger")
 	if ehHTMX(r) && r.Header.Get("HX-Target") == views.IDCalendario {
 		h.render(w, r, http.StatusOK, views.RespostaCalendario(op, r.Header.Get("HX-Trigger") == views.IDCalendario))
 		return

@@ -290,6 +290,21 @@ botão que submeteu). Rótulos vêm da atividade, nunca de um mapa por unidade.
   mantém as cores dos estados.
 - 3 números: **Sequência**, **Recorde** (Sem meta: **Dias no mês**), **Cumpridos no mês**.
 - Calendário com `‹ mês ›` (htmx troca só o calendário e faz `hx-push-url`).
+- **Seletor de mês** (#142): o título ("dezembro 2026 ⌄") é o `<summary>` de um
+  `<details>`: abre, por cima do calendário (a altura da página não muda), um
+  painel com `‹ ano ›` e os meses em 3 colunas ("jan" … "dez", alvos de 44 px).
+  Meses futuros ficam sem link e apagados; o exibido tem fundo da marca, o atual
+  borda forte. Escolher um mês é como o `‹ mês ›` (htmx, `hx-push-url`): o painel
+  fecha e o foco fica no título. O `‹ ano ›` troca só o painel (htmx, sem
+  entrada no histórico); sem JS, é a página com `?seletor=AAAA`. Esc fecha e
+  leva o foco ao título (menos com a folha aberta por cima); tocar fora fecha.
+  Tocar no mês já exibido só fecha (sem nova entrada no histórico). Fechar sem
+  escolher volta o painel ao ano do mês exibido.
+- **"Ir para dezembro"** (#142): fora do mês atual, um botão fantasma abaixo das
+  setas (+56 px; as setas não se movem) volta ao mês atual; com o ano ("Ir para
+  dezembro de 2026") quando o mês exibido é de outro ano. Some no mês atual.
+- Sem largura para `‹ título ›` numa linha (texto a 200 % em 320 px), o título
+  fica numa linha só dele e as setas abaixo, nas pontas.
 - Contagem e Quantidade: abaixo da legenda, a **linha do mês exibido**: "38,5 km
   no mês · média de 4,3 km em 9 dias" (média = total ÷ dias com registro, a
   partir de 2 dias; a partir de 100, inteira, "média de 1.833 ml"; abaixo, uma
@@ -313,7 +328,7 @@ botão que submeteu). Rótulos vêm da atividade, nunca de um mapa por unidade.
 │ │ ♨ 3      │ 8        │ 11         │ │
 │ │ semanas  │ recorde  │ no mês     │ │
 │ └──────────┴──────────┴────────────┘ │
-│  ‹        dezembro 2026         ›    │
+│  ‹       dezembro 2026 ⌄        ›    │
 │  S    T    Q    Q    S    S    D   ✓ │
 │ [1✓]  2  [3✓]  4  [5✓]  6    7    ✓ │
 │ [8✓]  9   10 [11✓][12✓] 13  14    ✓ │
@@ -873,7 +888,7 @@ entrada pelo destino fixo (`location.replace`).
   `/offline` e as páginas de atividades excluídas são pulados. A lista só tem
   entradas do próprio app: Cancelar nunca sai dele.
 - **Mesma tela** (Criar, Salvar, Arquivar): mesmo caminho e mesma query, sem
-  contar `mes` e `aviso`. Quem salva a partir de um mês anterior continua nele.
+  contar `mes`, `seletor` e `aviso`. Quem salva a partir de um mês anterior continua nele.
   `/?data=…` **não** é a mesma tela que `/`: criar a partir de um dia passado leva
   à Hoje de hoje, onde a atividade nova aparece.
 - **Dados novos**: a tela vem da rede ou, restaurada do bfcache, recarrega uma vez
@@ -942,7 +957,7 @@ Estados comuns: **padrão · hover** (só `@media (hover:hover)`) **· foco vis�
 | Barra de progresso | contínua (`<progress aria-hidden>`); segmentada (X por semana) | vazia · parcial · feita (verde) |
 | Selo de sequência | dias / semanas / seguidos | ativo · em risco (neutro) · recorde · oculto (0) |
 | Calendário + célula | 44 px (celular), 64 px com total (PC) | feito · parcial · não cumprido · extra · não programado · futuro · hoje · semana cumprida ([IDENTIDADE_VISUAL.md](IDENTIDADE_VISUAL.md#8-estados-do-calendário)) |
-| Navegação de mês | ‹ mês/ano › | próximo desabilitado no mês atual; título `aria-live` |
+| Navegação de mês | ‹ mês/ano ›; o título abre o seletor de mês (`<details>`: `‹ ano ›` + 12 meses); "Ir para {mês atual}" | próximo desabilitado no mês atual; título `aria-live`; seletor fechado · aberto; mês futuro sem link; exibido e atual marcados; "Ir para" só fora do mês atual |
 | Folha / modal | folha (celular), modal (PC) | abrindo · aberta · erro |
 | Aviso (toast) | info, sucesso com Desfazer, erro com Tentar de novo | entrando · visível · pausado · saindo |
 | Faixa de status | offline; editando dia passado; arquivada | fixa sob o cabeçalho |

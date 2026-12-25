@@ -19,12 +19,16 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 - **Resumo da semana**: em Atividades, uma página mostra como foi a semana em todas as atividades, uma linha para cada ("5 de 7 dias", "2 de 3 dias programados · 1 extra", "3 de 3 na semana ✓", "4 dias com registro · 96 páginas"), com a meta que valia na época. As setas mudam de semana; a semana atual conta só até hoje.
 - **Total do mês na página da atividade**: em atividades de contagem ou quantidade, abaixo do calendário aparece o total do mês exibido e a média nos dias com registro ("38,5 km no mês · média de 4,3 km em 9 dias").
 
+- **Ir direto a um mês no calendário**: na página da atividade, toque no nome do mês para escolher outro mês ou ano (o mesmo mês do ano passado fica a 3 toques). Fora do mês atual, "Ir para dezembro" volta para ele em um toque. O voltar do aparelho passa pelos meses que você viu.
+
 ### Modificado
 
 - **Cancelar volta para onde você estava**: ao cancelar uma atividade nova ou uma edição, você volta para a tela de onde veio, no mesmo dia da Hoje, no mesmo mês do calendário e no mesmo ponto da página. Antes, cancelar uma atividade nova levava sempre para Atividades. Em navegadores antigos continua assim.
 - **Excluir volta para onde você abriu a atividade**: se foi pela Hoje, volta para a Hoje; se foi por Atividades, para Atividades, com o aviso de que ela foi excluída. Em navegadores antigos, vai sempre para Atividades.
 
 ### Corrigido
+
+- **Nome do mês no calendário com texto grande**: em telas estreitas com texto ampliado, o nome do mês não sai mais da tela nem cria rolagem para o lado.
 
 - **Voltar não reabre mais o formulário**: depois de cancelar, salvar, arquivar ou excluir uma atividade, o voltar do aparelho ou do navegador não mostra de novo o formulário que você acabou de deixar. Experimentar vários modelos prontos também não acumula telas para voltar.
 - **Voltar não repete telas**: depois de salvar ou arquivar, a mesma tela não aparece duas vezes ao voltar, e depois de excluir você não chega mais à página da atividade que não existe. Em navegadores antigos isso ainda pode acontecer.
