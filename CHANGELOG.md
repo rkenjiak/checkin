@@ -14,9 +14,15 @@ Detalhes em [docs/FLUXO_GIT.md](docs/FLUXO_GIT.md).
 
 ## [Não lançado]
 
+### Modificado
+
+- **Cancelar volta para onde você estava**: ao cancelar uma atividade nova ou uma edição, você volta para a tela de onde veio, no mesmo dia da Hoje, no mesmo mês do calendário e no mesmo ponto da página. Antes, cancelar uma atividade nova levava sempre para Atividades. Em navegadores antigos continua assim.
+- **Excluir volta para onde você abriu a atividade**: se foi pela Hoje, volta para a Hoje; se foi por Atividades, para Atividades, com o aviso de que ela foi excluída. Em navegadores antigos, vai sempre para Atividades.
+
 ### Corrigido
 
 - **Voltar não reabre mais o formulário**: depois de cancelar, salvar, arquivar ou excluir uma atividade, o voltar do aparelho ou do navegador não mostra de novo o formulário que você acabou de deixar. Experimentar vários modelos prontos também não acumula telas para voltar.
+- **Voltar não repete telas**: depois de salvar ou arquivar, a mesma tela não aparece duas vezes ao voltar, e depois de excluir você não chega mais à página da atividade que não existe. Em navegadores antigos isso ainda pode acontecer.
 - **Voltar mostra os dados atualizados**: ao registrar na página de uma atividade e voltar para a Hoje, ela já aparece com o registro novo.
 
 ## [1.2.0] - 2026-12-23
