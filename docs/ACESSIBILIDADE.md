@@ -131,12 +131,18 @@ nos temas claro e escuro, e anotar no PR o aparelho e a versão do sistema.
 7. **Calendário**: na página da atividade, cada dia lê "18 de dezembro,
    sexta-feira: parcial, 500 de 2.000 ml" (hoje começa com "Hoje"); ‹ mês
    anuncia o novo mês; tocar num dia abre o editor e salvar volta ao dia.
-8. **Criar atividade**: o formulário lê rótulos e grupos ("Como você
+8. **Últimas semanas**: na página da atividade, a linha lê "Últimas 8 semanas,
+   Meta cumprida em 38 de 56 dias". Na página, cada barra lê o período com o
+   mês por extenso e o valor ("14 a 20 de dezembro: 7 dias com registro"; "1
+   dia" no singular; na virada de ano, com o ano); o número visível e a barra
+   ficam ocultos para o leitor. Os blocos leem "24 dias, 44.400 ml, média
+   1.850 ml". "‹ Beber água" volta ao mês que estava aberto.
+9. **Criar atividade**: o formulário lê rótulos e grupos ("Como você
    registra?", "Meta"); enviar sem nome leva o foco ao campo com
    erro e o leitor lê a mensagem junto com o rótulo.
-9. **Chaves MCP**: criar uma chave; "Conexão criada" é lida e [Copiar] anuncia
+10. **Chaves MCP**: criar uma chave; "Conexão criada" é lida e [Copiar] anuncia
    "Chave copiada."; desconectar pela folha de confirmação.
-10. **Sem internet** (modo avião): a faixa "Você está sem internet…" é anunciada.
+11. **Sem internet** (modo avião): a faixa "Você está sem internet…" é anunciada.
 
 ### Texto grande do sistema e zoom
 
@@ -145,7 +151,8 @@ nos temas claro e escuro, e anotar no PR o aparelho e a versão do sistema.
    Texto Maior no máximo (o PWA segue o tamanho do Safari: conferir também
    aA › 200 % no Safari).
 2. Percorrer Hoje, Atividades, criar atividade, página da atividade (com o
-   calendário), editor de dia, Conta e Assistentes de IA: nada cortado ou
+   calendário), Últimas semanas (8 barras com o número, sem rolagem para o
+   lado), editor de dia, Conta e Assistentes de IA: nada cortado ou
    sobreposto, nenhuma rolagem para o lado (o calendário pode ficar justo).
 3. No PC, zoom do navegador em 200 % e em 400 % (equivale a 320 px): mesma
    checagem.

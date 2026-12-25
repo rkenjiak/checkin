@@ -103,6 +103,7 @@ func Handler(d Deps) http.Handler {
 	mux.Handle("GET /atividades/arquivadas", p(h.ListarArquivadas))
 	mux.Handle("GET "+views.URLResumo, p(h.ResumoSemana))
 	mux.Handle("GET /atividades/{id}", p(h.VerAtividade))
+	mux.Handle("GET /atividades/{id}/semanas", p(h.VerSemanas))
 	mux.Handle("GET /atividades/{id}/editar", p(h.EditarAtividade))
 	mux.Handle("POST /atividades/{id}/editar", p(h.AtualizarAtividade))
 	mux.Handle("POST /atividades/{id}/arquivar", p(h.ArquivarAtividade))

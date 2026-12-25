@@ -118,7 +118,8 @@ func (h *Handlers) ArquivarAtividade(w http.ResponseWriter, r *http.Request) {
 
 // DesarquivarAtividade: POST /atividades/{id}/desarquivar (faixa da página
 // da atividade e Arquivadas). Com voltar=arquivadas, volta para a lista de
-// arquivadas; senão, para a página da atividade.
+// arquivadas; com voltar=semanas, para Últimas semanas; senão, para a
+// página da atividade.
 func (h *Handlers) DesarquivarAtividade(w http.ResponseWriter, r *http.Request) {
 	id, ok := idDoCaminho(r)
 	if !ok {
@@ -131,8 +132,12 @@ func (h *Handlers) DesarquivarAtividade(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	destino := views.URLAtividade(a.ID)
-	if r.PostFormValue("voltar") == views.VoltarArquivadas {
+	switch r.PostFormValue("voltar") {
+	case views.VoltarArquivadas:
 		destino = views.URLArquivadas
+	case views.VoltarSemanas:
+		// Da página Últimas semanas (#147): continua nela, sem a faixa.
+		destino = views.URLSemanas(a.ID)
 	}
 	redirecionar(w, r, destino)
 }
@@ -247,6 +252,31 @@ func (h *Handlers) VerAtividade(w http.ResponseWriter, r *http.Request) {
 		p.Aviso = views.OpAviso{Tipo: views.AvisoSucesso, Mensagem: views.MensagemSequenciaRecuperada(s)}
 	}
 	h.render(w, r, http.StatusOK, views.PaginaAtividade(p, op))
+}
+
+// VerSemanas: GET /atividades/{id}/semanas — Últimas semanas da atividade
+// (#147), ativa ou arquivada (somente leitura). As mesmas três consultas da
+// página da atividade; 200 em todas as situações (começando e parada com a
+// frase), 404 para atividade inexistente ou de outro usuário.
+func (h *Handlers) VerSemanas(w http.ResponseWriter, r *http.Request) {
+	hoje := h.hoje()
+	a, ok := h.obterAtividade(w, r)
+	if !ok {
+		return
+	}
+	hist, err := h.app.LerHistoricoAtividade(r.Context(), usuario(r).ID, a)
+	if err != nil {
+		h.erroInterno(w, r, err)
+		return
+	}
+	metaEm := domain.MetaDaEpoca(a, hist.Anteriores)
+	op := views.OpAtividade{
+		Atividade:  a,
+		Anteriores: hist.Anteriores,
+		Historico:  domain.Historico{Semanas: domain.MontarUltimasSemanas(a, metaEm, hist.Registros, hoje)},
+		Hoje:       hoje,
+	}
+	h.render(w, r, http.StatusOK, views.PaginaSemanas(h.pagina(r, views.TituloPaginaSemanas(op)), op))
 }
 
 // EditarAtividade: GET /atividades/{id}/editar

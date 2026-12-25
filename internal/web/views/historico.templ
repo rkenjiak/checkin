@@ -49,7 +49,10 @@ templ PaginaAtividade(p Pagina, o OpAtividade) {
 				<div class="lg:col-start-1 lg:row-span-2 lg:row-start-1">
 					@Calendario(o)
 				</div>
-				@metasAtividade(o)
+				<div class="space-y-4 lg:col-start-2 lg:row-start-2">
+					@acessoSemanas(o, false)
+					@metasAtividadeLista(o)
+				</div>
 			</div>
 		</div>
 	}
@@ -118,10 +121,11 @@ templ numerosAtividade(o OpAtividade, oob bool) {
 	</section>
 }
 
-// metasAtividade: "Meta: … desde 02/11" e as anteriores ("até 01/11: 3x por
-// semana"), da mais recente para a mais antiga.
-templ metasAtividade(o OpAtividade) {
-	<div class="space-y-1 text-sm text-texto-secundario lg:col-start-2 lg:row-start-2">
+// metasAtividadeLista: "Meta: … desde 02/11" e as anteriores ("até 01/11:
+// 3x por semana"), da mais recente para a mais antiga. Também no fim de
+// /semanas.
+templ metasAtividadeLista(o OpAtividade) {
+	<div class="space-y-1 text-sm text-texto-secundario">
 		<p class="font-medium text-texto">{ o.textoMeta() }</p>
 		if anteriores := o.metasAnteriores(); len(anteriores) > 0 {
 			<ul aria-label="Metas anteriores" class="space-y-0.5">
@@ -379,6 +383,7 @@ templ RespostaCalendario(o OpAtividade, recarga bool) {
 	@corpoCalendario(o, false)
 	if recarga {
 		@numerosAtividade(o, true)
+		@acessoSemanas(o, true)
 	} else {
 		<span id={ idTituloMes } hx-swap-oob="innerHTML">{ nomeMes(c.Mes) }</span>
 		<div id={ IDPainelMes } hx-swap-oob="innerHTML">

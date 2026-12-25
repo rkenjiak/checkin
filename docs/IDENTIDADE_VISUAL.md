@@ -279,6 +279,21 @@ aria-label="10 de dezembro, quarta-feira: feito, 2.000 de 2.000 ml">` numa `<tab
 | hoje | anel externo (combina com os demais), `aria-current="date"` | — | `marca` |
 | semana cumprida (X por semana) | ✓ numa 8ª coluna da linha | `check` | `sucesso-texto` |
 
+### 8.1 Barras de Últimas semanas (#147)
+
+O único gráfico do app (P4): em `/atividades/{id}/semanas`, uma `<ol class="barras">`
+com até 8 semanas. Cada `<li>` tem o número visível ("7", `font-semibold`,
+`tabular-nums`) sobre uma barra `aria-hidden` na **cor da atividade**
+(`--destaque`), com a altura por `data-dias="0…7"` em CSS, **1 rem por dia**
+(sem `style=`, a CSP proíbe; sem JS nem SVG). As barras dividem a largura por
+igual (`grid-auto-columns: minmax(0, 1fr)`), até 2,5 rem cada; com menos de 8,
+ocupam a largura toda. Linha de base `borda-forte`; abaixo, as datas das pontas
+("26 out" e "20 dez") em `texto-secundario`. Nada de linha de tendência,
+porcentagem, nota nem vermelho; o mesmo número está no texto ao lado.
+
+O cartão da página e a faixa "Atividade arquivada" usam respiro lateral em px:
+com texto a 200 % em 320 px, nenhuma palavra se parte e [Desarquivar] cabe.
+
 ## 9. Movimento
 
 Personalidade: **carimbo tátil**. Resposta imediata, leve elasticidade, nada de espetáculo.
