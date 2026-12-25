@@ -811,7 +811,8 @@ entrada pelo destino fixo (`location.replace`).
   `data-aviso-destino` no formulário; o `app.js` o guarda no `localStorage` com a
   chave da entrada e o insere em `#avisos` depois da carga, para o leitor de tela
   anunciar. Só aparece nessa entrada, uma vez: outra aba não o mostra nem apaga.
-  Se a pessoa foi para outro lugar, vence em 5 minutos.
+  Se a pessoa foi para outro lugar, é descartado; com a aba fechada, vence em 5
+  minutos.
 - **Se a volta falha** (entrada que sumiu, carregamento interrompido), vale o
   destino fixo, com o `?aviso=`; menos se a pessoa já foi para outro lugar ou
   tocou de novo.

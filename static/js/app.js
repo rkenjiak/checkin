@@ -1034,7 +1034,7 @@ function voltarPara(entrada, destino) {
   finished
     .catch(() => {
       if (outraNavegacao || volta !== ultimaVolta) return;
-      retirarAviso(entrada.key);
+      retirarAvisos([entrada.key]);
       window.location.replace(destino);
     })
     .finally(() => window.navigation.removeEventListener("navigate", observar));
@@ -1043,8 +1043,9 @@ function voltarPara(entrada, destino) {
 // Avisos para as telas a que se volta: elas já estão no histórico, sem o
 // ?aviso= do servidor na URL. Cada um vai com a chave da entrada, que é única
 // entre as abas: só aparece nela, e outra aba não o mostra nem apaga. O que não
-// chega a aparecer (a pessoa foi para outro lugar) vence em 5 min. Só o texto
-// fixo do aviso, sem dado da pessoa.
+// chega a aparecer (a pessoa foi para outro lugar) sai na próxima tela da aba
+// ou, se ela foi fechada, em 5 min. Só o texto fixo do aviso, sem dado da
+// pessoa.
 const CHAVE_AVISOS = "checkin:avisos";
 const VALIDADE_AVISO_MS = 5 * 60 * 1000;
 
@@ -1058,17 +1059,10 @@ function guardarAviso(entrada, mensagem) {
   return guardarLocal(CHAVE_AVISOS, JSON.stringify([...outros, { entrada, mensagem, em: Date.now() }]));
 }
 
-// Tira da lista, e devolve, o aviso da entrada; tira também os vencidos.
-function retirarAviso(entrada) {
-  if (!lerLocal(CHAVE_AVISOS)) return undefined;
-  const avisos = lerAvisos();
-  const restantes = avisos.filter((aviso) => aviso.entrada !== entrada);
-  if (restantes.length > 0) {
-    guardarLocal(CHAVE_AVISOS, JSON.stringify(restantes));
-  } else {
-    window.localStorage.removeItem(CHAVE_AVISOS);
-  }
-  return avisos.find((aviso) => aviso.entrada === entrada);
+// Tira da lista os avisos dessas entradas e os vencidos.
+function retirarAvisos(entradas) {
+  if (!lerLocal(CHAVE_AVISOS)) return;
+  guardarLocal(CHAVE_AVISOS, JSON.stringify(lerAvisos().filter((aviso) => !entradas.includes(aviso.entrada))));
 }
 
 // Inserido depois da carga, o leitor de tela o anuncia. A /offline não o
@@ -1076,7 +1070,9 @@ function retirarAviso(entrada) {
 function mostrarAvisoGuardado() {
   const atual = window.navigation && window.navigation.currentEntry;
   if (!atual || document.body.hasAttribute("data-offline")) return;
-  const aviso = retirarAviso(atual.key);
+  const aviso = lerAvisos().find(({ entrada }) => entrada === atual.key);
+  // Também os das outras entradas desta aba: a pessoa não chegou a elas.
+  retirarAvisos(window.navigation.entries().map(({ key }) => key));
   if (aviso && TELAS.test(window.location.pathname)) mostrarAviso(aviso.mensagem, "sucesso");
 }
 
