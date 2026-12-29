@@ -117,7 +117,7 @@ navegador do PC.
 |---|---|
 | Categorias | Q1; modelos prontos cobrem o ganho |
 | Meta mensal; meta de soma semanal ("20 km/semana") | Q3; candidata pós-1.0 |
-| Ordem manual na Hoje | Q5; v1.1 se incomodar |
+| Ordem manual na Hoje | Q5; [#145](https://github.com/rkenjiak/checkin/issues/145), sem versão marcada |
 | Registro offline | Q8 |
 | Fuso por usuário | Q10; domínio já preparado (`hoje` como parâmetro) |
 | Cor por atividade | Feita na 1.1.0, CI-30 ([IDENTIDADE_VISUAL.md](IDENTIDADE_VISUAL.md#10-cores-por-atividade-v11)) |
@@ -129,7 +129,7 @@ navegador do PC.
 | Lembretes/notificações, compartilhamento, ranking, gamificação | Fora (✅ desde o rascunho) |
 | Gráficos | Só as barras semanais da página Últimas semanas da atividade ([#146](https://github.com/rkenjiak/checkin/issues/146)); outro exige nova decisão |
 | Painel lateral / mestre-detalhe no PC; "Últimos registros" | Sem requisito; coluna única |
-| Pausa planejada ("dia de folga") | Pós-1.0, depois de observar o uso real |
+| Pausa planejada ("dia de folga") | Fora do escopo por ora ([#143](https://github.com/rkenjiak/checkin/issues/143) fechada como não planejada) |
 | MCP: criar/editar/arquivar atividades, lote de check-ins, `stdio`, Resources e Prompts | Pós-1.0 ([MCP.md](MCP.md#7-fora-do-escopo-do-mvp)); excluir atividade e `/admin` nunca entram no MCP |
 
 ## 7. Requisitos funcionais
